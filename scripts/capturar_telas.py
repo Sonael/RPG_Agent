@@ -1179,6 +1179,44 @@ def _no_genero(genero: str) -> dict:
     return {"campaign_type": genero, "dnd_mode": False}
 
 
+# O assistente até o passo 3, o mundo do gênero (só a fantasia e o romance
+# têm), com o editor das coleções aberto em vez do aviso.
+_WIZARD_PASSO_3 = """
+    openWizard();
+    document.getElementById('wz-name').value = 'A Coroa Partida';
+    document.getElementById('wz-type').value = '%s';
+    document.getElementById('wz-regras').value = 'livre';
+    onWizardTypeChange();
+    addWzLocation();
+    wzLocs[0].name = 'Oakhaven';
+    wzRenderLocs();
+    wizardValidate();
+    wizardGoTo(2);
+    addWzChar();
+    wzChars[0].name = '%s';
+    wzRenderChars();
+    wizardGoTo(3);
+    wzMostrarMundo();
+"""
+
+# O editor da campanha no passo 4, o mundo do gênero.
+_EDITOR_PASSO_4 = """
+    openEditCampaign(new Event('click'), window.__campanha);
+    setTimeout(() => {
+      document.getElementById('ed-type').value = '%s';
+      edRenderChars(); edRenderStep();
+      editGoTo(4);
+    }, 400);
+"""
+
+# O "Editar Ficha Completa" da Helena (clériga) no Modo de correção, que é
+# onde as listas de habilidades e de magias destravam.
+_FICHA_DA_HELENA_EM_CORRECAO = (
+    "openEditModal('character', 'helena', [...(window._lastMem.characters || []), "
+    "...(window._lastMem.party || [])].find(c => (c.name || '').toLowerCase() === 'helena' && c.sheet))"
+    ".then(() => { document.querySelector('#edit-body input.ed-correcao').click(); %s })")
+
+
 _ABRIR_FICHA_NO_EDITOR_DA_CAMPANHA = """
     (async () => {
       await openEditCampaign(new Event('click'), window.__campanha);
@@ -1278,6 +1316,15 @@ TELAS = [
         wzChars[0]._open = false;
         wzRenderChars();
      """},
+    # O passo do mundo do gênero: o mundo da fantasia (renome, facções,
+    # títulos, lendas, bestiário) e as relações do romance (segredos,
+    # tensões, encontros).
+    {"nome": "menu-wizard-3-mundo", "pagina": "/menu.html",
+     "js": _WIZARD_PASSO_3 % ("fantasia", "Aria"), "espera": 900,
+     "exigir": "#wz-panel-3:not(.hidden) #wz-mundo:not(.hidden)"},
+    {"nome": "menu-wizard-3-relacoes", "pagina": "/menu.html",
+     "js": _WIZARD_PASSO_3 % ("romance", "Clara"), "espera": 900,
+     "exigir": "#wz-panel-3:not(.hidden) #wz-mundo:not(.hidden)"},
     {"nome": "menu-importar", "pagina": "/menu.html",
      "exigir": "#import-overlay:not(.hidden)",
      "js": "openImportModal()"},
@@ -1319,6 +1366,12 @@ TELAS = [
         }, 400);
      """,
      "espera": 1200, "exigir": "#ed-panel-3:not(.hidden) #ed-evts-list input"},
+    {"nome": "menu-editar-mundo", "pagina": "/menu.html",
+     "js": _EDITOR_PASSO_4 % "fantasia", "espera": 1200,
+     "exigir": "#ed-panel-4:not(.hidden) #ed-mundo button"},
+    {"nome": "menu-editar-relacoes", "pagina": "/menu.html",
+     "js": _EDITOR_PASSO_4 % "romance", "espera": 1200,
+     "exigir": "#ed-panel-4:not(.hidden) #ed-mundo button"},
     {"nome": "menu-editar-ficha-travada", "pagina": "/menu.html",
      "js": _ABRIR_FICHA_NO_EDITOR_DA_CAMPANHA % "false",
      # Os personagens fechados também têm o aviso, escondido: só o visível serve.
@@ -1382,6 +1435,24 @@ TELAS = [
            ".then(() => { document.querySelector('#edit-body input.ed-correcao').click();"
            " setTimeout(() => document.querySelector('#edit-body .ed-correcao-toggle')"
            ".scrollIntoView({block: 'start'}), 100); })"},
+    # As listas de habilidades e de magias da classe, que só destravam no
+    # Modo de correção, e o detalhe de uma magia ao tocar nela.
+    {"nome": "jogo-modal-ficha-habilidades", "pagina": "/game.html",
+     "exigir": "#game-feat-panel .ed-search-result", "espera": 700,
+     "js": _FICHA_DA_HELENA_EM_CORRECAO % (
+         "setTimeout(() => { gameSetHabTab('feats'); setTimeout(() => "
+         "document.getElementById('game-feat-panel').scrollIntoView({block: 'center'}), 200); }, 300);")},
+    {"nome": "jogo-modal-ficha-magias", "pagina": "/game.html",
+     "exigir": "#game-spell-panel .ed-search-result", "espera": 900,
+     "js": _FICHA_DA_HELENA_EM_CORRECAO % (
+         "setTimeout(() => { gameSetHabTab('spells'); setTimeout(() => "
+         "document.getElementById('game-spell-panel').scrollIntoView({block: 'center'}), 200); }, 300);")},
+    {"nome": "jogo-modal-ficha-magia-detalhes", "pagina": "/game.html",
+     "exigir": "#hab-info-popup", "espera": 1200,
+     "js": _FICHA_DA_HELENA_EM_CORRECAO % (
+         "setTimeout(() => { gameSetHabTab('spells'); setTimeout(() => {"
+         " const p = document.getElementById('game-spell-panel'); p.scrollIntoView({block: 'center'});"
+         " setTimeout(() => p.querySelector('.ed-search-result').click(), 200); }, 200); }, 300);")},
     {"nome": "jogo-modal-mundo", "pagina": "/game.html",
      "exigir": "#edit-overlay:not(.hidden)",
      "js": "openWorldEdit()"},
