@@ -6378,13 +6378,14 @@ body.loot-on { overflow: hidden; }
 .sb-atalho:hover { background: rgba(0,0,0,0.04); border-color: var(--input-border); }
 .sb-atalho .sb-icone { flex: 0 0 auto; color: var(--ink-user); }
 .sb-atalho-rotulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* O contador fica na borda direita do botão, sozinho: sobre o ícone ele
-   cobria metade do desenho e encostava no rótulo. O botão que tem contador
-   reserva o espaço dele (sb-atalho-com-conta), e o rótulo continua cortando
-   com reticências em vez de passar por baixo. */
-.sb-atalho-com-conta { padding-right: 21px; }
+/* O contador é uma bolha sobre a borda de cima, no canto direito: não
+   disputa a largura com o rótulo. Dentro do botão ele reservava 21px, que só
+   cabia um dígito; com "11" personagens, a bolha cresceu por cima do rótulo
+   e "Personagens" saía cortado. Sobre o ícone ele cobria o desenho. */
+.sb-atalho-com-conta { padding-right: 6px; }
 .sb-atalho-conta {
-  position: absolute; top: 50%; right: 5px; transform: translateY(-50%);
+  position: absolute; top: -8px; right: 6px;
+  box-shadow: 0 0 0 2px var(--page-left, #fff);
   min-width: 15px; padding: 0 4px; border-radius: 999px;
   text-align: center; font-size: 9.5px; line-height: 15px; font-variant-numeric: tabular-nums;
   background: var(--page-edge); color: var(--text-main);

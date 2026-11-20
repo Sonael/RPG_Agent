@@ -1051,6 +1051,134 @@ COMBATE_ENCERRADO["combat_state"].update({
 #           modal que silenciosamente não abriu viraria um print da tela de
 #           trás — parecendo certo e mentindo. Com isso, a tela falha e diz.
 
+# FICHA DE REGRAS DO NPC. O guerreiro do duelo, derrubado pelo golpe não
+# letal: 0 PV, nocauteado e estável, acordando em uma hora. A ficha do
+# personagem mostra a ficha D&D dele, e o "Falar com" fica travado.
+FICHA_DO_NPC = copy.deepcopy(CIDADE)
+FICHA_DO_NPC["relogio"] = {"dia": 1, "hora": 8}
+FICHA_DO_NPC["characters"]["kaelen vane"] = {
+    **_figurante("Kaelen Vane", 12, ca=18, arma="Espada Longa"),
+    "description": "Mercenário arrogante que desafiou o grupo para um duelo pela missão.",
+    "status": "estabilizado", "local": "Praça de Cliviate", "lado": "inimigo",
+}
+FICHA_DO_NPC["characters"]["kaelen vane"]["sheet"].update({
+    "vida_atual": 0, "classe": "guerreiro", "nivel": 1, "forca": 16, "destreza": 12,
+    "constituicao": 14, "acorda_hora": 24 + 8 + 1})
+
+
+# O MUNDO (fantasia sem as regras): renome, facções e títulos; companheiros
+# com lealdade e arco; lendas em fragmentos; bestiário; mudanças nos lugares.
+# A facção e a lenda que o grupo não conhece estão aqui de propósito: a tela
+# não pode mostrá-las.
+MUNDO_FANTASIA = {
+    "campaign_type": "fantasia", "dnd_mode": False, "protagonist": "Aria", "chapter": 4,
+    "current_location": "Vaelmoor",
+    "characters": {
+        "aria": {"name": "Aria", "description": "A protagonista.", "status": "vivo"},
+        "kael": {"name": "Kael", "description": "Paladino caído.", "status": "vivo",
+                 "lealdade": 35, "objetivo": "limpar o nome do pai",
+                 "arco": {"titulo": "A redenção de Kael", "estado": "em curso", "cap": 2,
+                          "passos": [{"texto": "Encontrou o selo do pai", "cap": 3}]},
+                 "lealdade_historico": [{"delta": 35, "motivo": "O grupo poupou o prisioneiro", "cap": 3}]},
+        "mira": {"name": "Mira", "description": "Ladra.", "status": "vivo", "lealdade": -55,
+                 "objetivo": "pagar a dívida com a guilda"},
+    },
+    "party": [{"name": "Kael", "role": "paladino"}, {"name": "Mira", "role": "ladra"}],
+    "locations": {
+        "vaelmoor": {"name": "Vaelmoor", "description": "Vila no vale.",
+                     "mudancas": [{"texto": "A vila prosperou", "causa": "os bandidos foram expulsos", "cap": 3}]},
+        "ponte velha": {"name": "Ponte Velha", "description": "Sobre o rio.", "dentro_de": "Vaelmoor"},
+    },
+    "renome": {"valor": 35, "historico": [{"delta": 35, "motivo": "Mataram o wyrm de Cinza", "cap": 3}]},
+    "faccoes": {
+        "casa vael": {"nome": "Casa Vael", "tipo": "casa nobre", "descricao": "Senhores do vale",
+                      "reputacao": 40, "conhecida": True,
+                      "historico": [{"delta": 40, "motivo": "Salvaram a filha do barão", "cap": 3}]},
+        "guilda das sombras": {"nome": "Guilda das Sombras", "tipo": "guilda", "reputacao": -35,
+                               "conhecida": True, "historico": []},
+        "o olho cinzento": {"nome": "O Olho Cinzento", "tipo": "culto", "reputacao": -20,
+                            "conhecida": False, "historico": []},
+    },
+    "titulos": [{"titulo": "O Juramentado", "quem": "Kael", "motivo": "Cumpriu o voto",
+                 "efeito": "abre as portas da ordem", "cap": 3}],
+    "lendas": {
+        "a coroa afogada": {"titulo": "A Coroa Afogada", "tipo": "artefato perdido",
+                            "verdade": "Está no fundo do lago de Vaelmoor", "conhecida": True, "desfecho": "",
+                            "fragmentos": [{"texto": "Um rei jogou a coroa na água", "fonte": "um velho pescador",
+                                            "cap": 3}]},
+        "a profecia do setimo": {"titulo": "A Profecia do Sétimo Filho", "tipo": "profecia",
+                                 "verdade": "Kael é o sétimo filho", "conhecida": False,
+                                 "desfecho": "", "fragmentos": []},
+    },
+    "bestiario": {"carnical": {"nome": "Carniçal", "tipo": "morto-vivo", "descricao": "Morto faminto",
+                               "fatos": [{"texto": "Caça em bando à noite"}],
+                               "fraquezas": [{"texto": "A luz do sol o queima"}],
+                               "encontros": 2, "derrotadas": 1}},
+}
+
+
+# ROMANCE: a protagonista Clara e as pessoas próximas, com afeto, confiança,
+# vínculo e estágio; um encontro marcado para hoje; segredos (o dela, o que
+# ela descobriu) e uma tensão percebida. O segredo e a tensão que ela ainda
+# não percebeu não podem aparecer.
+ROMANCE = {
+    "campaign_type": "romance", "dnd_mode": False, "protagonist": "Clara", "chapter": 3,
+    "relogio": {"dia": 3, "hora": 14},
+    "encontros": [{"id": 1, "com": "Lucas", "dia": 3, "hora": 18, "onde": "Café Aurora",
+                   "o_que": "jantar", "estado": "marcado", "cap": 3}],
+    "characters": {
+        "clara": {"name": "Clara", "description": "A protagonista.", "status": "vivo"},
+        "lucas": {"name": "Lucas", "description": "O vizinho do 302.", "status": "vivo",
+                  "atitude": 45, "confianca": -30, "vinculo": "interesse romântico",
+                  "relacao_historico": [
+                      {"eixo": "afeto", "delta": 30, "motivo": "Dividiram o guarda-chuva", "cap": 2},
+                      {"eixo": "confianca", "delta": -30, "motivo": "Mentiu sobre a carta", "cap": 3}],
+                  "estagio": "flerte",
+                  "momentos": [
+                      {"titulo": "O guarda-chuva dividido", "descricao": "Ele molhou o ombro inteiro",
+                       "tipo": "momento", "cap": 2},
+                      {"titulo": "Começou o flerte", "descricao": "O bilhete debaixo da porta",
+                       "tipo": "estagio", "cap": 3}]},
+        "rafael": {"name": "Rafael", "description": "O ex.", "status": "vivo",
+                   "atitude": -20, "estagio": "rompimento", "estagio_antes": "namoro"},
+        "marina": {"name": "Marina", "description": "Amiga de infância.", "status": "vivo",
+                   "atitude": 70, "confianca": 60},
+        "tomas": {"name": "Tomás", "description": "O professor de dança.", "status": "vivo",
+                  "atitude": 30, "estagio": "flerte"},
+        "helena r": {"name": "Helena Rocha", "description": "A ex de Lucas.", "status": "vivo"},
+    },
+    "tensoes": {
+        "helena rocha|lucas": {"a": "Helena Rocha", "b": "Lucas", "tipo": "ciume", "intensidade": 55,
+                               "percebida": True, "cap": 3,
+                               "historico": [{"delta": 55, "motivo": "A cena no corredor", "cap": 3}]},
+        "lucas|marina": {"a": "Marina", "b": "Lucas", "tipo": "ciume", "intensidade": 30, "percebida": False,
+                         "cap": 3, "historico": [{"delta": 30, "motivo": "Marina escondeu o bilhete", "cap": 3}]},
+    },
+    "party": [{"name": "Lucas", "role": "interesse romântico"}, {"name": "Marina", "role": "melhor amiga"}],
+    "segredos": {
+        "a bolsa em lisboa": {
+            "titulo": "A bolsa em Lisboa", "descricao": "Aceitou a bolsa e vai embora em março",
+            "dono": "", "escondido_de": ["Lucas"], "sabem": ["Marina"],
+            "revelado": False, "como": "", "dono_sabe": True, "cap": 2,
+            "historico": [{"acao": "contou", "quem": "Marina", "cap": 2}]},
+        "o irmao na prisao": {
+            "titulo": "O irmão na prisão", "descricao": "Visita o irmão todo domingo",
+            "dono": "Lucas", "escondido_de": [], "sabem": [],
+            "revelado": True, "como": "descobriu", "dono_sabe": False, "cap": 1, "cap_revelado": 3,
+            "historico": [{"acao": "descobriu", "quem": "Clara", "cap": 3}]},
+        "o anel guardado": {
+            "titulo": "O anel guardado", "descricao": "Comprou um anel e não teve coragem",
+            "dono": "Lucas", "escondido_de": [], "sabem": [],
+            "revelado": False, "como": "", "dono_sabe": True, "cap": 3, "historico": []},
+    },
+}
+
+
+def _no_genero(genero: str) -> dict:
+    """A campanha de exemplo noutro gênero, sem as regras: a barra fala a língua dele."""
+    return {"campaign_type": genero, "dnd_mode": False}
+
+
 _ABRIR_FICHA_NO_EDITOR_DA_CAMPANHA = """
     (async () => {
       await openEditCampaign(new Event('click'), window.__campanha);
@@ -1438,6 +1566,17 @@ TELAS = [
      "estado": CIDADE, "espera": 800,
      "js": "window.Personagens._abrir('Eremita')",
      "exigir": "#pessoa-overlay:not(.hidden) .psn-atitude"},
+    # NPC com ficha D&D, nocauteado no duelo: a seção Ficha (estado, PV, CA,
+    # atributos, ataques) e o "Falar com" travado.
+    {"nome": "personagem-ficha-de-regras", "pagina": "/game.html",
+     "estado": FICHA_DO_NPC, "espera": 800,
+     "js": "window.Personagens._abrir('Kaelen Vane')",
+     "exigir": "#psn-regras .hro-atributo"},
+    # O companheiro da fantasia: o laço (lealdade, objetivo, arco) e o título.
+    {"nome": "personagem-companheiro", "pagina": "/game.html",
+     "estado": MUNDO_FANTASIA, "espera": 800,
+     "js": "window.Personagens._abrir('Kael')",
+     "exigir": "#psn-laco .psn-barra"},
 
     # ── Mapa do mundo ────────────────────────────────────────────────
     # Abre pelo "Ver o mapa" da barra lateral. O caminho até a praça aberto,
@@ -1459,6 +1598,66 @@ TELAS = [
      "estado": GRUPO, "espera": 800,
      "js": "window.Grupo._abrir()",
      "exigir": "#grupo-overlay:not(.hidden) .grp-cartao"},
+
+    # ── O Mundo (fantasia sem as regras) ─────────────────────────────
+    {"nome": "mundo-renome", "pagina": "/game.html",
+     "estado": MUNDO_FANTASIA, "espera": 800,
+     "js": "window.Mundo._abrir('renome')",
+     "exigir": "#mundo-overlay:not(.hidden) .mnd-faccao"},
+    {"nome": "mundo-companheiros", "pagina": "/game.html",
+     "estado": MUNDO_FANTASIA, "espera": 800,
+     "js": "window.Mundo._abrir('companheiros')",
+     "exigir": ".mnd-companheiro"},
+    {"nome": "mundo-lendas", "pagina": "/game.html",
+     "estado": MUNDO_FANTASIA, "espera": 800,
+     "js": "window.Mundo._abrir('lendas')",
+     "exigir": ".mnd-lenda"},
+    {"nome": "mundo-bestiario", "pagina": "/game.html",
+     "estado": MUNDO_FANTASIA, "espera": 800,
+     "js": "window.Mundo._abrir('bestiario')",
+     "exigir": ".mnd-criatura"},
+    {"nome": "mundo-mudancas", "pagina": "/game.html",
+     "estado": MUNDO_FANTASIA, "espera": 800,
+     "js": "window.Mundo._abrir('mudancas')",
+     "exigir": ".mnd-mudanca"},
+
+    # ── Romance ──────────────────────────────────────────────────────
+    # A barra do romance (Relações, Tramas, Lugares) com o encontro marcado.
+    {"nome": "romance-barra-e-encontro", "pagina": "/game.html",
+     "estado": ROMANCE, "espera": 800,
+     "js": "if (window.innerWidth <= 900) toggleSidebar();",
+     "exigir": "#sb-encontro:not(.hidden)"},
+    {"nome": "romance-relacoes", "pagina": "/game.html",
+     "estado": ROMANCE, "espera": 800,
+     "js": "window.Relacoes._abrir('pessoas')",
+     "exigir": "#relacoes-overlay:not(.hidden) .rel-cartao"},
+    {"nome": "romance-segredos", "pagina": "/game.html",
+     "estado": ROMANCE, "espera": 800,
+     "js": "window.Relacoes._abrir('segredos')",
+     "exigir": ".rel-segredo"},
+    {"nome": "romance-tensoes", "pagina": "/game.html",
+     "estado": ROMANCE, "espera": 800,
+     "js": "window.Relacoes._abrir('tensoes')",
+     "exigir": ".rel-tensao"},
+    # A ficha no romance: afeto e confiança, a linha do tempo e os gestos.
+    {"nome": "romance-ficha", "pagina": "/game.html",
+     "estado": ROMANCE, "espera": 800,
+     "js": "window.Personagens._abrir('Lucas')",
+     "exigir": "#pessoa-overlay:not(.hidden) .psn-gestos"},
+
+    # ── A barra em cada gênero ───────────────────────────────────────
+    # Cada gênero dá nome às telas (Companhia, Sobreviventes, Casos,
+    # Tripulação, Comparsas). A fantasia é a jogo-mundo; o romance, acima.
+    {"nome": "genero-dark-fantasy", "pagina": "/game.html", "estado": _no_genero("dark_fantasy"),
+     "js": "if (window.innerWidth <= 900) toggleSidebar();", "exigir": "#sb-atalhos .sb-atalho"},
+    {"nome": "genero-horror", "pagina": "/game.html", "estado": _no_genero("horror"),
+     "js": "if (window.innerWidth <= 900) toggleSidebar();", "exigir": "#sb-atalhos .sb-atalho"},
+    {"nome": "genero-misterio", "pagina": "/game.html", "estado": _no_genero("misterio"),
+     "js": "if (window.innerWidth <= 900) toggleSidebar();", "exigir": "#sb-atalhos .sb-atalho"},
+    {"nome": "genero-scifi", "pagina": "/game.html", "estado": _no_genero("scifi"),
+     "js": "if (window.innerWidth <= 900) toggleSidebar();", "exigir": "#sb-atalhos .sb-atalho"},
+    {"nome": "genero-faroeste", "pagina": "/game.html", "estado": _no_genero("faroeste"),
+     "js": "if (window.innerWidth <= 900) toggleSidebar();", "exigir": "#sb-atalhos .sb-atalho"},
 
     # ── O diário como livro ──────────────────────────────────────────
     # Abre pelo "Ler o diário" da aba Diário. O capítulo 2 com as entradas,

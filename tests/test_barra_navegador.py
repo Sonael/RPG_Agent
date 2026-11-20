@@ -282,6 +282,31 @@ def test_o_que_saiu_nao_esta_mais_na_pagina_e_a_barra_nao_rola(abrir):
     assert cortados == [], f"rótulos cortados: {cortados}"
 
 
+def test_contador_de_dois_digitos_nao_corta_o_rotulo(abrir, estado):
+    """
+    Com 11 personagens a bolha do contador cresceu por cima do rótulo, e
+    "Personagens" saía cortado (o espaço reservado só cabia um dígito).
+    """
+    for n in range(12):
+        estado["characters"][f"figurante {n}"] = {"name": f"Figurante {n}", "description": "",
+                                                  "status": "vivo"}
+    pg, erros = abrir(estado)
+    conta = pg.inner_text("#sb-atalho-personagens .sb-atalho-conta")
+    assert len(conta) >= 2, conta
+    cortados = pg.evaluate("() => [...document.querySelectorAll('.sb-atalho-rotulo')]"
+                           ".filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)")
+    assert cortados == [], f"rótulos cortados: {cortados}"
+    # A bolha não fica por cima do texto do rótulo.
+    sobrepostos = pg.evaluate("""() => [...document.querySelectorAll('.sb-atalho-conta')].filter(c => {
+        const r = c.getBoundingClientRect();
+        const t = c.parentElement.querySelector('.sb-atalho-rotulo');
+        const g = document.createRange(); g.selectNodeContents(t); const s = g.getBoundingClientRect();
+        return r.left < s.right && r.right > s.left && r.top < s.bottom && r.bottom > s.top;
+    }).map(c => c.parentElement.id)""")
+    assert sobrepostos == [], sobrepostos
+    assert not erros, erros[:3]
+
+
 def test_recolher_e_lembrar(abrir):
     pg, erros = abrir(limpar_memoria=False)
     largura = pg.evaluate("() => document.getElementById('sidebar').getBoundingClientRect().width")
