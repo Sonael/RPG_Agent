@@ -466,8 +466,21 @@ def _tem_condicao(ch: dict, radicais: tuple) -> bool:
     return any(r in n for n in nomes for r in radicais)
 
 
+def _fichas() -> list[dict]:
+    return [c for c in memory.campaign.get("characters", {}).values()
+            if isinstance(c, dict) and c.get("name") and isinstance(c.get("sheet"), dict)]
+
+
+def _citados_no_texto(text: str, chars: list[dict]) -> list[dict]:
+    """Quem a narração cita. O primeiro nome também conta ("Kaelen" por
+    "Kaelen Vane"), se não for artigo ou título curto ("O Velho")."""
+    return [c for c in chars if _mencionado(c["name"], text)
+            or (len(c["name"].split()[0]) >= 4 and _mencionado(c["name"].split()[0], text))]
+
+
 def _check_condicoes_narradas(text: str, tools_called: set,
-                              decididas: list[str] | None = None) -> list[str]:
+                              decididas: list[str] | None = None,
+                              alvos: dict[str, list[str]] | None = None) -> list[str]:
     """
     Condição narrada como nova ("Lyra adormece", "o guarda fica paralisado")
     que não chegou à ficha.
@@ -479,6 +492,9 @@ def _check_condicoes_narradas(text: str, tools_called: set,
     (Decision fora do ar, sem chave do Google, campanha de outro modelo sem
     chave), vale o padrão de texto, como antes.
 
+     é a segunda resposta do Decision: quem ficou com cada condição,
+    entre os citados (decisao.quem). Sem ela, vale qualquer citado.
+
     Frase por frase: em cada uma que narra uma condição, olha a ficha dos
     personagens citados nela. Se algum deles já tem a condição (o Mestre
     chamou apply_condition, ou o motor aplicou pela magia), está certo. Se
@@ -489,11 +505,10 @@ def _check_condicoes_narradas(text: str, tools_called: set,
     """
     if not text:
         return []
-    chars = [c for c in memory.campaign.get("characters", {}).values()
-             if isinstance(c, dict) and c.get("name") and isinstance(c.get("sheet"), dict)]
+    chars = _fichas()
     descansou = bool(_REST_TOOLS.intersection(tools_called))
     if decididas is not None:
-        return _condicoes_decididas(text, tools_called, decididas, chars, descansou)
+        return _condicoes_decididas(text, tools_called, decididas, chars, descansou, alvos)
     faltando: list[tuple[str, list[str]]] = []
     sem_nome = False
     for frase in _FRASES_RE.split(text):
@@ -505,15 +520,12 @@ def _check_condicoes_narradas(text: str, tools_called: set,
             achadas = [(n, r) for n, r in achadas if n != "Inconsciente"]
         if not achadas:
             continue
-        # O primeiro nome também conta ("Kaelen" por "Kaelen Vane"), se não
-        # for artigo ou título curto ("O Velho").
-        citados = [c for c in chars if _mencionado(c["name"], frase)
-                   or (len(c["name"].split()[0]) >= 4 and _mencionado(c["name"].split()[0], frase))]
+        citados = _citados_no_texto(frase, chars)
         for nome, radicais in dict(achadas).items():
             if not citados:
                 sem_nome = sem_nome or nome in _SEM_NOME_COBRA
             elif not any(_tem_condicao(c, radicais) for c in citados):
-                faltando.append((nome, [c["name"] for c in citados]))
+                faltando.append((nome, " ou ".join(c["name"] for c in citados)))
 
     return _violacoes_de_condicao(faltando, sem_nome, tools_called)
 
@@ -525,45 +537,60 @@ for _nome, _radicais, _p, _v in _COND_NARRAVEIS:
 
 
 def _condicoes_decididas(text: str, tools_called: set, decididas: list[str],
-                         chars: list[dict], descansou: bool) -> list[str]:
+                         chars: list[dict], descansou: bool,
+                         alvos: dict[str, list[str]] | None = None) -> list[str]:
     """
-    A conferência com o que o Decision achou. Ele responde pelo texto todo,
-    não por frase, então não diz QUEM ficou com a condição: conta como certo
-    se alguém citado na narração já a tem na ficha, ou se o Mestre chamou
-    apply_condition neste turno e alguém da campanha a tem (o alvo pode ser
-    "o goblin", sem o nome da ficha no texto).
+    A conferência com o que o Decision achou.
+
+    Com  (quem ficou com cada condição), a cobrança é de quem ficou:
+    com Lyra paralisada e Alden só olhando, o Paralisado no Alden não serve.
+    Se o Decision disse que não foi nenhum dos citados ("o goblin", sem o
+    nome da ficha no texto), vale o apply_condition do turno em alguém da
+    campanha.
+
+    Sem  (a segunda pergunta falhou), conta como certo se alguém
+    citado já tem a condição, ou se o Mestre chamou apply_condition neste
+    turno e alguém da campanha a tem.
     """
     if descansou:
         decididas = [n for n in decididas if n != "Inconsciente"]
     if not decididas:
         return []
-    citados = [c for c in chars if _mencionado(c["name"], text)
-               or (len(c["name"].split()[0]) >= 4 and _mencionado(c["name"].split()[0], text))]
+    citados = _citados_no_texto(text, chars)
+    por_nome = {c["name"]: c for c in chars}
     aplicou = bool(_CONDITION_TOOLS.intersection(tools_called))
-    faltando: list[tuple[str, list[str]]] = []
+    faltando: list[tuple[str, str]] = []
     sem_nome = False
     for nome in decididas:
         radicais = _RADICAIS_DA_CONDICAO.get(nome, (nome.lower()[:5],))
+        quem_ficou = [n for n in (alvos or {}).get(nome) or [] if n in por_nome]
+        if quem_ficou:
+            sem = [n for n in quem_ficou if not _tem_condicao(por_nome[n], radicais)]
+            if sem:
+                faltando.append((nome, " e ".join(sem)))
+            continue
         if aplicou and any(_tem_condicao(c, radicais) for c in chars):
             continue
-        if not citados:
+        if alvos is not None and nome in alvos:
+            sem_nome = True            # o Decision disse: nenhum dos citados
+        elif not citados:
             sem_nome = True
         elif not any(_tem_condicao(c, radicais) for c in citados):
-            faltando.append((nome, [c["name"] for c in citados]))
+            faltando.append((nome, " ou ".join(c["name"] for c in citados)))
     return _violacoes_de_condicao(faltando, sem_nome, tools_called)
 
 
-def _violacoes_de_condicao(faltando: list[tuple[str, list[str]]], sem_nome: bool,
+def _violacoes_de_condicao(faltando: list[tuple[str, str]], sem_nome: bool,
                            tools_called: set) -> list[str]:
     violacoes = []
     vistos = set()
     for nome, quem in faltando:
-        chave = (nome, tuple(quem))
+        chave = (nome, quem)
         if chave in vistos:
             continue
         vistos.add(chave)
         violacoes.append(
-            f"Narrou a condição {nome} ({' ou '.join(quem)}) e ela NÃO está na ficha: "
+            f"Narrou a condição {nome} ({quem}) e ela NÃO está na ficha: "
             f"para o jogo, ninguém ficou {nome.lower()}. Chame apply_condition(char_name, "
             f"'{nome}', duration_turns) para quem recebeu o efeito (a duração em rodadas: "
             f"1 minuto = 10), ou reescreva sem a condição se ela não pegou."
@@ -683,14 +710,28 @@ def _verify_agent_response(
     # 6. Condição narrada que não está na ficha de ninguém citado. O Gemini
     #    Decision decide se a narração pôs condição em alguém; se ele não
     #    responder a tempo, valem os padrões de texto (rpg/decisao.py).
-    decididas = None
+    #    Quando ele acha alguma, uma segunda pergunta diz QUEM, entre os
+    #    personagens citados (decisao.quem).
+    decididas, alvos = None, None
     if chave_google:
         decididas, dur = decisao.julgar(text, chave_google)
         if decididas is None:
             _dbg(f"  [DECISION] sem resposta em {dur:.2f} s; condições pelos padrões de texto")
         else:
             _dbg(f"  [DECISION] {dur:.2f} s; condições narradas: {decididas or 'nenhuma'}")
-    violations.extend(_check_condicoes_narradas(text, tools_called, decididas))
+        if decididas:
+            para_quem = [n for n in decididas
+                         if not (n == "Inconsciente" and _REST_TOOLS.intersection(tools_called))]
+            nomes = [c["name"] for c in _citados_no_texto(text, _fichas())]
+            if para_quem:
+                inicio = time.monotonic()
+                alvos = decisao.quem(text, chave_google, para_quem, nomes)
+                dur = time.monotonic() - inicio
+                if alvos is None:
+                    _dbg(f"  [DECISION] quem: sem resposta em {dur:.2f} s; vale qualquer citado")
+                else:
+                    _dbg(f"  [DECISION] quem: {dur:.2f} s; {alvos}")
+    violations.extend(_check_condicoes_narradas(text, tools_called, decididas, alvos))
 
     # 7. end_combat() sem grant_xp() — SÓ é violação numa VITÓRIA.
     #    Numa DERROTA (grupo todo caído/inconsciente/fugiu) não há XP a

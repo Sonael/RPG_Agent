@@ -242,3 +242,114 @@ def test_a_sessao_guarda_a_chave_e_o_chat_a_passa():
     fonte = Path(__file__).resolve().parent.parent.joinpath("server.py").read_text(encoding="utf-8")
     assert '"chave_google":    google_key or ""' in fonte
     assert 'chave_google=sess.get("chave_google", "")' in fonte
+
+
+# ── quem ficou com a condição ────────────────────────────────────────────
+
+def test_quem_pergunta_por_condicao_e_personagem(monkeypatch, decision_ligado):
+    pedidos = []
+
+    def urlopen(req, timeout=None):
+        corpo = json.loads(req.data)
+        pedidos.append(corpo)
+        # Lyra (índice 0) envenenada e paralisada; Alden (1) só envenenado.
+        sim = {"Envenenado__0", "Envenenado__1", "Paralisado__0"}
+        return _Resposta(json.dumps({"answers": {
+            k: {"type": "noul", "noul": 0.97 if k in sim else 0.02} for k in corpo["questions"]}}).encode())
+
+    monkeypatch.setattr(decisao.urllib.request, "urlopen", urlopen)
+    alvos = decisao.quem("texto", "chave-x", ["Envenenado", "Paralisado"], ["Lyra", "Alden", "Lyra"])
+    assert alvos == {"Envenenado": ["Lyra", "Alden"], "Paralisado": ["Lyra"]}
+    perguntas = pedidos[0]["questions"]
+    assert len(perguntas) == 4                         # nome repetido conta uma vez
+    assert all(re.fullmatch(r"[A-Za-z0-9_-]{1,64}", k) for k in perguntas)
+    assert "Alden" in perguntas["Paralisado__1"]["instructions"]
+
+
+def test_quem_sem_citados_nem_chama(monkeypatch, decision_ligado):
+    pedidos = _responder(monkeypatch, {})
+    assert decisao.quem("texto", "chave-x", ["Cego"], []) == {"Cego": []}
+    assert decisao.quem("texto", "chave-x", [], ["Lyra"]) == {}
+    assert pedidos == []
+
+
+def test_quem_que_falha_devolve_none(monkeypatch, decision_ligado):
+    _responder(monkeypatch, erro=TimeoutError("demorou"))
+    assert decisao.quem("texto", "chave-x", ["Cego"], ["Lyra"]) is None
+
+
+def _quem_diz(monkeypatch, alvos):
+    import server
+    chamadas = []
+
+    def quem(texto, chave, condicoes, nomes, prazo=decisao.PRAZO):
+        chamadas.append((condicoes, nomes))
+        return alvos
+
+    monkeypatch.setattr(server.decisao, "quem", quem)
+    return chamadas
+
+
+TEXTO_DOIS = "Com um gesto do vampiro, Lyra fica paralisada, enquanto Alden corre para protegê-la."
+
+
+def test_condicao_no_personagem_errado_e_cobrada(mesa, monkeypatch):
+    # Antes, o Paralisado no Alden passava: ele também é citado.
+    mesa["characters"][memory.char_key("Alden")]["sheet"]["condicoes"] = [{"nome": "Paralisado"}]
+    _decision_diz(monkeypatch, ["Paralisado"])
+    chamadas = _quem_diz(monkeypatch, {"Paralisado": ["Lyra"]})
+    v = _condicoes(TEXTO_DOIS, {"apply_condition"})
+    assert len(v) == 1 and "(Lyra)" in v[0]
+    assert chamadas == [(["Paralisado"], ["Lyra", "Alden"])]
+
+
+def test_condicao_no_personagem_certo_passa(mesa, monkeypatch):
+    mesa["characters"][memory.char_key("Lyra")]["sheet"]["condicoes"] = [{"nome": "Paralisado"}]
+    _decision_diz(monkeypatch, ["Paralisado"])
+    _quem_diz(monkeypatch, {"Paralisado": ["Lyra"]})
+    assert _condicoes(TEXTO_DOIS, {"apply_condition"}) == []
+
+
+def test_dois_alvos_cobram_so_quem_falta(mesa, monkeypatch):
+    mesa["characters"][memory.char_key("Lyra")]["sheet"]["condicoes"] = [{"nome": "Envenenado"}]
+    _decision_diz(monkeypatch, ["Envenenado"])
+    _quem_diz(monkeypatch, {"Envenenado": ["Alden", "Lyra"]})
+    v = _condicoes("Os dardos acertam e Alden e Lyra foram envenenados.", {"apply_condition"})
+    assert len(v) == 1 and "(Alden)" in v[0]
+    mesa["characters"][memory.char_key("Lyra")]["sheet"]["condicoes"] = []
+    v = _condicoes("Os dardos acertam e Alden e Lyra foram envenenados.")
+    assert len(v) == 1 and "(Alden e Lyra)" in v[0]
+
+
+def test_nenhum_dos_citados_vale_o_apply_condition(mesa, monkeypatch):
+    texto = "Lyra ergue a mão, e o goblin trava no meio do salto."
+    _decision_diz(monkeypatch, ["Paralisado"])
+    _quem_diz(monkeypatch, {"Paralisado": []})
+    # O Mestre aplicou no Snaga, que o texto chama de "o goblin".
+    mesa["characters"][memory.char_key("Snaga")]["sheet"]["condicoes"] = [{"nome": "Paralisado"}]
+    assert _condicoes(texto, {"apply_condition"}) == []
+    # Sem aplicar em ninguém: a cobrança sem nome, não a da Lyra.
+    mesa["characters"][memory.char_key("Snaga")]["sheet"]["condicoes"] = []
+    v = _condicoes(texto)
+    assert len(v) == 1 and "Lyra" not in v[0] and "apply_condition" in v[0]
+
+
+def test_quem_que_falha_volta_a_aceitar_qualquer_citado(mesa, monkeypatch):
+    mesa["characters"][memory.char_key("Alden")]["sheet"]["condicoes"] = [{"nome": "Paralisado"}]
+    _decision_diz(monkeypatch, ["Paralisado"])
+    _quem_diz(monkeypatch, None)
+    assert _condicoes(TEXTO_DOIS, {"apply_condition"}) == []
+
+
+def test_sem_condicao_nao_pergunta_quem(mesa, monkeypatch):
+    _decision_diz(monkeypatch, [])
+    chamadas = _quem_diz(monkeypatch, {})
+    assert _condicoes(TEXTO_DOIS) == []
+    assert chamadas == []
+
+
+def test_descanso_nao_pergunta_quem_dormiu(mesa, monkeypatch):
+    _decision_diz(monkeypatch, ["Inconsciente"])
+    chamadas = _quem_diz(monkeypatch, {})
+    assert _condicoes("Alden e Lyra adormecem no Javali Trôpego.", {"long_rest"}) == []
+    assert chamadas == []

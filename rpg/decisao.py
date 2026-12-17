@@ -84,6 +84,19 @@ INSTRUCAO = (
     "quem vai dormir, ou se a palavra está em outro sentido (encantado com uma joia, ficar em silêncio)."
 )
 
+# A segunda pergunta: QUEM. A primeira responde pelo texto todo, e o
+# verificador aceitava se qualquer personagem citado tivesse a condição na
+# ficha: com Lyra paralisada e Alden só olhando, um apply_condition no Alden
+# passava. Só vai quando a primeira achou alguma condição (4 de 129 turnos
+# reais), uma pergunta por condição e personagem citado.
+INSTRUCAO_QUEM = (
+    "O texto é a narração de um turno de RPG. A narração diz que {nome} PASSOU A FICAR {definicao} "
+    "agora, nesta cena? Responda NÃO se foi outro personagem que ficou assim, se {nome} só viu, causou "
+    "ou escapou do efeito, ou se a condição só é mencionada, negada, ameaçada, hipotética, sonhada ou "
+    "do passado."
+)
+MAX_CITADOS = 8      # 14 condições nunca vêm juntas; 8 nomes x 2 condições já é muito
+
 # Incapacitado vem embutido em Paralisado, Petrificado, Inconsciente e
 # Atordoado: no teste o Decision o marcava junto com a condição de verdade
 # quase sempre. Só conta quando vem sozinho.
@@ -117,25 +130,56 @@ def ligado() -> bool:
     return os.environ.get("DECISION_DESLIGADO", "") not in ("1", "true", "sim")
 
 
-def probabilidades(texto: str, chave: str, prazo: float = PRAZO) -> Optional[dict[str, float]]:
-    """
-    {condição: probabilidade de a narração tê-la posto em alguém agora}, ou
-    None quando o Decision não respondeu (e aí vale o verificador de antes).
-    """
-    if not (texto and texto.strip() and chave and ligado()):
+def _perguntar(texto: str, chave: str, instrucoes: dict[str, str],
+               prazo: float) -> Optional[dict[str, float]]:
+    """Um pedido ao Decision: {id: probabilidade de sim}, ou None se falhou."""
+    if not (texto and texto.strip() and chave and instrucoes and ligado()):
         return None
-    perguntas = {_id(nome): {"type": "noul", "instructions": INSTRUCAO.format(definicao=d)}
-                 for nome, d in CONDICOES.items()}
+    perguntas = {k: {"type": "noul", "instructions": v} for k, v in instrucoes.items()}
     corpo = json.dumps({"model": MODELO, "input": texto, "questions": perguntas}).encode()
     pedido = urllib.request.Request(URL, data=corpo, method="POST", headers={
         "x-goog-api-key": chave, "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(pedido, timeout=prazo) as r:
             resposta = json.loads(r.read())
-        respostas = resposta["answers"]
-        return {_DE_VOLTA[k]: float(v["noul"]) for k, v in respostas.items() if k in _DE_VOLTA}
+        return {k: float(v["noul"]) for k, v in resposta["answers"].items()}
     except Exception:
         return None
+
+
+def probabilidades(texto: str, chave: str, prazo: float = PRAZO) -> Optional[dict[str, float]]:
+    """
+    {condição: probabilidade de a narração tê-la posto em alguém agora}, ou
+    None quando o Decision não respondeu (e aí vale o verificador de antes).
+    """
+    probs = _perguntar(texto, chave, {_id(nome): INSTRUCAO.format(definicao=d)
+                                      for nome, d in CONDICOES.items()}, prazo)
+    if probs is None:
+        return None
+    return {_DE_VOLTA[k]: p for k, p in probs.items() if k in _DE_VOLTA}
+
+
+def quem(texto: str, chave: str, condicoes: list[str], nomes: list[str],
+         prazo: float = PRAZO, corte: float = CORTE) -> Optional[dict[str, list[str]]]:
+    """
+    {condição: personagens que a narração pôs nela}, entre os citados. Lista
+    vazia: nenhum dos citados (o alvo pode ser "o goblin", sem o nome da
+    ficha). None: o Decision não respondeu, e o verificador volta a aceitar
+    qualquer citado.
+    """
+    condicoes = [c for c in condicoes if c in CONDICOES]
+    if not condicoes:
+        return {}
+    nomes = list(dict.fromkeys(nomes))[:MAX_CITADOS]
+    if not nomes:
+        return {c: [] for c in condicoes}
+    instrucoes = {f"{_id(c)}__{i}": INSTRUCAO_QUEM.format(nome=n, definicao=CONDICOES[c])
+                  for c in condicoes for i, n in enumerate(nomes)}
+    probs = _perguntar(texto, chave, instrucoes, prazo)
+    if probs is None:
+        return None
+    return {c: [n for i, n in enumerate(nomes) if probs.get(f"{_id(c)}__{i}", 0.0) >= corte]
+            for c in condicoes}
 
 
 def narradas(probs: dict[str, float], corte: float = CORTE) -> list[str]:
