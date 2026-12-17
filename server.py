@@ -25,6 +25,7 @@ from google.genai import types as gtypes
 from rpg import memory
 from rpg import database
 from rpg import ritmo as _ritmo
+from rpg import decisao
 from rpg import eco
 from rpg import epilogo
 from rpg import chaves
@@ -465,10 +466,18 @@ def _tem_condicao(ch: dict, radicais: tuple) -> bool:
     return any(r in n for n in nomes for r in radicais)
 
 
-def _check_condicoes_narradas(text: str, tools_called: set) -> list[str]:
+def _check_condicoes_narradas(text: str, tools_called: set,
+                              decididas: list[str] | None = None) -> list[str]:
     """
     Condição narrada como nova ("Lyra adormece", "o guarda fica paralisado")
     que não chegou à ficha.
+
+     é o que o Gemini Decision achou na narração (rpg/decisao.py).
+    Com ela, quem decide SE houve condição é o Decision, e os padrões de texto
+    abaixo nem rodam: eles não pegam paráfrase ("ela já não enxerga nada") e
+    cobram negação, sonho e lenda ("Alden não foi enfeitiçado"). Sem ela
+    (Decision fora do ar, sem chave do Google, campanha de outro modelo sem
+    chave), vale o padrão de texto, como antes.
 
     Frase por frase: em cada uma que narra uma condição, olha a ficha dos
     personagens citados nela. Se algum deles já tem a condição (o Mestre
@@ -483,6 +492,8 @@ def _check_condicoes_narradas(text: str, tools_called: set) -> list[str]:
     chars = [c for c in memory.campaign.get("characters", {}).values()
              if isinstance(c, dict) and c.get("name") and isinstance(c.get("sheet"), dict)]
     descansou = bool(_REST_TOOLS.intersection(tools_called))
+    if decididas is not None:
+        return _condicoes_decididas(text, tools_called, decididas, chars, descansou)
     faltando: list[tuple[str, list[str]]] = []
     sem_nome = False
     for frase in _FRASES_RE.split(text):
@@ -504,6 +515,46 @@ def _check_condicoes_narradas(text: str, tools_called: set) -> list[str]:
             elif not any(_tem_condicao(c, radicais) for c in citados):
                 faltando.append((nome, [c["name"] for c in citados]))
 
+    return _violacoes_de_condicao(faltando, sem_nome, tools_called)
+
+
+# Radicais da ficha por condição, para a conferência do Decision.
+_RADICAIS_DA_CONDICAO: dict[str, tuple] = {}
+for _nome, _radicais, _p, _v in _COND_NARRAVEIS:
+    _RADICAIS_DA_CONDICAO.setdefault(_nome, _radicais)
+
+
+def _condicoes_decididas(text: str, tools_called: set, decididas: list[str],
+                         chars: list[dict], descansou: bool) -> list[str]:
+    """
+    A conferência com o que o Decision achou. Ele responde pelo texto todo,
+    não por frase, então não diz QUEM ficou com a condição: conta como certo
+    se alguém citado na narração já a tem na ficha, ou se o Mestre chamou
+    apply_condition neste turno e alguém da campanha a tem (o alvo pode ser
+    "o goblin", sem o nome da ficha no texto).
+    """
+    if descansou:
+        decididas = [n for n in decididas if n != "Inconsciente"]
+    if not decididas:
+        return []
+    citados = [c for c in chars if _mencionado(c["name"], text)
+               or (len(c["name"].split()[0]) >= 4 and _mencionado(c["name"].split()[0], text))]
+    aplicou = bool(_CONDITION_TOOLS.intersection(tools_called))
+    faltando: list[tuple[str, list[str]]] = []
+    sem_nome = False
+    for nome in decididas:
+        radicais = _RADICAIS_DA_CONDICAO.get(nome, (nome.lower()[:5],))
+        if aplicou and any(_tem_condicao(c, radicais) for c in chars):
+            continue
+        if not citados:
+            sem_nome = True
+        elif not any(_tem_condicao(c, radicais) for c in citados):
+            faltando.append((nome, [c["name"] for c in citados]))
+    return _violacoes_de_condicao(faltando, sem_nome, tools_called)
+
+
+def _violacoes_de_condicao(faltando: list[tuple[str, list[str]]], sem_nome: bool,
+                           tools_called: set) -> list[str]:
     violacoes = []
     vistos = set()
     for nome, quem in faltando:
@@ -531,6 +582,7 @@ def _verify_agent_response(
     tools_called: set,
     combat_was_active: bool,
     dead_before: set | None = None,
+    chave_google: str = "",
 ) -> list[str]:
     """
     Verifica violações na resposta do agente e retorna uma lista de descrições.
@@ -628,8 +680,17 @@ def _verify_agent_response(
             "Chame learn_spell(char_name, spell_name) agora para registrar corretamente."
         )
 
-    # 6. Condição narrada que não está na ficha de ninguém citado.
-    violations.extend(_check_condicoes_narradas(text, tools_called))
+    # 6. Condição narrada que não está na ficha de ninguém citado. O Gemini
+    #    Decision decide se a narração pôs condição em alguém; se ele não
+    #    responder a tempo, valem os padrões de texto (rpg/decisao.py).
+    decididas = None
+    if chave_google:
+        decididas, dur = decisao.julgar(text, chave_google)
+        if decididas is None:
+            _dbg(f"  [DECISION] sem resposta em {dur:.2f} s; condições pelos padrões de texto")
+        else:
+            _dbg(f"  [DECISION] {dur:.2f} s; condições narradas: {decididas or 'nenhuma'}")
+    violations.extend(_check_condicoes_narradas(text, tools_called, decididas))
 
     # 7. end_combat() sem grant_xp() — SÓ é violação numa VITÓRIA.
     #    Numa DERROTA (grupo todo caído/inconsciente/fugiu) não há XP a
@@ -2096,6 +2157,9 @@ def start_session():
     "cota":            cota,
     "adk_user":        adk_user,
     "adk_session":     adk_session,
+    # Para o Gemini Decision do verificador (rpg/decisao.py). Fica só na
+    # memória do servidor, como o runner; nunca volta ao navegador.
+    "chave_google":    google_key or "",
     }
 
     # Distingue "campanha com histórico de conversa de verdade" de "campanha
@@ -2692,7 +2756,8 @@ def chat():
                     # ── Loop de verificação pós-resposta ──────────────────
                     if not correction_attempted:
                         mech_violations = _verify_agent_response(
-                            response_text, tools_called, combat_was_active, dead_before
+                            response_text, tools_called, combat_was_active, dead_before,
+                            chave_google=sess.get("chave_google", ""),
                         )
                         if mech_violations:
                             correction_attempted = True

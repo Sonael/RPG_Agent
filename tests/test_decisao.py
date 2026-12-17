@@ -1,0 +1,214 @@
+"""
+test_decisao.py
+
+O Gemini Decision como juiz do verificador de condições narradas.
+
+Num teste com 43 textos marcados à mão (17/12/2026), os padrões de texto
+acertaram 23: nenhuma paráfrase ("ela já não enxerga nada") e cobrança em
+negação, sonho e lenda ("Alden não foi enfeitiçado"). O gemini-decision-2
+acertou os 43. Aqui não se chama o Google: o pedido é conferido por fora e a
+resposta é inventada. O que se testa é o contrato:
+  • o pedido vai no formato que o Decision aceita (IDs sem acento);
+  • qualquer falha devolve None, e o verificador volta aos padrões de texto;
+  • quando ele responde, é ele quem decide SE houve condição; a ficha
+    continua decidindo se está faltando.
+"""
+import io
+import json
+import re
+import urllib.error
+
+import pytest
+
+from rpg import decisao, memory
+
+from conftest import criar_ficha
+
+
+# ── o módulo ─────────────────────────────────────────────────────────────
+
+class _Resposta(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+@pytest.fixture
+def decision_ligado(monkeypatch):
+    monkeypatch.delenv("DECISION_DESLIGADO", raising=False)
+
+
+def _responder(monkeypatch, probs=None, erro=None):
+    pedidos = []
+
+    def urlopen(req, timeout=None):
+        pedidos.append({"url": req.full_url, "headers": dict(req.header_items()),
+                        "corpo": json.loads(req.data), "timeout": timeout})
+        if erro:
+            raise erro
+        respostas = {decisao._id(n): {"type": "noul", "noul": p, "confidence": max(p, 1 - p)}
+                     for n, p in (probs or {}).items()}
+        return _Resposta(json.dumps({"answers": respostas}).encode())
+
+    monkeypatch.setattr(decisao.urllib.request, "urlopen", urlopen)
+    return pedidos
+
+
+def test_o_pedido_vai_no_formato_do_decision(monkeypatch, decision_ligado):
+    pedidos = _responder(monkeypatch, {"Cego": 0.98})
+    decisao.probabilidades("Lyra já não enxerga nada.", "chave-x")
+
+    p = pedidos[0]
+    assert p["url"] == "https://generativelanguage.googleapis.com/v1beta/decisions"
+    assert p["headers"].get("X-goog-api-key") == "chave-x"
+    assert p["corpo"]["model"] == "gemini-decision-2"
+    assert p["corpo"]["input"] == "Lyra já não enxerga nada."
+    assert p["timeout"] == decisao.PRAZO
+    perguntas = p["corpo"]["questions"]
+    assert len(perguntas) == 14
+    # O primeiro pedido de verdade voltou 400 por "Enfeitiçado" e "Invisível".
+    assert all(re.fullmatch(r"[A-Za-z0-9_-]{1,64}", k) for k in perguntas)
+    assert all(q["type"] == "noul" for q in perguntas.values())
+
+
+def test_a_resposta_volta_com_os_nomes_do_jogo(monkeypatch, decision_ligado):
+    _responder(monkeypatch, {"Enfeitiçado": 0.97, "Invisível": 0.1})
+    probs = decisao.probabilidades("texto", "chave-x")
+    assert probs == {"Enfeitiçado": 0.97, "Invisível": 0.1}
+
+
+@pytest.mark.parametrize("erro", [
+    urllib.error.HTTPError("u", 503, "UNAVAILABLE", {}, io.BytesIO(b"{}")),
+    urllib.error.HTTPError("u", 429, "RESOURCE_EXHAUSTED", {}, io.BytesIO(b"{}")),
+    TimeoutError("demorou"),
+    urllib.error.URLError("sem rede"),
+])
+def test_falha_do_decision_devolve_none(monkeypatch, decision_ligado, erro):
+    _responder(monkeypatch, erro=erro)
+    assert decisao.probabilidades("texto", "chave-x") is None
+    assert decisao.julgar("texto", "chave-x")[0] is None
+
+
+def test_sem_chave_ou_desligado_nem_chama(monkeypatch):
+    pedidos = _responder(monkeypatch, {"Cego": 0.9})
+    monkeypatch.delenv("DECISION_DESLIGADO", raising=False)
+    assert decisao.probabilidades("texto", "") is None
+    monkeypatch.setenv("DECISION_DESLIGADO", "1")
+    assert decisao.probabilidades("texto", "chave-x") is None
+    assert pedidos == []
+
+
+def test_incapacitado_so_conta_sozinho():
+    # Vem embutido em Paralisado, Inconsciente etc.: no teste de 17/12 o
+    # Decision o marcava junto quase sempre.
+    assert decisao.narradas({"Paralisado": 0.91, "Incapacitado": 0.96, "Cego": 0.1}) == ["Paralisado"]
+    assert decisao.narradas({"Incapacitado": 0.51, "Inconsciente": 0.1}) == ["Incapacitado"]
+    assert decisao.narradas({"Cego": 0.3}) == []
+    # O corte é 0,5: com 0,7 o teste perdia "o mago some" (0,55).
+    assert decisao.narradas({"Invisível": 0.55}) == ["Invisível"]
+
+
+# ── o verificador com o Decision ─────────────────────────────────────────
+
+@pytest.fixture
+def mesa(campanha, povoar):
+    memory.campaign["dnd_mode"] = True
+    povoar(criar_ficha("Lyra", grupo=True, classe="mago"),
+           criar_ficha("Alden", grupo=True),
+           criar_ficha("Snaga"))
+    return memory.campaign
+
+
+def _decision_diz(monkeypatch, condicoes):
+    import server
+    chamadas = []
+
+    def julgar(texto, chave, prazo=decisao.PRAZO):
+        chamadas.append((texto, chave))
+        return condicoes, 0.5
+
+    monkeypatch.setattr(server.decisao, "julgar", julgar)
+    return chamadas
+
+
+def _condicoes(texto, ferramentas=(), chave="chave-x"):
+    import server
+    return [v for v in server._verify_agent_response(
+        texto, set(ferramentas), combat_was_active=False, dead_before=set(),
+        chave_google=chave) if "condição" in v.lower()]
+
+
+def test_parafrase_que_os_padroes_perdem_e_cobrada(mesa, monkeypatch):
+    texto = "O sopro do dragão queima os olhos de Lyra, e ela já não enxerga nada."
+    _decision_diz(monkeypatch, None)
+    assert _condicoes(texto) == []                 # os padrões de texto não pegam
+    _decision_diz(monkeypatch, ["Cego"])
+    v = _condicoes(texto)
+    assert len(v) == 1 and "Cego" in v[0] and "Lyra" in v[0]
+
+
+def test_negacao_que_os_padroes_cobram_passa(mesa, monkeypatch):
+    texto = "O feitiço falha: Alden não foi enfeitiçado e ri da tentativa do bruxo."
+    _decision_diz(monkeypatch, None)
+    assert _condicoes(texto)                       # os padrões de texto cobram
+    _decision_diz(monkeypatch, [])
+    assert _condicoes(texto) == []
+
+
+def test_com_a_condicao_na_ficha_nao_cobra(mesa, monkeypatch):
+    mesa["characters"][memory.char_key("Lyra")]["sheet"]["condicoes"] = [{"nome": "Cego"}]
+    _decision_diz(monkeypatch, ["Cego"])
+    assert _condicoes("Lyra já não enxerga nada.") == []
+
+
+def test_alvo_sem_nome_da_ficha_vale_o_apply_condition(mesa, monkeypatch):
+    # A ficha do goblin se chama Snaga, e a narração diz "o goblin". O
+    # Decision não diz quem ficou paralisado: basta que o Mestre tenha chamado
+    # apply_condition e alguém da campanha tenha a condição.
+    snaga = mesa["characters"][memory.char_key("Snaga")]["sheet"]
+    snaga["condicoes"] = [{"nome": "Paralisado"}]
+    _decision_diz(monkeypatch, ["Paralisado"])
+    texto = "Lyra ergue a mão, e o goblin trava no meio do salto."
+    assert _condicoes(texto, {"apply_condition"}) == []
+    # Sem o apply neste turno, a condição de outro turno não serve: cobra da Lyra.
+    v = _condicoes(texto)
+    assert len(v) == 1 and "Paralisado" in v[0] and "Lyra" in v[0]
+    # Aplicou, mas não pegou em ninguém.
+    snaga["condicoes"] = []
+    assert _condicoes(texto, {"apply_condition"})
+
+
+def test_ninguem_citado_cobra_sem_nome(mesa, monkeypatch):
+    _decision_diz(monkeypatch, ["Envenenado"])
+    v = _condicoes("O veneno da seta começa a queimar nas veias do mercenário.")
+    assert len(v) == 1 and "apply_condition" in v[0]
+
+
+def test_sono_do_descanso_nao_conta(mesa, monkeypatch):
+    _decision_diz(monkeypatch, ["Inconsciente"])
+    assert _condicoes("Alden e Lyra adormecem no Javali Trôpego.", {"long_rest"}) == []
+
+
+def test_sem_chave_nao_chama_o_decision(mesa, monkeypatch):
+    chamadas = _decision_diz(monkeypatch, ["Cego"])
+    assert _condicoes("Lyra já não enxerga nada.", chave="") == []
+    assert chamadas == []
+
+
+def test_fora_do_dnd_nao_chama_o_decision(mesa, monkeypatch):
+    mesa["dnd_mode"] = False
+    chamadas = _decision_diz(monkeypatch, ["Cego"])
+    assert _condicoes("Lyra já não enxerga nada.") == []
+    assert chamadas == []
+
+
+def test_a_sessao_guarda_a_chave_e_o_chat_a_passa():
+    # O verificador roda dentro do chat, que só tem a sessão: a chave do
+    # Google precisa estar nela. Conferido no código, que montar uma sessão
+    # inteira aqui exigiria o ADK e o Supabase.
+    from pathlib import Path
+    fonte = Path(__file__).resolve().parent.parent.joinpath("server.py").read_text(encoding="utf-8")
+    assert '"chave_google":    google_key or ""' in fonte
+    assert 'chave_google=sess.get("chave_google", "")' in fonte

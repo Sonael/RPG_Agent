@@ -113,6 +113,10 @@ os.environ.setdefault("RPG_SRD_CACHE_DISABLED", "1")
 # vinha com 11 linhas de teste em 17. Quem mede a medição liga de volta
 # (monkeypatch.delenv), apontando o arquivo para um tmp_path.
 os.environ.setdefault("MEDICAO_DESLIGADA", "1")
+# O Gemini Decision (rpg/decisao.py) também: a suíte não chama o Google. Os
+# testes do verificador com o Decision trocam decisao.julgar por um falso, e
+# os do próprio módulo ligam de volta com monkeypatch.delenv.
+os.environ.setdefault("DECISION_DESLIGADO", "1")
 
 
 @pytest.fixture(autouse=True)

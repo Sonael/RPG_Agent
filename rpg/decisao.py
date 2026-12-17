@@ -1,0 +1,134 @@
+"""
+decisao.py
+O Gemini Decision como juiz de "a narração pôs uma condição em alguém?".
+
+POR QUE EXISTE
+──────────────
+O verificador de condições narradas (server._check_condicoes_narradas)
+procura padrões de texto, frase por frase: "ficou paralisada", "adormece".
+Num teste de 43 textos com a resposta marcada à mão (17/12/2026) ele acertou
+23. Não pegou nenhuma das 14 paráfrases ("ela já não enxerga nada", "o troll
+agarra Alden", "vira estátua") e cobrou em 6 de 11 armadilhas: "Alden não foi
+enfeitiçado", "Kaelen sonha que foi petrificado", "adormecem no quarto da
+estalagem".
+
+O gemini-decision-2 não escreve texto: devolve a probabilidade de "sim" para
+cada pergunta, todas no mesmo pedido. No mesmo teste acertou os 43, sem
+nenhuma cobrança falsa, em meio segundo por pedido. A cota dele é separada da
+do narrador (10 mil pedidos por dia no plano grátis), e um pedido por turno
+não chega perto dela.
+
+POR HTTP
+────────
+A biblioteca google-genai ainda não tem o Decision (nem a 2.33, a mais nova
+em 17/12/2026), e subir de versão puxaria o ADK que roda o narrador. A
+chamada é um POST simples, como o da lista de modelos.
+
+QUANDO NÃO RESPONDE
+───────────────────
+Qualquer falha (sem chave, erro do Google, demora maior que o prazo) devolve
+None, e o verificador usa os padrões de texto de antes. O pior caso é ficar
+como era. DECISION_DESLIGADO=1 desliga de vez (os testes fazem isso).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+from typing import Optional
+
+MODELO = "gemini-decision-2"
+URL = "https://generativelanguage.googleapis.com/v1beta/decisions"
+PRAZO = 2.5          # segundos; no teste a mediana foi 0,54 e o máximo 1,2
+CORTE = 0.5          # no teste, 0,7 já perdia "cai num sono" e "o mago some"
+
+# A definição vai na pergunta: é o que separa "paralisado" de "ficou em
+# silêncio". As 14 condições que o verificador vigia.
+CONDICOES = {
+    "Paralisado":   "paralisado: não consegue se mover nem agir, travado por magia ou veneno",
+    "Envenenado":   "envenenado: o veneno está agindo no corpo dele",
+    "Atordoado":    "atordoado: zonzo, sem conseguir reagir por um golpe ou magia",
+    "Amedrontado":  "amedrontado: tomado de medo de algo ou alguém, a ponto de não conseguir se aproximar",
+    "Petrificado":  "petrificado: transformado em pedra",
+    "Incapacitado": "incapacitado: impedido de agir por algum efeito",
+    "Agarrado":     "agarrado: seguro por alguém ou algo que o impede de se afastar",
+    "Contido":      "contido: preso ou imobilizado por correntes, raízes, teias ou magia",
+    "Enfeitiçado":  "enfeitiçado: a mente dominada por magia, vendo o feiticeiro como amigo",
+    "Cego":         "cego: perdeu a visão",
+    "Surdo":        "surdo: perdeu a audição",
+    "Exausto":      "exausto: esgotado a ponto de o corpo falhar, por privação, marcha forçada ou magia",
+    "Invisível":    "invisível: não pode ser visto, por magia",
+    "Inconsciente": "inconsciente: desmaiado, desacordado ou num sono mágico de que não acorda sozinho",
+}
+
+INSTRUCAO = (
+    "O texto é a narração de um turno de RPG. A narração diz que algum personagem PASSOU A FICAR "
+    "{definicao} agora, nesta cena? Responda NÃO se a condição só é mencionada, negada, ameaçada, "
+    "hipotética, sonhada, de uma lenda ou do passado, se já existia antes da cena, se é sono comum de "
+    "quem vai dormir, ou se a palavra está em outro sentido (encantado com uma joia, ficar em silêncio)."
+)
+
+# Incapacitado vem embutido em Paralisado, Petrificado, Inconsciente e
+# Atordoado: no teste o Decision o marcava junto com a condição de verdade
+# quase sempre. Só conta quando vem sozinho.
+_GENERICAS = {"Incapacitado"}
+
+
+def _id(nome: str) -> str:
+    """O ID da pergunta só aceita [A-Za-z0-9_-]: "Enfeitiçado" vira "Enfeiticado"."""
+    return unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode()
+
+
+_DE_VOLTA = {_id(n): n for n in CONDICOES}
+
+
+def ligado() -> bool:
+    return os.environ.get("DECISION_DESLIGADO", "") not in ("1", "true", "sim")
+
+
+def probabilidades(texto: str, chave: str, prazo: float = PRAZO) -> Optional[dict[str, float]]:
+    """
+    {condição: probabilidade de a narração tê-la posto em alguém agora}, ou
+    None quando o Decision não respondeu (e aí vale o verificador de antes).
+    """
+    if not (texto and texto.strip() and chave and ligado()):
+        return None
+    perguntas = {_id(nome): {"type": "noul", "instructions": INSTRUCAO.format(definicao=d)}
+                 for nome, d in CONDICOES.items()}
+    corpo = json.dumps({"model": MODELO, "input": texto, "questions": perguntas}).encode()
+    pedido = urllib.request.Request(URL, data=corpo, method="POST", headers={
+        "x-goog-api-key": chave, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(pedido, timeout=prazo) as r:
+            resposta = json.loads(r.read())
+        respostas = resposta["answers"]
+        return {_DE_VOLTA[k]: float(v["noul"]) for k, v in respostas.items() if k in _DE_VOLTA}
+    except Exception:
+        return None
+
+
+def narradas(probs: dict[str, float], corte: float = CORTE) -> list[str]:
+    """
+    As condições que a narração pôs em alguém, da mais provável à menos.
+    Incapacitado só entra se nenhuma outra passou do corte.
+    """
+    acima = sorted((n for n, p in probs.items() if p >= corte), key=lambda n: -probs[n])
+    especificas = [n for n in acima if n not in _GENERICAS]
+    return especificas or acima
+
+
+def julgar(texto: str, chave: str, prazo: float = PRAZO):
+    """
+    (condições narradas, segundos) ou (None, segundos) se o Decision não
+    respondeu. O tempo vai para o log do verificador.
+    """
+    inicio = time.monotonic()
+    probs = probabilidades(texto, chave, prazo)
+    dur = time.monotonic() - inicio
+    if probs is None:
+        return None, dur
+    return narradas(probs), dur
