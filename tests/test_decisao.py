@@ -110,6 +110,36 @@ def test_incapacitado_so_conta_sozinho():
     assert decisao.narradas({"Invisível": 0.55}) == ["Invisível"]
 
 
+@pytest.mark.parametrize("probs, sai", [
+    # As respostas de verdade do Decision em 17/12/2026, com as definições novas.
+    ({"Paralisado": 0.93, "Atordoado": 0.77, "Contido": 0.77, "Agarrado": 0.04}, ["Paralisado"]),
+    ({"Paralisado": 0.97, "Atordoado": 0.8, "Amedrontado": 0.6, "Contido": 0.51}, ["Paralisado", "Amedrontado"]),
+    ({"Paralisado": 0.99, "Envenenado": 0.97, "Atordoado": 0.7, "Contido": 0.68}, ["Paralisado", "Envenenado"]),
+    # O Sono da Lyra.
+    ({"Inconsciente": 0.99, "Incapacitado": 0.99, "Paralisado": 0.6, "Atordoado": 0.3}, ["Inconsciente"]),
+    ({"Petrificado": 0.99, "Paralisado": 0.97, "Contido": 0.97, "Incapacitado": 0.99}, ["Petrificado"]),
+    ({"Atordoado": 0.99, "Incapacitado": 0.97}, ["Atordoado"]),
+    # Sem a condição forte, as outras ficam: preso por correntes é Contido.
+    ({"Contido": 0.99, "Paralisado": 0.01, "Agarrado": 0.01}, ["Contido"]),
+    # A serpente que se enrola agarra e contém, como no D&D.
+    ({"Agarrado": 0.92, "Contido": 0.87}, ["Agarrado", "Contido"]),
+    # Cego e Surdo não vêm embutidos em nada.
+    ({"Surdo": 0.92, "Atordoado": 0.88, "Incapacitado": 0.33}, ["Surdo", "Atordoado"]),
+])
+def test_condicoes_de_carona_saem(probs, sai):
+    assert decisao.narradas(probs) == sai
+
+
+def test_paralisado_aplicado_nao_cobra_as_de_carona(mesa, monkeypatch):
+    # Antes, com o Paralisado na ficha, o verificador ainda cobrava Atordoado
+    # e Contido, que o Decision marcava de carona.
+    import server
+    monkeypatch.setattr(server.decisao, "probabilidades",
+                        lambda *a, **k: {"Paralisado": 0.93, "Atordoado": 0.77, "Contido": 0.77})
+    mesa["characters"][memory.char_key("Lyra")]["sheet"]["condicoes"] = [{"nome": "Paralisado"}]
+    assert _condicoes("Com um gesto, Lyra ficou paralisada no meio do passo.", {"apply_condition"}) == []
+
+
 # ── o verificador com o Decision ─────────────────────────────────────────
 
 @pytest.fixture

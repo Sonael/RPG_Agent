@@ -89,6 +89,21 @@ INSTRUCAO = (
 # quase sempre. Só conta quando vem sozinho.
 _GENERICAS = {"Incapacitado"}
 
+# Condições de carona. Quando alguém fica paralisado de verdade, o Decision
+# marca junto Atordoado e Contido ("Lyra ficou paralisada no meio do passo":
+# Paralisado 0,93, Atordoado e Contido 0,77; teste de 17/12/2026). Mesmo que
+# o Mestre aplique a condição certa, o verificador cobraria as de carona,
+# que ninguém aplicou. A condição forte já inclui as mais fracas, que saem:
+_INCLUI = {
+    "Petrificado":  {"Paralisado", "Contido", "Atordoado", "Incapacitado"},
+    "Paralisado":   {"Contido", "Atordoado", "Incapacitado"},
+    # O Sono da Lyra veio com Paralisado 0,6 e Atordoado 0,3 junto.
+    "Inconsciente": {"Paralisado", "Contido", "Atordoado", "Incapacitado"},
+    "Atordoado":    {"Incapacitado"},
+}
+# Amedrontado fica de fora: medo não vem embutido em paralisia. Se ele
+# aparecer de carona com frequência, o conserto é afinar a definição dele.
+
 
 def _id(nome: str) -> str:
     """O ID da pergunta só aceita [A-Za-z0-9_-]: "Enfeitiçado" vira "Enfeiticado"."""
@@ -126,9 +141,12 @@ def probabilidades(texto: str, chave: str, prazo: float = PRAZO) -> Optional[dic
 def narradas(probs: dict[str, float], corte: float = CORTE) -> list[str]:
     """
     As condições que a narração pôs em alguém, da mais provável à menos.
-    Incapacitado só entra se nenhuma outra passou do corte.
+    As de carona saem quando a condição que as inclui passou do corte
+    (_INCLUI), e Incapacitado só entra se nenhuma outra passou.
     """
     acima = sorted((n for n, p in probs.items() if p >= corte), key=lambda n: -probs[n])
+    incluidas = set().union(*(_INCLUI.get(n, set()) for n in acima))
+    acima = [n for n in acima if n not in incluidas]
     especificas = [n for n in acima if n not in _GENERICAS]
     return especificas or acima
 
