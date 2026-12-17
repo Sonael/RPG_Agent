@@ -13,6 +13,7 @@ import queue
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 import os
 
 from flask import Flask, Response, g, jsonify, request, send_from_directory, stream_with_context
@@ -604,7 +605,94 @@ def _violacoes_de_condicao(faltando: list[tuple[str, str]], sem_nome: bool,
     return violacoes
 
 
+# A pergunta das missões vai num pedido próprio ao Decision, em paralelo com o
+# resto da verificação (e com o pedido das condições): não soma tempo ao turno.
+_DECISION_EM_PARALELO = ThreadPoolExecutor(max_workers=4, thread_name_prefix="decision")
+
+
+def _missoes_ativas() -> list[dict]:
+    """As missões ativas e os objetivos ainda abertos, DEPOIS das ferramentas do
+    turno: o que o Mestre já marcou ou encerrou neste turno nem entra."""
+    ativas = []
+    for m in (memory.campaign.get("quests") or {}).values():
+        if not isinstance(m, dict) or m.get("status", "ativa") != "ativa" or not m.get("titulo"):
+            continue
+        abertos = [o.get("texto") for o in m.get("objetivos") or []
+                   if isinstance(o, dict) and o.get("texto") and not o.get("feito")]
+        ativas.append({"titulo": m["titulo"], "descricao": m.get("descricao") or "",
+                       "abertos": abertos})
+    return ativas
+
+
+def _cobrancas_de_missao(resposta: dict | None) -> list[str]:
+    """
+    O turno mostrou objetivo cumprido ou missão terminada, e a campanha não
+    registrou (rpg/decisao.py, missoes). Se a missão terminou, uma cobrança só,
+    com os objetivos que o turno cumpriu.
+    """
+    if not resposta:
+        return []
+    cobrancas = []
+    terminadas = set(resposta.get("terminadas") or [])
+    for titulo in resposta.get("terminadas") or []:
+        feitos = (resposta.get("cumpridos") or {}).get(titulo) or []
+        extra = (f" Marque também os objetivos que o turno cumpriu: "
+                 + "; ".join(f"'{o}'" for o in feitos) + ".") if feitos else ""
+        cobrancas.append(
+            f"O turno mostra que a missão '{titulo}' TERMINOU, e ela continua ativa na campanha. "
+            f"Chame complete_quest('{titulo}', outcome, notes) com 'concluida', 'falhou' ou "
+            f"'abandonada' e, se concluída, entregue a recompensa combinada.{extra} Se a missão "
+            f"não terminou, deixe isso claro na narração.")
+    for titulo, feitos in (resposta.get("cumpridos") or {}).items():
+        if titulo in terminadas:
+            continue
+        for objetivo in feitos:
+            cobrancas.append(
+                f"O turno mostra cumprido o objetivo '{objetivo}', da missão '{titulo}', e ele "
+                f"continua aberto. Chame update_quest_objective('{titulo}', '{objetivo}'), ou deixe "
+                f"claro na narração que ele ainda não foi cumprido.")
+    return cobrancas
+
+
 def _verify_agent_response(
+    text: str,
+    tools_called: set,
+    combat_was_active: bool,
+    dead_before: set | None = None,
+    chave_google: str = "",
+    mensagem_jogador: str = "",
+) -> list[str]:
+    """
+    As verificações da resposta do agente (_verificacoes_da_resposta) e, com a
+    chave do Google, a cobrança de missão pelo Gemini Decision: objetivo
+    cumprido ou missão terminada no turno que a campanha não registrou. Esta
+    vale em qualquer gênero. Se o Decision não responder, não há cobrança de
+    missão (não existe padrão de texto para isso).
+    """
+    futuro = None
+    ativas = _missoes_ativas() if chave_google else []
+    if ativas:
+        # Só o pedido HTTP vai para a outra thread; a campanha é lida aqui.
+        futuro = _DECISION_EM_PARALELO.submit(
+            decisao.missoes, mensagem_jogador, text, chave_google, ativas)
+    violations = _verificacoes_da_resposta(text, tools_called, combat_was_active,
+                                           dead_before, chave_google)
+    if futuro is not None:
+        inicio = time.monotonic()
+        try:
+            resposta = futuro.result(timeout=decisao.PRAZO + 1)
+        except Exception:
+            resposta = None
+        dur = time.monotonic() - inicio
+        if resposta is None:
+            _dbg(f"  [DECISION] missões: sem resposta (esperou mais {dur:.2f} s); sem cobrança de missão")
+        else:
+            _dbg(f"  [DECISION] missões: {resposta}")
+        violations.extend(_cobrancas_de_missao(resposta))
+    return violations
+
+
+def _verificacoes_da_resposta(
     text: str,
     tools_called: set,
     combat_was_active: bool,
@@ -2799,6 +2887,7 @@ def chat():
                         mech_violations = _verify_agent_response(
                             response_text, tools_called, combat_was_active, dead_before,
                             chave_google=sess.get("chave_google", ""),
+                            mensagem_jogador=texto,
                         )
                         if mech_violations:
                             correction_attempted = True

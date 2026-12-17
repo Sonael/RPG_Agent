@@ -1,6 +1,8 @@
 """
 decisao.py
-O Gemini Decision como juiz de "a narração pôs uma condição em alguém?".
+O Gemini Decision como juiz de "a narração pôs uma condição em alguém?" e
+de "o turno cumpriu um objetivo ou terminou uma missão?" (ver Missões, mais
+abaixo; essa não tem padrão de texto para onde voltar).
 
 POR QUE EXISTE
 ──────────────
@@ -28,7 +30,8 @@ QUANDO NÃO RESPONDE
 ───────────────────
 Qualquer falha (sem chave, erro do Google, demora maior que o prazo) devolve
 None, e o verificador usa os padrões de texto de antes. O pior caso é ficar
-como era. DECISION_DESLIGADO=1 desliga de vez (os testes fazem isso).
+como era (nas missões, sem cobrança, que também é como era).
+DECISION_DESLIGADO=1 desliga de vez (os testes fazem isso).
 """
 
 from __future__ import annotations
@@ -193,6 +196,79 @@ def narradas(probs: dict[str, float], corte: float = CORTE) -> list[str]:
     acima = [n for n in acima if n not in incluidas]
     especificas = [n for n in acima if n not in _GENERICAS]
     return especificas or acima
+
+
+# ── Missões ──────────────────────────────────────────────────────────────
+#
+# O Mestre esquece de marcar objetivos e de encerrar missões, ou só faz isso
+# turnos depois. Na Teste Inicio (17/12/2026, com a medição de ferramentas
+# casada aos turnos): o portão leste, a Encruzilhada e o Corredor dos
+# Sussurros ficaram sem update_quest_objective, e o Comboio só foi encerrado
+# três turnos depois da aliança, quando o jogador pediu "atualize a minha
+# missão". O Decision pegou os três objetivos no turno certo.
+#
+# O turno vai com a MENSAGEM DO JOGADOR junto: na primeira rodada só ia a
+# narração, e o que o jogador decide ("devemos nos preocupar com o comboio")
+# não aparecia. Com ela, o aceite do comboio foi de 0,09 para 0,89, e
+# "eliminar a fonte da corrupção", no turno certo, de 0,13 para 0,78.
+
+TURNO = "O texto é um turno de RPG: a mensagem do jogador e a narração do Mestre que responde a ela."
+INSTRUCAO_OBJETIVO = (
+    TURNO + " O turno mostra que o objetivo \"{objetivo}\", da missão \"{titulo}\", foi CUMPRIDO "
+    "agora, neste turno? Responda NÃO se só falam dele, se ele ainda está em andamento, ou se foi "
+    "cumprido antes deste turno."
+)
+INSTRUCAO_FIM = (
+    TURNO + " O turno mostra que a missão \"{titulo}\" ({descricao}) TERMINOU agora, neste turno: o "
+    "grupo cumpriu o que ela pedia, fracassou de vez ou desistiu dela? Responda NÃO se a missão só "
+    "avançou (uma pista, um passo, uma luta no caminho), se ainda falta o principal, se só falam dela, "
+    "se o grupo foi derrotado ou capturado mas a missão continua possível, ou se ela terminou antes "
+    "deste turno."
+)
+# A derrota da Teste Inicio (o grupo capturado a caminho da base) deu 0,50 em
+# "a missão terminou", em cima do corte; a cláusula da captura é por ela.
+MAX_MISSOES = 5
+MAX_OBJETIVOS = 8
+MAX_JOGADOR = 1500   # mensagens internas ([COMBATE RESOLVIDO...]) trazem o log inteiro
+
+
+def entrada_do_turno(jogador: str, narracao: str) -> str:
+    return (f"MENSAGEM DO JOGADOR:\n{(jogador or '').strip()[:MAX_JOGADOR] or '(nenhuma)'}\n\n"
+            f"NARRAÇÃO DO MESTRE:\n{(narracao or '').strip()}")
+
+
+def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
+            prazo: float = PRAZO, corte: float = CORTE) -> Optional[dict]:
+    """
+    O que o turno fez com as missões ativas.
+
+    `ativas`: [{"titulo", "descricao", "abertos": [objetivos ainda abertos]}],
+    lidas da campanha DEPOIS das ferramentas do turno (o que o Mestre já
+    marcou ou encerrou nem entra).
+
+    Devolve {"terminadas": [títulos], "cumpridos": {título: [objetivos]}}, ou
+    None quando o Decision não respondeu (e não há cobrança de missão).
+    """
+    ativas = [m for m in ativas if m.get("titulo")][:MAX_MISSOES]
+    if not (ativas and (narracao or "").strip()):
+        return {"terminadas": [], "cumpridos": {}}
+    instrucoes = {}
+    for i, m in enumerate(ativas):
+        instrucoes[f"fim_{i}"] = INSTRUCAO_FIM.format(titulo=m["titulo"], descricao=m.get("descricao") or "")
+        for k, o in enumerate((m.get("abertos") or [])[:MAX_OBJETIVOS]):
+            instrucoes[f"obj_{i}_{k}"] = INSTRUCAO_OBJETIVO.format(objetivo=o, titulo=m["titulo"])
+    probs = _perguntar(entrada_do_turno(jogador, narracao), chave, instrucoes, prazo)
+    if probs is None:
+        return None
+    terminadas, cumpridos = [], {}
+    for i, m in enumerate(ativas):
+        if probs.get(f"fim_{i}", 0.0) >= corte:
+            terminadas.append(m["titulo"])
+        feitos = [o for k, o in enumerate((m.get("abertos") or [])[:MAX_OBJETIVOS])
+                  if probs.get(f"obj_{i}_{k}", 0.0) >= corte]
+        if feitos:
+            cumpridos[m["titulo"]] = feitos
+    return {"terminadas": terminadas, "cumpridos": cumpridos}
 
 
 def julgar(texto: str, chave: str, prazo: float = PRAZO):
