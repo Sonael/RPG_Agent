@@ -2994,6 +2994,73 @@ def _campo_no_schema(c: dict) -> str:
     return json.dumps(c["id"]) + ":" + json.dumps(f"<{texto}>", ensure_ascii=False)
 
 
+# ---------------------------------------------------------------------------
+# O modelo melhor para criar o mundo
+#
+# Criar o mundo é UMA chamada por campanha, e o que ela gera (locais, NPCs,
+# facções, a verdade das lendas) entra nas instruções do Mestre em todos os
+# turnos depois. É onde um modelo maior rende mais — e o único lugar em que a
+# cota grátis dele cabe: o Gemini 4 Hydrogen tem uns 20 pedidos por dia,
+# contra uns 500 do Flash-Lite, e um turno de narração gasta 2 a 4 pedidos.
+#
+# Num teste com a mesma ideia, o Flash-Lite mandou o vilão sem nome e com uma
+# raça fora da lista (um aboleth, desafio 10, para um grupo iniciante); o
+# Hydrogen amarrou lendas, facções e o vilão num mistério com solução. Mas ele
+# respondeu "503 alta demanda" duas vezes antes de gerar: por isso as esperas
+# curtas e, se não vier, o mundo sai pelo modelo de sempre.
+#
+# É opcional (uma caixa no assistente): demora mais, até perto de um minuto.
+# ---------------------------------------------------------------------------
+
+MODELO_DO_MUNDO = "gemini-4-hydrogen"
+ESPERAS_DO_MODELO_DO_MUNDO = (5, 10, 20)   # segundos, só quando ele está sobrecarregado
+PRAZO_DO_MODELO_DO_MUNDO = 60              # o gunicorn derruba o pedido em 120 s
+
+
+def _motivo_da_falha_do_modelo_do_mundo(texto: str) -> str:
+    """Em palavras, por que o modelo melhor não gerou o mundo."""
+    if "503" in texto or "UNAVAILABLE" in texto:
+        return "o modelo melhor estava sobrecarregado"
+    if "429" in texto or "RESOURCE_EXHAUSTED" in texto:
+        return "a cota do modelo melhor acabou por hoje"
+    if "403" in texto or "404" in texto or "PERMISSION_DENIED" in texto or "NOT_FOUND" in texto:
+        return "a sua chave não tem acesso ao modelo melhor"
+    return "o modelo melhor não respondeu"
+
+
+def _mundo_pelo_modelo_melhor(api_key: str, prompt: str):
+    """
+    (lore, None) quando o modelo melhor gerou um mundo aproveitável;
+    (None, motivo) quando não — e aí quem chamou usa o modelo de sempre.
+
+    Só a sobrecarga (503) é tentada de novo: cota esgotada e falta de acesso
+    não passam em segundos, e repetir só atrasaria o jogador.
+    """
+    from google import genai as _genai
+    client = _genai.Client(api_key=api_key)
+    inicio = time.monotonic()
+    for tentativa in range(len(ESPERAS_DO_MODELO_DO_MUNDO) + 1):
+        try:
+            resposta = client.models.generate_content(model=MODELO_DO_MUNDO, contents=prompt)
+            raw = (resposta.text or "").strip()
+        except Exception as e:
+            motivo = _motivo_da_falha_do_modelo_do_mundo(str(e))
+            _dbg(f"[MENU/LORE] {MODELO_DO_MUNDO}, tentativa {tentativa + 1}: {_short(str(e), 200)}")
+            if "sobrecarregado" not in motivo or tentativa == len(ESPERAS_DO_MODELO_DO_MUNDO):
+                return None, motivo
+            espera = ESPERAS_DO_MODELO_DO_MUNDO[tentativa]
+            if time.monotonic() - inicio + espera > PRAZO_DO_MODELO_DO_MUNDO:
+                return None, motivo
+            time.sleep(espera)
+            continue
+        try:
+            return _extrair_json_da_ia(raw), None
+        except ValueError:
+            _dbg(f"[MENU/LORE] {MODELO_DO_MUNDO} mandou algo não aproveitável: {_short(raw, 300)}")
+            return None, "o modelo melhor mandou uma resposta incompleta"
+    return None, "o modelo melhor não respondeu"                    # pragma: no cover
+
+
 @app.route("/api/campaigns/generate-lore", methods=["POST"])
 @require_auth
 def generate_lore():
@@ -3202,6 +3269,19 @@ def generate_lore():
     full_prompt = (f"{system}\n\nIdeia: {user_prompt}\n\nGênero (tom do mundo): {cfg_genero['label']}"
                    f"\nRegras: {'D&D 5e' if is_dnd else 'narrativa livre'}")
 
+    # A caixa "usar um modelo melhor para criar o mundo". Se ele não gerar, o
+    # mundo sai pelo modelo escolhido, como sempre, e o jogador fica sabendo.
+    aviso = None
+    if data.get("modelo_melhor"):
+        if api_key:
+            _dbg(f"\n[MENU/LORE] Gerando mundo com o modelo melhor ({MODELO_DO_MUNDO})")
+            lore, motivo = _mundo_pelo_modelo_melhor(api_key, full_prompt)
+            if lore is not None:
+                return jsonify({"ok": True, "lore": lore, "modelo_usado": MODELO_DO_MUNDO})
+            aviso = f"Nota: {motivo}; o mundo foi criado com o modelo de sempre."
+        else:
+            aviso = "Nota: o modelo melhor precisa da chave do Google; o mundo foi criado com o modelo escolhido."
+
     _route = "DeepSeek" if is_deepseek else ("Ollama" if is_ollama else "Gemini")
     _dbg("\n" + "=" * 70)
     _dbg(f"[MENU/LORE] Gerando mundo da campanha via {_route} ({model})")
@@ -3243,7 +3323,10 @@ def generate_lore():
             raw      = response.text.strip()
 
         lore = _extrair_json_da_ia(raw)
-        return jsonify({"ok": True, "lore": lore})
+        resposta = {"ok": True, "lore": lore, "modelo_usado": model}
+        if aviso:
+            resposta["aviso"] = aviso
+        return jsonify(resposta)
 
     except ValueError as e:
         _dbg(f"[MENU/LORE] Resposta não aproveitável: {_short(raw, 300)}")

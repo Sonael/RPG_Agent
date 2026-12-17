@@ -1729,9 +1729,17 @@ async function generateLore() {
   btn.innerHTML = `<span class="pena-gerando"><svg class="pena-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/>
     <line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>Gerando…</span>`;
-  status.textContent = '';
+  // A caixa "usar um modelo melhor": pode levar até um minuto, e um botão
+  // escrevendo em silêncio esse tempo todo parece travado.
+  const modeloMelhor = !!document.getElementById('wz-ai-melhor')?.checked;
+  status.style.color = 'var(--text-muted)';
+  status.textContent = modeloMelhor
+    ? 'Criando com o modelo melhor; pode levar até cerca de um minuto.'
+    : '';
   try {
-    const model = document.getElementById('model-select')?.value || 'gemini-2.0-flash';
+    // Sem modelo escolhido, o padrão do jogo. (Antes era o gemini-2.0-flash,
+    // que o Google desligou em junho de 2026.)
+    const model = document.getElementById('model-select')?.value || 'gemini-3.5-flash-lite';
     const campaignType = wzGenero();
     const res = await authFetch(`${API}/api/campaigns/generate-lore`, {
       method: 'POST',
@@ -1743,6 +1751,7 @@ async function generateLore() {
         dnd_mode:         wzIsDnd(),
         // Os campos do gênero que o wizard mostra, para a IA preencher.
         campos:           wzIsDnd() ? [] : (THEME_CHAR_FIELDS[campaignType]?.fields || []),
+        modelo_melhor:    modeloMelhor,
       }),
     });
     const data = await res.json();
@@ -1877,6 +1886,9 @@ async function generateLore() {
     // lendas são do mestre, e o wizard não é lugar de estragar a surpresa.
     const preparado = wzResumoDoMundo(mundoDaIa);
     if (preparado) status.textContent += ` Também preparou ${preparado}.`;
+    // O modelo melhor não gerou e o mundo veio do de sempre: o jogador marcou
+    // a caixa e precisa saber que não foi ela que valeu.
+    if (data.aviso) status.textContent += ` ${data.aviso}`;
   } catch (e) {
     status.style.color = 'var(--red)';
     status.textContent = `✕ ${e.message}`;

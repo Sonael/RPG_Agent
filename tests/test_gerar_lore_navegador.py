@@ -94,9 +94,12 @@ def wizard(app_no_ar):
         pg.on("pageerror", lambda e: erros.append(str(e)))
         estado = {"lore": {"ok": True, "lore": LORE}, "status": 200, "criacao": {}}
 
-        pg.route("**/api/campaigns/generate-lore",
-                 lambda r: r.fulfill(status=estado["status"], content_type="application/json",
-                                     body=json.dumps(estado["lore"])))
+        def gerar_lore(route, request):
+            estado["pedido"] = json.loads(request.post_data or "{}")
+            route.fulfill(status=estado["status"], content_type="application/json",
+                          body=json.dumps(estado["lore"]))
+
+        pg.route("**/api/campaigns/generate-lore", gerar_lore)
 
         def criar(route, request):
             if request.method == "POST":
@@ -205,6 +208,57 @@ def test_erro_da_ia_aparece_e_nao_apaga_o_que_ja_estava(wizard):
 
     assert "incompleta" in pg.inner_text("#wz-ai-status")
     assert pg.input_value("#wz-summary") == "Meu resumo escrito à mão"
+
+
+# --- O modelo melhor para criar o mundo -------------------------------------
+# Uma caixa no "Deixe o Oráculo Criar": o Gemini 4 Hydrogen cria um mundo mais
+# rico, mas demora mais e às vezes está sobrecarregado. Quem decide é o jogador.
+
+def test_a_caixa_do_modelo_melhor_comeca_desmarcada_e_explica_a_demora(wizard):
+    pg, erros, estado = wizard
+    assert not pg.is_checked("#wz-ai-melhor")
+    texto = pg.inner_text("label[for=wz-ai-melhor]")
+    assert "Usar um modelo melhor para criar o mundo" in texto
+    assert "demorar" in texto and "modelo de sempre" in texto
+
+    _gerar(pg)
+
+    assert estado["pedido"]["modelo_melhor"] is False
+    assert not erros
+
+
+def test_marcada_pede_o_modelo_melhor(wizard):
+    pg, erros, estado = wizard
+    pg.check("#wz-ai-melhor")
+    estado["lore"] = {"ok": True, "lore": LORE, "modelo_usado": "gemini-4-hydrogen"}
+
+    _gerar(pg)
+
+    assert estado["pedido"]["modelo_melhor"] is True
+    status = pg.inner_text("#wz-ai-status")
+    assert status.startswith("✓ Lore gerado") and "Nota:" not in status
+    assert not erros
+
+
+def test_quando_o_modelo_melhor_falha_o_jogador_fica_sabendo(wizard):
+    pg, _, estado = wizard
+    pg.check("#wz-ai-melhor")
+    nota = "Nota: o modelo melhor estava sobrecarregado; o mundo foi criado com o modelo de sempre."
+    estado["lore"] = {"ok": True, "lore": LORE, "modelo_usado": "gemini-3.5-flash-lite", "aviso": nota}
+
+    _gerar(pg)
+
+    assert pg.inner_text("#wz-ai-status").endswith(nota)
+    assert pg.input_value("#wz-summary") == LORE["story_summary"]
+
+
+def test_sem_modelo_escolhido_usa_o_padrao_do_jogo(wizard):
+    pg, _, estado = wizard
+    pg.evaluate("() => { const s = document.getElementById('model-select'); if (s) s.value = ''; }")
+
+    _gerar(pg)
+
+    assert estado["pedido"]["model"] == "gemini-3.5-flash-lite"
 
 
 # --- O gênero: protagonista, próximos, campos e mecânicas ---------------------

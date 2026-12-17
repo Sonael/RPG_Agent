@@ -2016,6 +2016,16 @@ fieldset.ed-trava button { opacity: 0.62; cursor: not-allowed; }
   font-size: 13px; display: flex; align-items: center; gap: var(--esp-1);
   cursor: pointer; white-space: nowrap;
 }
+/* A caixa do modelo melhor no "Deixe o Oráculo Criar": a explicação quebra
+   linha ao lado da caixa, não embaixo dela. Com "label." porque a regra de
+   .field-group label (display: block, negrito) pesa o mesmo e vinha antes. */
+label.opcao-modelo-melhor {
+  display: flex; align-items: flex-start; gap: var(--esp-2);
+  font-size: 13px; font-weight: 400; line-height: 1.45; color: var(--text-muted);
+  cursor: pointer; margin: var(--esp-2) 0 var(--esp-3);
+}
+.opcao-modelo-melhor input { margin-top: 3px; flex: none; }
+.opcao-modelo-melhor strong { color: var(--text-main); font-weight: 600; }
 .btn-salvar-item {
   width: auto; padding: var(--esp-3) var(--esp-6); font-size: 16px;
 }

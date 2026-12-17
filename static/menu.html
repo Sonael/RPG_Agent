@@ -252,6 +252,12 @@
             </div>
             <div id="wz-ai-section" class="hidden field-group">
               <textarea id="wz-ai-prompt" rows="2" placeholder="Descreva a ideia básica. Ex: Um grupo de mercenários..."></textarea>
+              <label class="opcao-modelo-melhor" for="wz-ai-melhor">
+                <input type="checkbox" id="wz-ai-melhor">
+                <span><strong>Usar um modelo melhor para criar o mundo</strong> (Gemini 4 Hydrogen).
+                  O mundo costuma sair mais rico e coerente, mas pode demorar um pouco: até cerca de um minuto.
+                  Se ele estiver indisponível, o mundo é criado com o modelo de sempre.</span>
+              </label>
               <button class="clean-button" onclick="generateLore()" id="wz-ai-btn">Gerar com IA</button>
               <div id="wz-ai-status" class="campo-nota"></div>
             </div>
