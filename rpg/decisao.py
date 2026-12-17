@@ -49,7 +49,13 @@ CORTE = 0.5          # no teste, 0,7 já perdia "cai num sono" e "o mago some"
 # A definição vai na pergunta: é o que separa "paralisado" de "ficou em
 # silêncio". As 14 condições que o verificador vigia.
 CONDICOES = {
-    "Paralisado":   "paralisado: não consegue se mover nem agir, travado por magia ou veneno",
+    # Paralisado é o corpo travado POR DENTRO. Com a definição antiga ("não
+    # consegue se mover nem agir"), o Decision marcava Paralisado junto com
+    # Contido em quem estava preso por correntes ou raízes (0,86 e 0,92 no
+    # teste de 17/12/2026), como o Agarrado antes.
+    "Paralisado":   "paralisado: o próprio corpo travado por dentro, por magia ou veneno, sem conseguir mexer "
+                    "nenhum músculo (quem está preso por correntes, cordas, raízes, teias ou seguro por "
+                    "alguém não está paralisado)",
     "Envenenado":   "envenenado: o veneno está agindo no corpo dele",
     "Atordoado":    "atordoado: zonzo, sem conseguir reagir por um golpe ou magia",
     "Amedrontado":  "amedrontado: tomado de medo de algo ou alguém, a ponto de não conseguir se aproximar",
