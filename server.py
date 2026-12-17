@@ -1883,6 +1883,14 @@ def ollama_models():
 # ---------------------------------------------------------------------------
 
 MODEL_LIMITS = {
+    # Família Gemini 4. Só o Hydrogen tem cota grátis (Carbon e Neon são
+    # pagos). O Google não publica o número na documentação, só na página de
+    # limites de cada projeto no AI Studio; 20/dia e 5/min são as leituras de
+    # terceiros de nov/dez de 2026. É o modelo da caixa "modelo melhor para
+    # criar o mundo" (MODELO_DO_MUNDO); para narrar, 20 pedidos rendem uns
+    # 6 turnos por dia.
+    "gemini-4-hydrogen":             {"rpd": 20,    "rpm": 5},
+
     # Família Gemini 3.x
     "gemini-3.1-flash-lite-preview": {"rpd": 500,   "rpm": 15},
     "gemini-3-flash":                {"rpd": 20,    "rpm": 5},
@@ -1913,6 +1921,8 @@ def _familia_do_modelo(model_id: str) -> str:
     """Rótulo do optgroup no menu, a partir do ID do modelo."""
     if model_id.startswith("gemma"):
         return "Google Gemma"
+    if model_id.startswith("gemini-4"):
+        return "Google Gemini 4"
     if model_id.startswith("gemini-3"):
         return "Google Gemini 3.x"
     if model_id.startswith("gemini-2"):
