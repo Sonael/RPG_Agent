@@ -55,8 +55,14 @@ CONDICOES = {
     "Amedrontado":  "amedrontado: tomado de medo de algo ou alguém, a ponto de não conseguir se aproximar",
     "Petrificado":  "petrificado: transformado em pedra",
     "Incapacitado": "incapacitado: impedido de agir por algum efeito",
-    "Agarrado":     "agarrado: seguro por alguém ou algo que o impede de se afastar",
-    "Contido":      "contido: preso ou imobilizado por correntes, raízes, teias ou magia",
+    # Agarrado é ser seguro por uma CRIATURA. Com a definição antiga ("seguro
+    # por alguém ou algo"), o Decision marcava Agarrado junto com Contido em
+    # quem estava acorrentado ou preso por raízes (narração 199 da Teste
+    # Inicio, 17/12/2026): um pedido de correção a mais, sem razão.
+    "Agarrado":     "agarrado: seguro por uma criatura, com as mãos, braços, garras, mandíbulas ou tentáculos "
+                    "dela, sem conseguir se soltar (correntes, cordas, raízes, teias ou magia que prendem "
+                    "não são agarrar)",
+    "Contido":      "contido: preso ou imobilizado por correntes, algemas, cordas, raízes, teias ou magia",
     "Enfeitiçado":  "enfeitiçado: a mente dominada por magia, vendo o feiticeiro como amigo",
     "Cego":         "cego: perdeu a visão",
     "Surdo":        "surdo: perdeu a audição",
