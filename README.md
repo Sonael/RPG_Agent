@@ -209,8 +209,8 @@ combate, vive num estado central que tanto a IA quanto a interface enxergam.
 `server.py:_verify_agent_response` roda no `done` da resposta da IA. Ele
 detecta **mecânica narrada sem ferramenta** e força uma re-execução do
 agente com prompt corretivo. A maior parte dos checks é regex sobre o texto;
-três deles têm como juiz o **Gemini Decision** quando o jogador usa uma chave
-do Google (ver a próxima seção). Os checks:
+quatro deles têm como juiz o **Gemini Decision** quando o jogador usa uma
+chave do Google (ver a próxima seção). Os checks:
 
 | # | Detecta | Quando | Juiz |
 |---|---|---|---|
@@ -219,7 +219,8 @@ do Google (ver a próxima seção). Os checks:
 | 1c | Item inventado que promete efeito mecânico ("+3 em tudo") | item fora do SRD ganho ou comprado no turno | ficha |
 | 2 | HP modificado narrativamente | "perdeu 6 PV", "12 → 7" | regex |
 | 3 | Resultado de ataque sem `attack_roll()` | "acertou", "errou o golpe" (em combate) | regex |
-| 3b | Teste narrado e nunca rolado, ou devolvido ao jogador | "teste de Persuasão", "CD 15" sem `make_skill_check()` | regex |
+| 3b | Ação incerta decidida pela narração sem nenhuma ferramenta de dado | "Helena desce o martelo e o pino mal sobe" | Decision; regex ("teste de Força", "CD 15") se ele faltar |
+| 3c | Teste devolvido ao jogador | "Deseja rolar ou narrar o resultado?" | regex |
 | 4 | Mana modificada narrativamente | "Mana: 8 → 4" | regex |
 | 5 | Magia/habilidade "aprendida" sem `learn_spell()` | "Kael aprendeu Bola de Fogo" | regex |
 | 6 | Condição narrada que não chegou à ficha de quem a recebeu | "ficou envenenado", "ela já não enxerga nada" | Decision; regex se ele faltar |
@@ -256,6 +257,7 @@ e com as narrações reais de duas campanhas:
 | Morto agindo como vivo (18 textos) | 11 certos: perdeu 7 dos 8 casos verdadeiros ("grita Nyx", "Nyx desliza até a fogueira", "alma" em outro sentido desligava tudo) | 18 certos |
 | Missões (155 turnos reais) | não existia | os três objetivos que o Mestre esqueceu, no turno certo |
 | Missão nova (154 turnos reais) | não existia | as 4 missões assumidas, nenhuma cobrança à toa nos outros 146 |
+| Teste de habilidade sem dado (154 turnos reais) | dispararam 3 vezes em 129 narrações, 1 certa | os 13 testes marcados à mão, nenhuma cobrança à toa |
 
 Nas 129 narrações reais, o Decision achou 4 condições, todas verdadeiras
 (entre elas o Sono do arquimago na Lyra, que o Mestre narrou e não aplicou), e
@@ -286,17 +288,31 @@ nenhuma cobrança falsa.
   um companheiro que não traz um objetivo novo não é missão (0,04). A
   cobrança é branda: se não for uma missão, o Mestre segue sem chamar.
 
+- **Teste de habilidade.** Só nas regras de D&D e só se nenhuma ferramenta de
+  dado rodou no turno, no mesmo pedido das missões: a narração decidiu se deu
+  certo ou errado uma ação incerta que pediria d20 (procurar, forçar,
+  competir, convencer ou pechinchar com quem podia recusar)? No festival da
+  Teste Inicio o jogador pediu "role um teste de força" quatro vezes, e o
+  Mestre narrou os resultados sem dado nenhum; os padrões de texto não
+  pegaram nenhum. A primeira formulação marcava conversa entre companheiros e
+  convencer uma aliada; a pergunta exclui isso, pedido a quem não tem motivo
+  para recusar, resultado ainda em aberto e resultado que o próprio jogador
+  narrou. Oferecer "rolar ou narrar" continua com o padrão de texto.
+
 **Quando ele não responde.** Sem chave do Google, com erro do Google ou mais
 de 2,5 s, a função devolve `None` e cada verificador volta ao que era: os
-padrões de texto nas condições e no morto, e nenhuma cobrança nas missões. Os
+padrões de texto nas condições, no morto e no teste de habilidade, e
+nenhuma cobrança nas missões. Os
 pedidos correm em paralelo com o resto da verificação. A chave é a do jogador,
 guardada cifrada no Supabase e mantida só na memória da sessão.
 `DECISION_DESLIGADO=1` desliga tudo (o `conftest.py` faz isso; os testes que
 o exercitam simulam a resposta e nunca chamam o Google). O log do servidor
 mostra cada decisão em linhas `[DECISION]`.
 
-**O que ficou de fora, por enquanto.** O teste de habilidade resolvido sem
-dado: a pergunta ainda marca conversas com aliados e pedidos sem risco.
+**Os limites da medição.** Os casos verdadeiros são poucos: 4 missões novas
+(a aliança com a Nyx ficou em 0,67) e 13 testes de habilidade, 9 deles do
+mesmo festival. O que confirma as perguntas daqui para a frente são as linhas
+`[DECISION]` do log em jogo de verdade.
 
 ### A instrução do agente
 
@@ -4363,7 +4379,8 @@ Os avisos aparecem no relance da barra lateral, num botão discreto que só exis
 
 Já descrito, força correção quando a IA narra mecânica sem ferramenta
 (a tabela e o Gemini Decision, acima). Os testes do Decision
-(`test_decisao.py`, `test_morto_agindo.py`, `test_missao_cobrada.py`) conferem
+(`test_decisao.py`, `test_morto_agindo.py`, `test_missao_cobrada.py`,
+`test_teste_pelo_decision.py`) conferem
 o pedido por fora e inventam a resposta: o formato que o Google aceita, a
 volta aos padrões de texto quando ele falha, e que a ficha e as missões lidas
 depois das ferramentas do turno é que decidem se algo está faltando.
@@ -4433,6 +4450,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── test_decisao.py          Decision nas condições: pedido, falha, quem ficou com ela
 │   ├── test_morto_agindo.py     Morto agindo como vivo, com e sem o Decision
 │   ├── test_missao_cobrada.py   Missão nova, objetivo cumprido e missão terminada sem registro
+│   ├── test_teste_pelo_decision.py  Teste de habilidade decidido sem dado
 │   ├── test_erros_de_ferramenta.py       Turno segue após ferramenta inventada ou quebrada
 │   └── legacy/            Suítes em formato de script (não coletadas)
 │       ├── tests.py             Suíte funcional (13 blocos, 70 checks)

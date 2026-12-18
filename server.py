@@ -696,6 +696,9 @@ def _verify_agent_response(
       • missão nova, objetivo cumprido ou missão terminada que a campanha
         não registrou; se o Decision não responder, não há cobrança de
         missão (não existe padrão de texto para isso).
+    E, nas regras de D&D, o teste de habilidade decidido pela narração sem
+    dado, no mesmo pedido das missões; sem resposta, vale o padrão de texto
+    (_check_teste_narrado).
     As demais estão em _verificacoes_da_resposta. Os pedidos ao Decision
     correm em paralelo com elas e entre si.
     """
@@ -707,14 +710,19 @@ def _verify_agent_response(
         futuro_mortos = _DECISION_EM_PARALELO.submit(
             decisao.mortos_vivos, text, chave_google, [c["name"].strip() for c in mortos])
     # Missão nova só é perguntada se o Mestre não chamou add_quest no turno:
-    # se chamou, ela já está na lista e não há o que cobrar.
+    # se chamou, ela já está na lista e não há o que cobrar. O teste de
+    # habilidade, só nas regras de D&D e se nenhuma ferramenta de dado rodou.
     ativas = _missoes_ativas() if chave_google else []
     nova = bool(chave_google) and "add_quest" not in tools_called
-    if ativas or nova:
+    teste = (bool(chave_google) and memory.campaign.get("dnd_mode", False)
+             and not _CHECK_TOOLS.intersection(tools_called))
+    if ativas or nova or teste:
         futuro = _DECISION_EM_PARALELO.submit(
-            decisao.missoes, mensagem_jogador, text, chave_google, ativas, nova=nova)
+            decisao.missoes, mensagem_jogador, text, chave_google, ativas,
+            nova=nova, teste=teste)
     violations = _verificacoes_da_resposta(text, tools_called, combat_was_active,
-                                           dead_before, chave_google)
+                                           dead_before, chave_google,
+                                           teste_pelo_decision=teste)
 
     decididos = None
     if futuro_mortos is not None:
@@ -733,11 +741,41 @@ def _verify_agent_response(
             resposta = None
         dur = time.monotonic() - inicio
         if resposta is None:
-            _dbg(f"  [DECISION] missões: sem resposta (esperou mais {dur:.2f} s); sem cobrança de missão")
+            _dbg(f"  [DECISION] turno: sem resposta (esperou mais {dur:.2f} s); sem cobrança de "
+                 f"missão" + ("; teste pelo padrão de texto" if teste else ""))
+            if teste:
+                violations.extend(_check_teste_narrado(text))
         else:
-            _dbg(f"  [DECISION] missões: {resposta}")
+            _dbg(f"  [DECISION] turno: {resposta}")
+            if resposta.get("teste"):
+                violations.append(_COBRANCA_TESTE_DECIDIDO)
         violations.extend(_cobrancas_de_missao(resposta))
     return violations
+
+
+def _check_teste_narrado(text: str) -> list[str]:
+    """O padrão de texto do teste narrado sem dado: o Mestre cita o teste ("teste
+    de Força", "CD 15") e não pede o d20. Só pega quando ele escreve o nome do
+    teste; é o que vale quando o Gemini Decision não responde."""
+    if _CHECK_NARRADO_RE.search(text) and not _PEDIU_O_DADO_RE.search(text):
+        return [
+            "Narrou um teste de habilidade (ou citou uma CD) e não rolou nada: "
+            "chame make_skill_check(char_name, attribute, difficulty) — ou "
+            "social_check() quando for conversa. Se o teste é de um personagem "
+            "do jogador, PEÇA o d20 a ele e espere a resposta. O dado decide o "
+            "resultado, nunca a narração."
+        ]
+    return []
+
+
+_COBRANCA_TESTE_DECIDIDO = (
+    "A narração decidiu, sem dado, se deu certo ou errado uma ação de resultado incerto "
+    "(procurar, forçar, escalar, esconder-se, competir, convencer ou pechinchar com quem "
+    "podia recusar...), e nenhuma ferramenta de teste foi chamada. Se o teste é de um "
+    "personagem do jogador, PEÇA o d20 a ele e pare a narração antes do resultado; se é "
+    "de um NPC, chame make_skill_check (ou social_check numa conversa) e narre o que o "
+    "dado der. Se a ação não tinha chance real de falhar, deixe isso claro e siga."
+)
 
 
 def _verificacoes_da_resposta(
@@ -746,6 +784,7 @@ def _verificacoes_da_resposta(
     combat_was_active: bool,
     dead_before: set | None = None,
     chave_google: str = "",
+    teste_pelo_decision: bool = False,
 ) -> list[str]:
     """
     Verifica violações na resposta do agente e retorna uma lista de descrições.
@@ -805,16 +844,13 @@ def _verificacoes_da_resposta(
     # 3b. Teste narrado e nunca rolado; e teste devolvido ao jogador.
     #     Pedir o d20 ao jogador e esperar é o fluxo certo (ele responde com
     #     "[DADO DO JOGADOR …] rolei X"): só conta como violação quando o
-    #     mestre cita o teste, não rola NADA e nem pede o dado.
+    #     mestre cita o teste, não rola NADA e nem pede o dado. Com a pergunta
+    #     do teste feita ao Gemini Decision, o "narrou sem rolar" fica com ele
+    #     (_verify_agent_response) e o padrão de texto só volta se ele não
+    #     responder.
     if not _CHECK_TOOLS.intersection(tools_called):
-        if _CHECK_NARRADO_RE.search(text) and not _PEDIU_O_DADO_RE.search(text):
-            violations.append(
-                "Narrou um teste de habilidade (ou citou uma CD) e não rolou nada: "
-                "chame make_skill_check(char_name, attribute, difficulty) — ou "
-                "social_check() quando for conversa. Se o teste é de um personagem "
-                "do jogador, PEÇA o d20 a ele e espere a resposta. O dado decide o "
-                "resultado, nunca a narração."
-            )
+        if not teste_pelo_decision:
+            violations.extend(_check_teste_narrado(text))
         if _CHECK_DEVOLVIDO_RE.search(text):
             violations.append(
                 "Ofereceu ao jogador narrar o resultado em vez de rolar. Essa "

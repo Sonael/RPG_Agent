@@ -250,6 +250,30 @@ INSTRUCAO_NOVA = (
     "um lugar), ou se é só alguém entrando para o grupo como companheiro, sem trazer um objetivo novo "
     "para o grupo cumprir."
 )
+# Teste de habilidade resolvido sem dado: a narração decide se deu certo uma
+# ação incerta que pediria d20. Os padrões de texto só pegam quando o Mestre
+# escreve "teste de Força" ou "CD 15"; nas 129 narrações reais dispararam 3
+# vezes, 1 certa. Medido nos 154 turnos reais (17/12/2026), com a mensagem do
+# jogador: pegou os 13 marcados à mão (os jogos do festival, em que o jogador
+# pediu "role um teste" e o Mestre narrou sem dado; procurar rastro;
+# pechinchar; investigar, conter e forçar na mina; o menor foi 0,67) e não
+# passou do corte em nenhum outro. A formulação da primeira medição marcava
+# conversa entre companheiros (0,54) e convencer uma aliada (0,72); as
+# exclusões abaixo são por elas. Dos ambíguos, cobraria convencer a Selene a
+# entrar no grupo (0,94), os guardas que deixam entrar viajantes (0,93) e
+# seguir um rastro que vira emboscada (0,84).
+INSTRUCAO_TESTE = (
+    TURNO + " Neste turno, a narração do Mestre DECIDE se deu certo ou errado uma ação de resultado "
+    "incerto de um personagem, que nas regras de D&D pediria um teste com d20: escalar, saltar, "
+    "forçar ou arrombar, esconder-se, procurar ou investigar algo escondido, seguir um rastro difícil, "
+    "competir num jogo de força, pontaria ou sorte, conter ou desarmar algo perigoso, resistir a "
+    "veneno ou magia, ou convencer, enganar, intimidar ou pechinchar com alguém que tem motivo para "
+    "recusar? Responda NÃO se: a ação é rotineira e não podia falhar; é um pedido a quem não tem "
+    "motivo para recusar (um quarto, um serviço, uma informação comum); é conversa, discussão ou "
+    "acordo entre companheiros do grupo; é um ataque ou magia em combate; o resultado ainda não foi "
+    "decidido (o Mestre pede o dado, oferece rolar ou pergunta o que o jogador faz); ou foi o próprio "
+    "jogador quem narrou o resultado na mensagem dele."
+)
 MAX_MISSOES = 5
 MAX_OBJETIVOS = 8
 MAX_JOGADOR = 1500   # mensagens internas ([COMBATE RESOLVIDO...]) trazem o log inteiro
@@ -261,25 +285,30 @@ def entrada_do_turno(jogador: str, narracao: str) -> str:
 
 
 def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
-            prazo: float = PRAZO, corte: float = CORTE, nova: bool = True) -> Optional[dict]:
+            prazo: float = PRAZO, corte: float = CORTE, nova: bool = True,
+            teste: bool = False) -> Optional[dict]:
     """
-    O que o turno fez com as missões: as ativas terminaram ou tiveram objetivo
-    cumprido? E, com `nova`, o grupo assumiu uma missão que não está entre
-    elas?
+    As perguntas que leem o turno inteiro (mensagem do jogador e narração),
+    num pedido só. O que o turno fez com as missões: as ativas terminaram ou
+    tiveram objetivo cumprido? Com `nova`, o grupo assumiu uma missão que não
+    está entre elas? E, com `teste`, a narração decidiu sem dado uma ação
+    incerta?
 
     `ativas`: [{"titulo", "descricao", "abertos": [objetivos ainda abertos]}],
     lidas da campanha DEPOIS das ferramentas do turno (o que o Mestre já
     marcou, encerrou ou registrou nem entra como pendente).
 
     Devolve {"terminadas": [títulos], "cumpridos": {título: [objetivos]},
-    "nova": bool}, ou None quando o Decision não respondeu (e não há cobrança
-    de missão).
+    "nova": bool, "teste": bool}, ou None quando o Decision não respondeu (e
+    não há cobrança de missão; no teste, vale o padrão de texto).
     """
-    vazio = {"terminadas": [], "cumpridos": {}, "nova": False}
+    vazio = {"terminadas": [], "cumpridos": {}, "nova": False, "teste": False}
     ativas = [m for m in ativas if m.get("titulo")][:MAX_MISSOES]
-    if not ((ativas or nova) and (narracao or "").strip()):
+    if not ((ativas or nova or teste) and (narracao or "").strip()):
         return vazio
     instrucoes = {}
+    if teste:
+        instrucoes["teste"] = INSTRUCAO_TESTE
     if nova:
         lista = "; ".join(f'"{m["titulo"]}"' for m in ativas) or "nenhuma"
         instrucoes["nova"] = INSTRUCAO_NOVA.format(lista=lista)
@@ -299,7 +328,8 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
         if feitos:
             cumpridos[m["titulo"]] = feitos
     return {"terminadas": terminadas, "cumpridos": cumpridos,
-            "nova": nova and probs.get("nova", 0.0) >= corte}
+            "nova": nova and probs.get("nova", 0.0) >= corte,
+            "teste": teste and probs.get("teste", 0.0) >= corte}
 
 
 # ── Morto agindo como vivo ───────────────────────────────────────────────
