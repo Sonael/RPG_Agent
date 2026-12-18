@@ -280,45 +280,64 @@ _UNDEAD_CONTEXT_RE = re.compile(
 )
 
 
-def _check_dead_characters_alive(text: str, dead_before: set) -> list[str]:
+def _mortos_de_antes(dead_before: set) -> list[dict]:
+    """As fichas de quem JÁ estava morto ANTES deste turno (dead_before) e
+    continua morto: quem ressuscitou legitimamente durante o turno sai."""
+    if not dead_before:
+        return []
+    return [ch for ch in memory.campaign.get("characters", {}).values()
+            if (ch.get("name") or "").strip()
+            and ch["name"].lower().strip() in dead_before
+            and (ch.get("status") or "").lower() == "morto"]
+
+
+def _violacao_de_morto(name: str) -> str:
+    return (
+        f"Coerência quebrada: '{name}' está MORTO na memória, mas a "
+        f"narração o faz agir ou falar como vivo. Personagens mortos não "
+        f"agem nem falam (exceto em flashback, sonho ou como fantasma — e "
+        f"nesse caso deixe explícito no texto). Reescreva sem ressuscitar "
+        f"'{name}'; trate-o como corpo/lembrança, ou — se ele realmente "
+        f"voltou — registre com update_character_status antes de narrar."
+    )
+
+
+def _check_dead_characters_alive(text: str, dead_before: set,
+                                 decididos: list[str] | None = None) -> list[str]:
     """
     Detecta quando a narração faz um personagem MORTO agir/falar como vivo.
 
     Só considera personagens que JÁ estavam mortos ANTES deste turno
     (dead_before) — assim o turno em que o inimigo morre, descrevendo sua
-    última ação, não gera falso-positivo. Ignora menções neutras ('o corpo
-    de X jazia ali') e exceções legítimas (flashback, sonho, fantasma...)
-    sinalizadas no próprio texto.
+    última ação, não gera falso-positivo.
+
+    `decididos` é quem o Gemini Decision viu agindo como vivo, entre os
+    mortos citados (rpg/decisao.py, mortos_vivos). Com ela, é ele quem decide:
+    o padrão de texto abaixo perdeu 7 dos 8 casos verdadeiros num teste de 18
+    (verbo antes do nome, verbo fora da lista, "alma" em outro sentido). Sem
+    ela (sem chave, Decision fora do ar), vale o padrão: nome seguido de um
+    verbo de ação, e nada se o texto tiver flashback, sonho, fantasma...
     """
-    if not text or not dead_before:
+    if not text:
         return []
-    if _UNDEAD_CONTEXT_RE.search(text):
+    mortos = _mortos_de_antes(dead_before)
+    if decididos is not None:
+        vistos = set(decididos)
+        return [_violacao_de_morto(ch["name"].strip()) for ch in mortos
+                if ch["name"].strip() in vistos]
+    if not mortos or _UNDEAD_CONTEXT_RE.search(text):
         return []
 
-    chars = memory.campaign.get("characters", {})
     violations = []
-    for ch in chars.values():
-        name = (ch.get("name") or "").strip()
-        if not name:
-            continue
-        if name.lower().strip() not in dead_before:
-            continue
-        if (ch.get("status") or "").lower() != "morto":
-            continue  # ressuscitou legitimamente durante o turno
+    for ch in mortos:
+        name = ch["name"].strip()
         # Nome seguido (até 2 palavras depois) de um verbo de ação/fala.
         pat = re.compile(
             r"\b" + re.escape(name) + r"\b(?:\s+\w+){0,2}\s+(?:" + _LIVING_VERBS + r")\b",
             re.IGNORECASE,
         )
         if pat.search(text):
-            violations.append(
-                f"Coerência quebrada: '{name}' está MORTO na memória, mas a "
-                f"narração o faz agir ou falar como vivo. Personagens mortos não "
-                f"agem nem falam (exceto em flashback, sonho ou como fantasma — e "
-                f"nesse caso deixe explícito no texto). Reescreva sem ressuscitar "
-                f"'{name}'; trate-o como corpo/lembrança, ou — se ele realmente "
-                f"voltou — registre com update_character_status antes de narrar."
-            )
+            violations.append(_violacao_de_morto(name))
     return violations
 
 
@@ -486,14 +505,14 @@ def _check_condicoes_narradas(text: str, tools_called: set,
     Condição narrada como nova ("Lyra adormece", "o guarda fica paralisado")
     que não chegou à ficha.
 
-     é o que o Gemini Decision achou na narração (rpg/decisao.py).
+    `decididas` é o que o Gemini Decision achou na narração (rpg/decisao.py).
     Com ela, quem decide SE houve condição é o Decision, e os padrões de texto
     abaixo nem rodam: eles não pegam paráfrase ("ela já não enxerga nada") e
     cobram negação, sonho e lenda ("Alden não foi enfeitiçado"). Sem ela
     (Decision fora do ar, sem chave do Google, campanha de outro modelo sem
     chave), vale o padrão de texto, como antes.
 
-     é a segunda resposta do Decision: quem ficou com cada condição,
+    `alvos` é a segunda resposta do Decision: quem ficou com cada condição,
     entre os citados (decisao.quem). Sem ela, vale qualquer citado.
 
     Frase por frase: em cada uma que narra uma condição, olha a ficha dos
@@ -663,20 +682,39 @@ def _verify_agent_response(
     mensagem_jogador: str = "",
 ) -> list[str]:
     """
-    As verificações da resposta do agente (_verificacoes_da_resposta) e, com a
-    chave do Google, a cobrança de missão pelo Gemini Decision: objetivo
-    cumprido ou missão terminada no turno que a campanha não registrou. Esta
-    vale em qualquer gênero. Se o Decision não responder, não há cobrança de
-    missão (não existe padrão de texto para isso).
+    As verificações da resposta do agente. As duas que valem em qualquer
+    gênero ficam aqui, com o Gemini Decision quando há chave do Google:
+      • morto agindo como vivo (_check_dead_characters_alive); se o Decision
+        não responder, vale o padrão de texto;
+      • objetivo cumprido ou missão terminada que a campanha não registrou;
+        se o Decision não responder, não há cobrança de missão (não existe
+        padrão de texto para isso).
+    As demais estão em _verificacoes_da_resposta. Os pedidos ao Decision
+    correm em paralelo com elas e entre si.
     """
-    futuro = None
+    # Só os pedidos HTTP vão para outras threads; a campanha é lida aqui.
+    futuro = futuro_mortos = None
+    mortos = (_citados_no_texto(text or "", _mortos_de_antes(dead_before or set()))
+              if chave_google else [])
+    if mortos:
+        futuro_mortos = _DECISION_EM_PARALELO.submit(
+            decisao.mortos_vivos, text, chave_google, [c["name"].strip() for c in mortos])
     ativas = _missoes_ativas() if chave_google else []
     if ativas:
-        # Só o pedido HTTP vai para a outra thread; a campanha é lida aqui.
         futuro = _DECISION_EM_PARALELO.submit(
             decisao.missoes, mensagem_jogador, text, chave_google, ativas)
     violations = _verificacoes_da_resposta(text, tools_called, combat_was_active,
                                            dead_before, chave_google)
+
+    decididos = None
+    if futuro_mortos is not None:
+        try:
+            decididos = futuro_mortos.result(timeout=decisao.PRAZO + 1)
+        except Exception:
+            decididos = None
+        _dbg(f"  [DECISION] mortos agindo: {decididos}" if decididos is not None
+             else "  [DECISION] mortos agindo: sem resposta; vale o padrão de texto")
+    violations[:0] = _check_dead_characters_alive(text, dead_before or set(), decididos)
     if futuro is not None:
         inicio = time.monotonic()
         try:
@@ -702,14 +740,11 @@ def _verificacoes_da_resposta(
     """
     Verifica violações na resposta do agente e retorna uma lista de descrições.
 
-    • Coerência de verdade (personagem morto agindo como vivo): vale para
-      QUALQUER estilo de campanha.
-    • Checagens mecânicas (HP, dados, combate, XP): só em dnd_mode=True.
+    Checagens mecânicas (HP, dados, combate, XP): só em dnd_mode=True. A
+    coerência de verdade (morto agindo como vivo) e as missões valem em
+    qualquer estilo e ficam em _verify_agent_response.
     """
     violations = []
-
-    # Trava de coerência — independe de dnd_mode.
-    violations.extend(_check_dead_characters_alive(text, dead_before or set()))
 
     if not memory.campaign.get("dnd_mode", False):
         return violations

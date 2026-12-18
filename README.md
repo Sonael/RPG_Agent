@@ -207,18 +207,26 @@ combate, vive num estado central que tanto a IA quanto a interface enxergam.
 ### O verificador pós-resposta
 
 `server.py:_verify_agent_response` roda no `done` da resposta da IA. Ele
-detecta **mecânica narrada sem ferramenta** (regex sobre o texto) e força
-uma re-execução do agente com prompt corretivo. Os checks:
+detecta **mecânica narrada sem ferramenta** e força uma re-execução do
+agente com prompt corretivo. A maior parte dos checks é regex sobre o texto;
+três deles têm como juiz o **Gemini Decision** quando o jogador usa uma chave
+do Google (ver a próxima seção). Os checks:
 
-| # | Detecta | Quando |
-|---|---|---|
-| 1 | Início de combate sem `roll_initiative()` | "Rodada 1", "iniciativa rolada" |
-| 2 | HP modificado narrativamente | "perdeu 6 PV", "12 → 7" |
-| 3 | Resultado de ataque sem `attack_roll()` | "acertou", "errou o golpe" (em combate) |
-| 4 | Mana modificada narrativamente | "Mana: 8 → 4" |
-| 5 | Magia/habilidade "aprendida" sem `learn_spell()` | "Kael aprendeu Bola de Fogo" |
-| 6 | Condição aplicada sem `apply_condition()` | "ficou envenenado", "tornou-se cego" |
-| 7 | `end_combat()` numa **vitória** sem `grant_xp()` | derrota/fuga não exige XP |
+| # | Detecta | Quando | Juiz |
+|---|---|---|---|
+| 1 | Início de combate sem `roll_initiative()` | "Rodada 1", "iniciativa rolada" | regex |
+| 1b | Combatente de fora do grupo que a narração nunca mencionou | combate ativo | ficha |
+| 1c | Item inventado que promete efeito mecânico ("+3 em tudo") | item fora do SRD ganho ou comprado no turno | ficha |
+| 2 | HP modificado narrativamente | "perdeu 6 PV", "12 → 7" | regex |
+| 3 | Resultado de ataque sem `attack_roll()` | "acertou", "errou o golpe" (em combate) | regex |
+| 3b | Teste narrado e nunca rolado, ou devolvido ao jogador | "teste de Persuasão", "CD 15" sem `make_skill_check()` | regex |
+| 4 | Mana modificada narrativamente | "Mana: 8 → 4" | regex |
+| 5 | Magia/habilidade "aprendida" sem `learn_spell()` | "Kael aprendeu Bola de Fogo" | regex |
+| 6 | Condição narrada que não chegou à ficha de quem a recebeu | "ficou envenenado", "ela já não enxerga nada" | Decision; regex se ele faltar |
+| 7 | `end_combat()` numa **vitória** sem `grant_xp()` | derrota/fuga não exige XP | ferramentas |
+| 8 | Combate ativo com todos os inimigos derrotados | sem `end_combat()` | ficha |
+| — | Personagem morto **antes** do turno agindo como vivo | qualquer gênero | Decision; regex se ele faltar |
+| — | Objetivo cumprido ou missão terminada que a campanha não registrou | qualquer gênero | só Decision |
 
 Se houver violação, o sistema **reenvia ao modelo** uma mensagem de correção
 explicando o que faltou e **quais ferramentas já foram chamadas** (pra evitar
@@ -228,6 +236,59 @@ Além disso, `_check_all_level_ups()` roda no fim de cada resposta: se algum
 membro do grupo tem `xp >= xp_proximo` mas a IA esqueceu de aplicar o level
 up, o sistema **aplica programaticamente** (PHB + class features + proficiência)
 e notifica o frontend.
+
+### O Gemini Decision como juiz (`rpg/decisao.py`)
+
+O `gemini-decision-2` não escreve texto: recebe um texto e um punhado de
+perguntas de sim ou não, e devolve a probabilidade de "sim" de cada uma, todas
+no mesmo pedido (`POST /v1beta/decisions`, uns 0,5 s). A biblioteca
+`google-genai` ainda não o tem (nem a 2.33), e subir de versão puxaria o ADK
+que roda o narrador; a chamada é um POST simples por `urllib`. A cota é
+separada da do narrador (10 mil pedidos por dia no plano grátis).
+
+**Por que.** Os padrões de texto só reconhecem as frases que alguém previu, e
+cobram as que não deviam. Medido em dezembro de 2026, com textos marcados à mão
+e com as narrações reais de duas campanhas:
+
+| Verificador | Padrões de texto | Decision |
+|---|---|---|
+| Condição narrada (43 textos) | 23 certos: nenhuma paráfrase, cobrança em negação, sonho e lenda | 43 certos |
+| Morto agindo como vivo (18 textos) | 11 certos: perdeu 7 dos 8 casos verdadeiros ("grita Nyx", "Nyx desliza até a fogueira", "alma" em outro sentido desligava tudo) | 18 certos |
+| Missões (155 turnos reais) | não existia | os três objetivos que o Mestre esqueceu, no turno certo |
+
+Nas 129 narrações reais, o Decision achou 4 condições, todas verdadeiras
+(entre elas o Sono do arquimago na Lyra, que o Mestre narrou e não aplicou), e
+nenhuma cobrança falsa.
+
+**Como cada verificador o usa**
+- **Condições.** Uma pergunta por condição, com a definição de cada uma
+  (`CONDICOES`). Duas foram afinadas na medição: *Agarrado* é ser seguro por
+  uma criatura, não por correntes ou raízes; *Paralisado* é o corpo travado
+  por dentro, não estar preso. Quem vem "de carona" com uma condição maior sai
+  (`_INCLUI`: Petrificado inclui Paralisado, Contido e Atordoado). Uma segunda
+  pergunta diz **quem** ficou com a condição, entre os citados; a ficha
+  continua decidindo se está faltando.
+- **Morto agindo como vivo.** Uma pergunta por personagem morto antes do turno
+  e citado na narração: "ele aparece vivo nesta cena? Não, se for corpo,
+  lembrança, sonho, relato ou fantasma."
+- **Missões.** Uma pergunta por missão ativa ("terminou neste turno?") e por
+  objetivo aberto ("foi cumprido neste turno?"), lidos depois das ferramentas
+  do turno. O texto vai com a **mensagem do jogador** junto da narração: sem
+  ela, o aceite do comboio ("devemos nos preocupar com o comboio") deu 0,09;
+  com ela, 0,89. A derrota com captura é "não terminou" (0,50 virou 0,15).
+
+**Quando ele não responde.** Sem chave do Google, com erro do Google ou mais
+de 2,5 s, a função devolve `None` e cada verificador volta ao que era: os
+padrões de texto nas condições e no morto, e nenhuma cobrança nas missões. Os
+pedidos correm em paralelo com o resto da verificação. A chave é a do jogador,
+guardada cifrada no Supabase e mantida só na memória da sessão.
+`DECISION_DESLIGADO=1` desliga tudo (o `conftest.py` faz isso; os testes que
+o exercitam simulam a resposta e nunca chamam o Google). O log do servidor
+mostra cada decisão em linhas `[DECISION]`.
+
+**O que ficou de fora, por enquanto.** O teste de habilidade resolvido sem
+dado (a pergunta ainda marca conversas com aliados) e a missão nova aceita sem
+`add_quest` (a missão ainda não existe para perguntar por ela).
 
 ### A instrução do agente
 
@@ -247,8 +308,16 @@ e notifica o frontend.
 
 Selecionados no menu (chave de API gerenciada pelo usuário no `localStorage`):
 
-- **Google Gemini**, `gemini-3.1-flash-lite-preview`, `gemini-3-flash`,
-  `gemini-2.5-flash`, etc.
+- **Google Gemini**, a lista vem da conta do jogador (a mesma chamada que
+  lista os modelos no Google), agrupada por família: Gemini 4 (Hydrogen,
+  Carbon, Neon), 3.x e 2.x. A cota grátis de cada um vem de `MODEL_LIMITS`, no
+  `server.py`, porque a API de listagem não informa; o Gemini 4 Hydrogen tem
+  uns 20 pedidos por dia (uns 6 turnos), e Carbon e Neon, sem cota grátis,
+  aparecem sem número em vez de um palpite. `scripts/listar_modelos.py` lista
+  os modelos da sua chave ao lado da tabela, para conferi-la quando o Google
+  lança ou desliga um modelo (a chave é pedida sem aparecer na tela). Sem
+  modelo escolhido, o padrão é o `gemini-3.5-flash-lite` (o `gemini-2.0-flash`
+  foi desligado em junho de 2026).
 - **Google Gemma**, `gemma-3-27b-it`, `gemma-4-26b-it`, `gemma-4-31b-it`.
 - **DeepSeek**, `deepseek-chat`, `deepseek-reasoner` (via `LiteLlm`).
 - **Ollama**, qualquer modelo local com tool calling (qwen2.5, llama3.2,
@@ -2435,6 +2504,24 @@ dentro de" e detalhes), os eventos (local e consequência) e os personagens
 SRD no ar, os NPCs recebem a ficha do monstro (um `commoner` com CR 0 e 4 PV,
 um `dire-wolf` com CR 1 e 37 PV).
 
+#### Um modelo melhor só para criar o mundo
+
+No "Deixe o Oráculo Criar", a caixa **"Usar um modelo melhor para criar o
+mundo"** (desmarcada) gera o mundo com o `gemini-4-hydrogen`. Criar o mundo é
+uma chamada por campanha, e o que ela gera (locais, NPCs, facções, a verdade
+das lendas) entra nas instruções do Mestre em todo turno: é o único ponto em
+que a cota grátis do Hydrogen (uns 20 pedidos por dia) cabe. Num teste com a
+mesma ideia, o Flash-Lite mandou o vilão sem nome e com uma raça fora da lista;
+o Hydrogen amarrou lendas, facções e vilão num mistério com solução.
+
+Só a sobrecarga (503) é repetida, depois de 5, 10 e 20 s, num prazo de 60 s (o
+gunicorn derruba o pedido em 120). Cota esgotada, falta de acesso ou resposta
+sem JSON aproveitável não se repetem. Em qualquer falha o mundo sai pelo modelo
+escolhido, e a tela mostra a nota ("o modelo melhor estava sobrecarregado; o
+mundo foi criado com o modelo de sempre"). A resposta diz qual modelo foi
+usado (`modelo_usado`). Testes: `test_mundo_pelo_modelo_melhor.py` e
+`test_gerar_lore_navegador.py`.
+
 `test_gerar_lore.py` simula o cliente do Gemini e o DeepSeek (os testes não
 têm chave de API): texto em volta, cortada, sem JSON, os campos pedidos no
 prompt e o limite do DeepSeek. `test_gerar_lore_navegador.py` clica em
@@ -4142,7 +4229,7 @@ em `utils.js`) é adaptativa:
 
 ## Testes e garantias
 
-A suíte roda com **pytest** (382 testes). O `tests/conftest.py` isola tudo de rede
+A suíte roda com **pytest** (3.571 casos em dezembro de 2026, contando os parametrizados). O `tests/conftest.py` isola tudo de rede
 e de banco: o `database` (Supabase) vira stub e a camada SRD entra em modo
 offline, então nenhum teste depende da internet. Ele também expõe a fábrica
 `criar_ficha()` e as fixtures `campanha`/`povoar`, para um teste de motor
@@ -4267,7 +4354,11 @@ Os avisos aparecem no relance da barra lateral, num botão discreto que só exis
 ### Verificador mecânico (`server.py:_verify_agent_response`)
 
 Já descrito, força correção quando a IA narra mecânica sem ferramenta
-(7 regras, listadas acima).
+(a tabela e o Gemini Decision, acima). Os testes do Decision
+(`test_decisao.py`, `test_morto_agindo.py`, `test_missao_cobrada.py`) conferem
+o pedido por fora e inventam a resposta: o formato que o Google aceita, a
+volta aos padrões de texto quando ele falha, e que a ficha e as missões lidas
+depois das ferramentas do turno é que decidem se algo está faltando.
 
 ---
 
@@ -4312,6 +4403,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── auth.py            Supabase Auth + @require_auth
 │   ├── session.py         Runner ADK
 │   ├── validator.py       Validador narrativo pós-resposta
+│   ├── decisao.py         Gemini Decision: juiz de condições, mortos e missões
 │   ├── open5e.py          Acesso ao SRD: sessão, retry, cache, offline
 │   ├── toolsets.py        Conjunto de ferramentas resolvido por turno
 │   └── erros_de_ferramenta.py  Falha de ferramenta vira "Erro:" em vez de derrubar o turno
@@ -4330,6 +4422,9 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── test_kit_inicial.py      Ficha criada pelo mestre vem com o kit da classe
 │   ├── test_combate_repetido.py A mesma emboscada não reinicia a luta
 │   ├── test_atributo_da_arma.py Acuidade e distância em português e em inglês
+│   ├── test_decisao.py          Decision nas condições: pedido, falha, quem ficou com ela
+│   ├── test_morto_agindo.py     Morto agindo como vivo, com e sem o Decision
+│   ├── test_missao_cobrada.py   Objetivo cumprido e missão terminada sem registro
 │   ├── test_erros_de_ferramenta.py       Turno segue após ferramenta inventada ou quebrada
 │   └── legacy/            Suítes em formato de script (não coletadas)
 │       ├── tests.py             Suíte funcional (13 blocos, 70 checks)
@@ -4337,6 +4432,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │
 ├── scripts/               Utilitários fora do runtime
 │   ├── capturar_telas.py  Captura screenshots de todas as telas
+│   ├── listar_modelos.py  Modelos da sua chave do Google ao lado da cota do jogo
 │   └── temp.json          Campanha de exemplo usada nas capturas
 │
 └── static/

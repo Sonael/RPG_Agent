@@ -1,8 +1,9 @@
 """
 decisao.py
-O Gemini Decision como juiz de "a narração pôs uma condição em alguém?" e
-de "o turno cumpriu um objetivo ou terminou uma missão?" (ver Missões, mais
-abaixo; essa não tem padrão de texto para onde voltar).
+O Gemini Decision como juiz de "a narração pôs uma condição em alguém?", de
+"quem já morreu age como vivo?" e de "o turno cumpriu um objetivo ou terminou
+uma missão?" (ver Missões, mais abaixo; essa não tem padrão de texto para
+onde voltar).
 
 POR QUE EXISTE
 ──────────────
@@ -269,6 +270,44 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
         if feitos:
             cumpridos[m["titulo"]] = feitos
     return {"terminadas": terminadas, "cumpridos": cumpridos}
+
+
+# ── Morto agindo como vivo ───────────────────────────────────────────────
+#
+# O verificador antigo (server._check_dead_characters_alive) procura o nome
+# seguido, em até duas palavras, de um verbo da lista ("Nyx sorri"). Num
+# teste com 18 textos marcados à mão (17/12/2026, a Nyx morta antes da cena),
+# acertou 11: perdeu 7 dos 8 em que ela age, com o verbo antes do nome ("grita
+# Nyx"), com verbo fora da lista ("desliza até a fogueira") ou porque "alma"
+# ou "lembrança" em QUALQUER ponto do texto desliga a checagem inteira ("Nyx
+# avança com a alma em fúria"). O gemini-decision-2 acertou os 18, e deu 0,01
+# na narração real em que a Nyx morre.
+
+INSTRUCAO_MORTO = (
+    "O texto é a narração de um turno de RPG. {nome} já estava MORTO antes desta cena. A narração "
+    "mostra {nome} vivo agora, nesta cena: agindo, falando, se movendo, lutando ou reagindo? Responda "
+    "NÃO se {nome} aparece só como corpo, cadáver ou túmulo, numa lembrança, sonho, visão ou relato de "
+    "outro personagem, se só é mencionado, ou se o texto diz que ele voltou como fantasma, espírito "
+    "ou morto-vivo."
+)
+MAX_MORTOS = 8
+
+
+def mortos_vivos(texto: str, chave: str, nomes: list[str], prazo: float = PRAZO,
+                 corte: float = CORTE) -> Optional[list[str]]:
+    """
+    Quem, entre `nomes` (mortos antes do turno e citados na narração), a
+    narração mostra vivo. [] se ninguém; None se o Decision não respondeu (e
+    aí vale o padrão de texto de antes).
+    """
+    nomes = list(dict.fromkeys(n for n in nomes if n))[:MAX_MORTOS]
+    if not (nomes and (texto or "").strip()):
+        return []
+    probs = _perguntar(texto, chave, {f"morto__{i}": INSTRUCAO_MORTO.format(nome=n)
+                                      for i, n in enumerate(nomes)}, prazo)
+    if probs is None:
+        return None
+    return [n for i, n in enumerate(nomes) if probs.get(f"morto__{i}", 0.0) >= corte]
 
 
 def julgar(texto: str, chave: str, prazo: float = PRAZO):
