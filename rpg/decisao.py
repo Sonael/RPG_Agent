@@ -1,9 +1,9 @@
 """
 decisao.py
 O Gemini Decision como juiz de "a narração pôs uma condição em alguém?", de
-"quem já morreu age como vivo?" e de "o turno cumpriu um objetivo ou terminou
-uma missão?" (ver Missões, mais abaixo; essa não tem padrão de texto para
-onde voltar).
+"quem já morreu age como vivo?", de "o turno cumpriu um objetivo ou terminou
+uma missão?" e de "o grupo foi para outro lugar?" (ver Missões, mais abaixo;
+essas duas não têm padrão de texto para onde voltar).
 
 POR QUE EXISTE
 ──────────────
@@ -274,6 +274,27 @@ INSTRUCAO_TESTE = (
     "decidido (o Mestre pede o dado, oferece rolar ou pergunta o que o jogador faz); ou foi o próprio "
     "jogador quem narrou o resultado na mensagem dele."
 )
+# Troca de lugar que a campanha não registrou: a narração leva o grupo para
+# outro lugar e o current_location fica o de antes (o botão da loja continua
+# na tela, o retrato da cena fala do lugar velho). O jogador chegou a pedir
+# "troque o local para Salão da Guilda" e "veja que o grupo está no local
+# errado". Medido nos 154 turnos reais (18/12/2026), com a mensagem do
+# jogador: pegou as 33 trocas marcadas à mão (entre elas sair da loja para a
+# rua, a viagem a cavalo até a mina e o Corredor dos Sussurros, dentro da
+# floresta; a menor foi 0,59) e só passou do corte em dois turnos marcados
+# "não" que, relidos, eram troca de verdade (a noite na casa de Selene e a
+# entrada nos túneis da mina). Planejar ir, a cozinha dentro da casa, a
+# barraca ao lado, só a Selene sair e o relato da viagem já feita ficaram
+# abaixo. Foi a mais estrita de três formulações: a que contava "sair para a
+# rua sem destino" à parte marcava a barraca de comida na mesma praça (0,83).
+INSTRUCAO_LUGAR = (
+    TURNO + " Neste turno, a narração do Mestre mostra o grupo CHEGANDO a um lugar diferente "
+    "daquele onde estava (outro estabelecimento, outra construção, outra cidade, outra região), ou "
+    "já a caminho de outro lugar numa viagem que começou? Responda NÃO se: o grupo só planeja, "
+    "propõe ou decide ir, mas ainda não saiu; muda de cômodo, de mesa, de barraca ou de canto "
+    "dentro do mesmo lugar; só um membro sai e o resto do grupo fica; o outro lugar aparece numa "
+    "lembrança, sonho, visão, ou no relato de uma viagem feita antes deste turno."
+)
 MAX_MISSOES = 5
 MAX_OBJETIVOS = 8
 MAX_JOGADOR = 1500   # mensagens internas ([COMBATE RESOLVIDO...]) trazem o log inteiro
@@ -286,27 +307,30 @@ def entrada_do_turno(jogador: str, narracao: str) -> str:
 
 def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
             prazo: float = PRAZO, corte: float = CORTE, nova: bool = True,
-            teste: bool = False) -> Optional[dict]:
+            teste: bool = False, lugar: bool = False) -> Optional[dict]:
     """
     As perguntas que leem o turno inteiro (mensagem do jogador e narração),
     num pedido só. O que o turno fez com as missões: as ativas terminaram ou
     tiveram objetivo cumprido? Com `nova`, o grupo assumiu uma missão que não
-    está entre elas? E, com `teste`, a narração decidiu sem dado uma ação
-    incerta?
+    está entre elas? Com `teste`, a narração decidiu sem dado uma ação
+    incerta? E, com `lugar`, o grupo foi para outro lugar?
 
     `ativas`: [{"titulo", "descricao", "abertos": [objetivos ainda abertos]}],
     lidas da campanha DEPOIS das ferramentas do turno (o que o Mestre já
     marcou, encerrou ou registrou nem entra como pendente).
 
     Devolve {"terminadas": [títulos], "cumpridos": {título: [objetivos]},
-    "nova": bool, "teste": bool}, ou None quando o Decision não respondeu (e
-    não há cobrança de missão; no teste, vale o padrão de texto).
+    "nova": bool, "teste": bool, "lugar": bool}, ou None quando o Decision
+    não respondeu (e não há cobrança de missão nem de lugar; no teste, vale
+    o padrão de texto).
     """
-    vazio = {"terminadas": [], "cumpridos": {}, "nova": False, "teste": False}
+    vazio = {"terminadas": [], "cumpridos": {}, "nova": False, "teste": False, "lugar": False}
     ativas = [m for m in ativas if m.get("titulo")][:MAX_MISSOES]
-    if not ((ativas or nova or teste) and (narracao or "").strip()):
+    if not ((ativas or nova or teste or lugar) and (narracao or "").strip()):
         return vazio
     instrucoes = {}
+    if lugar:
+        instrucoes["lugar"] = INSTRUCAO_LUGAR
     if teste:
         instrucoes["teste"] = INSTRUCAO_TESTE
     if nova:
@@ -329,7 +353,8 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
             cumpridos[m["titulo"]] = feitos
     return {"terminadas": terminadas, "cumpridos": cumpridos,
             "nova": nova and probs.get("nova", 0.0) >= corte,
-            "teste": teste and probs.get("teste", 0.0) >= corte}
+            "teste": teste and probs.get("teste", 0.0) >= corte,
+            "lugar": lugar and probs.get("lugar", 0.0) >= corte}
 
 
 # ── Morto agindo como vivo ───────────────────────────────────────────────

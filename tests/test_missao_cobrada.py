@@ -99,7 +99,7 @@ def test_o_pedido_leva_o_jogador_a_narracao_e_so_o_que_esta_aberto(monkeypatch, 
     ativas = [{"titulo": "O Comboio", "descricao": "Achar a carga.",
                "abertos": ["Viajar até a Encruzilhada", "Investigar o paradeiro"]}]
     assert decisao.missoes("aceito a aliança", "Nyx sorri.", "k", ativas) == \
-        {"terminadas": [], "cumpridos": {}, "nova": False, "teste": False}
+        {"terminadas": [], "cumpridos": {}, "nova": False, "teste": False, "lugar": False}
     corpo = pedidos[0]
     assert corpo["model"] == decisao.MODELO
     assert corpo["input"].startswith("MENSAGEM DO JOGADOR:\naceito a aliança")
@@ -123,12 +123,12 @@ def test_o_que_passa_do_corte_volta_pelo_titulo(monkeypatch, decision_ligado):
     _responder(monkeypatch, {"fim_1": 0.8, "obj_0_1": 0.91, "obj_0_0": 0.49})
     ativas = [{"titulo": "A", "abertos": ["a1", "a2"]}, {"titulo": "B", "abertos": []}]
     assert decisao.missoes("j", "n", "k", ativas) == \
-        {"terminadas": ["B"], "cumpridos": {"A": ["a2"]}, "nova": False, "teste": False}
+        {"terminadas": ["B"], "cumpridos": {"A": ["a2"]}, "nova": False, "teste": False, "lugar": False}
 
 
 def test_sem_missao_ativa_so_pergunta_a_nova(monkeypatch, decision_ligado):
     pedidos = _responder(monkeypatch, {"nova": 0.7})
-    assert decisao.missoes("aceito", "n", "k", []) == {"terminadas": [], "cumpridos": {}, "nova": True, "teste": False}
+    assert decisao.missoes("aceito", "n", "k", []) == {"terminadas": [], "cumpridos": {}, "nova": True, "teste": False, "lugar": False}
     assert set(pedidos[0]["questions"]) == {"nova"}
     assert "Missões que o grupo já tem: nenhuma" in pedidos[0]["questions"]["nova"]["instructions"]
 
@@ -136,7 +136,7 @@ def test_sem_missao_ativa_so_pergunta_a_nova(monkeypatch, decision_ligado):
 def test_sem_missao_ativa_e_sem_a_nova_nao_pergunta(monkeypatch, decision_ligado):
     pedidos = _responder(monkeypatch, {"nova": 0.99})
     assert decisao.missoes("j", "n", "k", [], nova=False) == \
-        {"terminadas": [], "cumpridos": {}, "nova": False, "teste": False}
+        {"terminadas": [], "cumpridos": {}, "nova": False, "teste": False, "lugar": False}
     assert pedidos == []
 
 

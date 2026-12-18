@@ -85,7 +85,7 @@ def _de_teste(v):
 def test_a_pergunta_do_teste_vai_no_pedido_das_missoes(monkeypatch, decision_ligado):
     pedidos = _responder(monkeypatch, {"teste": 0.91})
     r = decisao.missoes(JOGADOR, MARTELO, "k", [], nova=False, teste=True)
-    assert r == {"terminadas": [], "cumpridos": {}, "nova": False, "teste": True}
+    assert r == {"terminadas": [], "cumpridos": {}, "nova": False, "teste": True, "lugar": False}
     assert set(pedidos[0]["questions"]) == {"teste"}
     instrucao = pedidos[0]["questions"]["teste"]["instructions"]
     assert "companheiros do grupo" in instrucao and "pede o dado" in instrucao

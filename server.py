@@ -740,15 +740,19 @@ def _verify_agent_response(
     chave_google: str = "",
     mensagem_jogador: str = "",
     juizo: dict | None = None,
+    lugar_antes: str | None = None,
 ) -> list[str]:
     """
-    As verificações da resposta do agente. As duas que valem em qualquer
-    gênero ficam aqui, com o Gemini Decision quando há chave do Google:
+    As verificações da resposta do agente. As que valem em qualquer gênero
+    ficam aqui, com o Gemini Decision quando há chave do Google:
       • morto agindo como vivo (_check_dead_characters_alive); se o Decision
         não responder, vale o padrão de texto;
       • missão nova, objetivo cumprido ou missão terminada que a campanha
         não registrou; se o Decision não responder, não há cobrança de
-        missão (não existe padrão de texto para isso).
+        missão (não existe padrão de texto para isso);
+      • troca de lugar que a campanha não registrou: o grupo foi para outro
+        lugar e o current_location é o mesmo de antes do turno
+        (`lugar_antes`; None não pergunta). Também só com o Decision.
     E, nas regras de D&D, o teste de habilidade decidido pela narração sem
     dado, no mesmo pedido das missões; sem resposta, vale o padrão de texto
     (_check_teste_narrado).
@@ -773,10 +777,14 @@ def _verify_agent_response(
     nova = bool(chave_google) and "add_quest" not in tools_called
     teste = (bool(chave_google) and memory.campaign.get("dnd_mode", False)
              and not _CHECK_TOOLS.intersection(tools_called))
-    if ativas or nova or teste:
+    # A troca de lugar só é perguntada se o lugar não mudou no turno: por
+    # update_world_state, pela loja aberta em outro lugar ou pela linha
+    # "local:" do fechamento, já está registrada.
+    lugar = bool(chave_google) and lugar_antes is not None and not _lugar_mudou(lugar_antes)
+    if ativas or nova or teste or lugar:
         futuro = _DECISION_EM_PARALELO.submit(
             decisao.missoes, mensagem_jogador, text, chave_google, ativas,
-            nova=nova, teste=teste)
+            nova=nova, teste=teste, lugar=lugar)
     violations = _verificacoes_da_resposta(text, tools_called, combat_was_active,
                                            dead_before, chave_google,
                                            teste_pelo_decision=teste)
@@ -805,15 +813,38 @@ def _verify_agent_response(
         dur = time.monotonic() - inicio
         if resposta is None:
             _dbg(f"  [DECISION] turno: sem resposta (esperou mais {dur:.2f} s); sem cobrança de "
-                 f"missão" + ("; teste pelo padrão de texto" if teste else ""))
+                 f"missão" + (" nem de lugar" if lugar else "")
+                 + ("; teste pelo padrão de texto" if teste else ""))
             if teste:
                 violations.extend(_check_teste_narrado(text))
         else:
             _dbg(f"  [DECISION] turno: {resposta}")
             if resposta.get("teste"):
                 violations.append(_COBRANCA_TESTE_DECIDIDO)
+            if resposta.get("lugar"):
+                violations.append(_cobranca_de_lugar(lugar_antes or ""))
         violations.extend(_cobrancas_de_missao(resposta))
     return violations
+
+
+def _lugar_mudou(lugar_antes: str) -> bool:
+    """O current_location de agora é outro que o de antes do turno (sem contar
+    caixa, acento e espaço)."""
+    from rpg import locais as _locais
+    return _locais.norm(memory.campaign.get("current_location") or "") != _locais.norm(lugar_antes)
+
+
+def _cobranca_de_lugar(lugar_antes: str) -> str:
+    """A narração levou o grupo para outro lugar e o lugar da campanha ficou o
+    de antes. Branda: se o grupo não saiu, o Mestre segue sem chamar."""
+    atual = f"'{lugar_antes}'" if lugar_antes.strip() else "nenhum lugar"
+    return (
+        f"A narração levou o grupo para outro lugar (chegou a um lugar novo, saiu para a rua ou "
+        f"partiu em viagem), e o lugar atual da campanha continua {atual}. Chame "
+        f"update_world_state(current_location=...) com o nome do lugar onde o grupo está agora, "
+        f"o mesmo nome que a narração usa (e save_location, se o lugar ainda não estiver "
+        f"registrado). Se o grupo continua em {atual}, siga sem chamar."
+    )
 
 
 def _check_teste_narrado(text: str) -> list[str]:
@@ -2816,6 +2847,10 @@ def chat():
         for c in memory.campaign.get("characters", {}).values()
         if _esta_morto(c.get("status")) and c.get("name")
     }
+    # O lugar ANTES deste turno: se a narração levou o grupo para outro lugar e
+    # ele continua o mesmo depois das ferramentas e do fechamento do turno, o
+    # verificador cobra (_cobranca_de_lugar).
+    _lugar_antes = memory.campaign.get("current_location") or ""
 
     adk_user    = sess.get("adk_user", str(user_id))
     adk_session = sess.get("adk_session", f"{user_id}::sessao")
@@ -2938,6 +2973,7 @@ def chat():
                     "tools_called":      tools_called,
                     "combat_was_active": _combat_was_active,
                     "dead_before":       _dead_before,
+                    "lugar_antes":       _lugar_antes,
                 }))
                 return
 
@@ -3031,6 +3067,7 @@ def chat():
                     tools_called       = content.get("tools_called", set())
                     combat_was_active  = content.get("combat_was_active", False)
                     dead_before        = content.get("dead_before", set())
+                    lugar_antes        = content.get("lugar_antes")
                     if mortos_antes_do_turno is None:
                         mortos_antes_do_turno = set(dead_before)
 
@@ -3066,6 +3103,7 @@ def chat():
                             chave_google=sess.get("chave_google", ""),
                             mensagem_jogador=texto,
                             juizo=juizo_do_turno,
+                            lugar_antes=lugar_antes,
                         )
                         if mech_violations:
                             correction_attempted = True

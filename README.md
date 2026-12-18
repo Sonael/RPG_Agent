@@ -209,7 +209,7 @@ combate, vive num estado central que tanto a IA quanto a interface enxergam.
 `server.py:_verify_agent_response` roda no `done` da resposta da IA. Ele
 detecta **mecânica narrada sem ferramenta** e força uma re-execução do
 agente com prompt corretivo. A maior parte dos checks é regex sobre o texto;
-quatro deles têm como juiz o **Gemini Decision** quando o jogador usa uma
+cinco deles têm como juiz o **Gemini Decision** quando o jogador usa uma
 chave do Google (ver a próxima seção). Os checks:
 
 | # | Detecta | Quando | Juiz |
@@ -228,6 +228,7 @@ chave do Google (ver a próxima seção). Os checks:
 | 8 | Combate ativo com todos os inimigos derrotados | sem `end_combat()` | ficha |
 | — | Personagem morto **antes** do turno agindo como vivo | qualquer gênero | Decision; regex se ele faltar |
 | — | Missão nova, objetivo cumprido ou missão terminada que a campanha não registrou | qualquer gênero | só Decision |
+| — | Grupo levado para outro lugar com o `current_location` igual ao de antes do turno | qualquer gênero | só Decision |
 
 Se houver violação, o sistema **reenvia ao modelo** uma mensagem de correção
 explicando o que faltou e **quais ferramentas já foram chamadas** (pra evitar
@@ -258,6 +259,7 @@ e com as narrações reais de duas campanhas:
 | Missões (155 turnos reais) | não existia | os três objetivos que o Mestre esqueceu, no turno certo |
 | Missão nova (154 turnos reais) | não existia | as 4 missões assumidas, nenhuma cobrança à toa nos outros 146 |
 | Teste de habilidade sem dado (154 turnos reais) | dispararam 3 vezes em 129 narrações, 1 certa | os 13 testes marcados à mão, nenhuma cobrança à toa |
+| Troca de lugar (154 turnos reais) | não existia | as 33 trocas marcadas à mão; os 2 "sim" a mais eram troca de verdade, marcada errado |
 
 Nas 129 narrações reais, o Decision achou 4 condições, todas verdadeiras
 (entre elas o Sono do arquimago na Lyra, que o Mestre narrou e não aplicou), e
@@ -312,10 +314,26 @@ maiúscula; com 2 ou menos, só o nome inteiro.
   para recusar, resultado ainda em aberto e resultado que o próprio jogador
   narrou. Oferecer "rolar ou narrar" continua com o padrão de texto.
 
+- **Troca de lugar.** Em qualquer gênero, no mesmo pedido das missões, e só
+  se o `current_location` depois do turno é o mesmo de antes (sem contar
+  caixa e acento): se o Mestre chamou `update_world_state`, abriu loja em
+  outro lugar ou escreveu `local:` no fechamento, já está registrado. A
+  pergunta: a narração mostra o grupo chegando a um lugar diferente, ou já a
+  caminho numa viagem que começou? Não conta planejar ir, mudar de cômodo,
+  mesa ou barraca no mesmo lugar, só um membro sair, nem lembrança, sonho ou
+  relato de viagem passada. Nos turnos reais o lugar ficava preso no velho: o
+  jogador pediu "troque o local para Salão da Guilda" e "veja que o grupo
+  está no local errado", e o botão da loja continuava na tela depois de o
+  grupo sair para a rua. Das três formulações medidas, ficou a mais estrita:
+  a que contava "sair para a rua sem destino" à parte marcava a barraca de
+  comida na mesma praça (0,83). A menor troca pega deu 0,59. A cobrança
+  nomeia o lugar de antes e é branda: se o grupo continua nele, o Mestre
+  segue sem chamar.
+
 **Quando ele não responde.** Sem chave do Google, com erro do Google ou mais
 de 2,5 s, a função devolve `None` e cada verificador volta ao que era: os
 padrões de texto nas condições, no morto e no teste de habilidade, e
-nenhuma cobrança nas missões. Os
+nenhuma cobrança nas missões nem no lugar. Os
 pedidos correm em paralelo com o resto da verificação. A chave é a do jogador,
 guardada cifrada no Supabase e mantida só na memória da sessão.
 `DECISION_DESLIGADO=1` desliga tudo (o `conftest.py` faz isso; os testes que
@@ -324,7 +342,10 @@ mostra cada decisão em linhas `[DECISION]`.
 
 **Os limites da medição.** Os casos verdadeiros são poucos: 4 missões novas
 (a aliança com a Nyx ficou em 0,67) e 13 testes de habilidade, 9 deles do
-mesmo festival. O que confirma as perguntas daqui para a frente são as linhas
+mesmo festival. As 33 trocas de lugar são de duas campanhas, quase todas
+dentro de uma cidade; os casos de fronteira (de barraca em barraca na mesma
+praça, galerias dentro da mina, levados presos para lugar sem nome) ficaram
+fora da conta. O que confirma as perguntas daqui para a frente são as linhas
 `[DECISION]` do log em jogo de verdade.
 
 ### A instrução do agente
@@ -4408,7 +4429,8 @@ Os avisos aparecem no relance da barra lateral, num botão discreto que só exis
 Já descrito, força correção quando a IA narra mecânica sem ferramenta
 (a tabela e o Gemini Decision, acima). Os testes do Decision
 (`test_decisao.py`, `test_morto_agindo.py`, `test_missao_cobrada.py`,
-`test_teste_pelo_decision.py`, `test_aviso_de_morto.py`) conferem
+`test_teste_pelo_decision.py`, `test_lugar_pelo_decision.py`,
+`test_aviso_de_morto.py`) conferem
 o pedido por fora e inventam a resposta: o formato que o Google aceita, a
 volta aos padrões de texto quando ele falha, e que a ficha e as missões lidas
 depois das ferramentas do turno é que decidem se algo está faltando.
@@ -4456,7 +4478,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── auth.py            Supabase Auth + @require_auth
 │   ├── session.py         Runner ADK
 │   ├── validator.py       Validador narrativo pós-resposta
-│   ├── decisao.py         Gemini Decision: juiz de condições, mortos e missões
+│   ├── decisao.py         Gemini Decision: juiz de condições, mortos, missões e lugar
 │   ├── open5e.py          Acesso ao SRD: sessão, retry, cache, offline
 │   ├── toolsets.py        Conjunto de ferramentas resolvido por turno
 │   └── erros_de_ferramenta.py  Falha de ferramenta vira "Erro:" em vez de derrubar o turno
@@ -4482,6 +4504,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── test_bastidores_do_turno.py  Ferramentas e cobranças gravadas com a fala do Mestre
 │   ├── test_missao_cobrada.py   Missão nova, objetivo cumprido e missão terminada sem registro
 │   ├── test_teste_pelo_decision.py  Teste de habilidade decidido sem dado
+│   ├── test_lugar_pelo_decision.py  Troca de lugar que a campanha não registrou
 │   ├── test_erros_de_ferramenta.py       Turno segue após ferramenta inventada ou quebrada
 │   └── legacy/            Suítes em formato de script (não coletadas)
 │       ├── tests.py             Suíte funcional (13 blocos, 70 checks)
