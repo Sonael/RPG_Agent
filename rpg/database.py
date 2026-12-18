@@ -184,10 +184,22 @@ def versao_de(data: dict):
 #       role           text    not null,
 #       content        text    not null default '',
 #       interno        text,
+#       bastidores     jsonb,
 #       created_at     timestamptz not null default now(),
 #       unique (user_id, campaign_name, ordem)
 #     );
 #     alter table historico_mensagens enable row level security;
+#
+# `bastidores` veio depois (dezembro de 2026), e numa tabela que já existe é:
+#
+#     alter table historico_mensagens add column if not exists bastidores jsonb;
+#
+# Guarda, na fala do Mestre, o que aconteceu por trás dela: as ferramentas
+# chamadas no turno e as cobranças do verificador. Sem isso, medir um
+# verificador com campanha real esbarrava em não saber se o Mestre rolou o
+# dado ou chamou add_quest naquele turno. Enquanto o ALTER não rodar, a
+# coluna simplesmente não é lida nem gravada (_sem_coluna_bastidores), como a
+# tabela antes do CREATE.
 #
 # `user_id` é UUID, como em `campaigns`. A primeira versão o declarou `text`
 # sem conferir o tipo da tabela que já existia: o mesmo valor guardado de dois
@@ -243,6 +255,9 @@ def versao_de(data: dict):
 _TABELA_HISTORICO = "historico_mensagens"
 # None = ainda não se sabe; True/False = descoberto na primeira tentativa.
 _tem_tabela_historico: Optional[bool] = None
+# O mesmo para a coluna `bastidores` da tabela.
+_tem_coluna_bastidores: Optional[bool] = None
+_COLUNA_BASTIDORES = "bastidores"
 # Quantas mensagens a leitura traz para a janela de trabalho. É o mesmo teto
 # de memory.MAX_HISTORY_SAVED; aqui o resto não some, só fica fora da janela.
 JANELA_HISTORICO = 200
@@ -250,6 +265,10 @@ JANELA_HISTORICO = 200
 
 def _erro_de_tabela_ausente(erro: Exception) -> bool:
     texto = str(erro).lower()
+    # "column historico_mensagens.bastidores does not exist" traz o nome da
+    # tabela e o "does not exist": é a COLUNA que falta, não a tabela.
+    if _COLUNA_BASTIDORES in texto:
+        return False
     return (_TABELA_HISTORICO in texto and
             any(m in texto for m in ("relation", "table", "42p01", "pgrst205",
                                      "does not exist", "schema cache",
@@ -273,6 +292,50 @@ def _sem_tabela(erro: Exception) -> bool:
     return True
 
 
+def _sem_coluna_bastidores(erro: Exception) -> bool:
+    """
+    True (e anota, avisando UMA vez) quando o erro é a coluna `bastidores` não
+    existir: 42703 na leitura, PGRST204 na gravação. Quem chamou tenta de novo
+    sem ela.
+    """
+    global _tem_coluna_bastidores
+    texto = str(erro).lower()
+    if _COLUNA_BASTIDORES not in texto or not any(
+            m in texto for m in ("42703", "pgrst204", "does not exist",
+                                 "schema cache", "could not find")):
+        return False
+    if _tem_coluna_bastidores is not False:
+        print(f"Aviso: a coluna '{_COLUNA_BASTIDORES}' não existe em "
+              f"'{_TABELA_HISTORICO}' — as ferramentas de cada turno não são "
+              f"guardadas (rode: alter table {_TABELA_HISTORICO} add column "
+              f"if not exists {_COLUNA_BASTIDORES} jsonb;).")
+    _tem_coluna_bastidores = False
+    return True
+
+
+def _colunas_lidas() -> str:
+    base = "ordem, role, content, interno"
+    return base if _tem_coluna_bastidores is False else f"{base}, {_COLUNA_BASTIDORES}"
+
+
+def _ler_mensagens(montar):
+    """
+    Executa a leitura montada por `montar(colunas)`. Se a coluna `bastidores`
+    não existir, anota e lê de novo sem ela.
+    """
+    global _tem_coluna_bastidores
+    try:
+        r = montar(_colunas_lidas()).execute()
+    except Exception as e:
+        if not _sem_coluna_bastidores(e):
+            raise
+        r = montar(_colunas_lidas()).execute()
+    else:
+        if _tem_coluna_bastidores is None:
+            _tem_coluna_bastidores = True
+    return r
+
+
 def _mensagens(user_id: str):
     """SELECT na tabela de mensagens JÁ filtrado por user_id."""
     _require_uid(user_id)
@@ -287,6 +350,9 @@ def _linha_de_mensagem(user_id: str, name: str, ordem: int, msg) -> dict:
         "role": (msg.get("role") or "user")[:20],
         "content": msg.get("text") or msg.get("content") or "",
         "interno": (msg.get("interno") or None),
+        # Toda linha leva a chave (PostgREST quer as mesmas em todas as linhas
+        # de um upsert); some de todas se a coluna não existir.
+        _COLUNA_BASTIDORES: (msg.get(_COLUNA_BASTIDORES) or None),
     }
 
 
@@ -294,6 +360,8 @@ def _mensagem_para_a_memoria(linha: dict) -> dict:
     msg = {"role": linha.get("role") or "user", "text": linha.get("content") or ""}
     if linha.get("interno"):
         msg["interno"] = linha["interno"]
+    if linha.get(_COLUNA_BASTIDORES):
+        msg[_COLUNA_BASTIDORES] = linha[_COLUNA_BASTIDORES]
     return msg
 
 
@@ -339,9 +407,19 @@ def _gravar_mensagens(user_id: str, name: str, historico: list) -> int:
         return proxima
     linhas = [_linha_de_mensagem(user_id, name, proxima + i, m)
               for i, m in enumerate(novas_msgs)]
+    if _tem_coluna_bastidores is False:
+        linhas = [{k: v for k, v in l.items() if k != _COLUNA_BASTIDORES} for l in linhas]
     try:
-        _mensagens(user_id).upsert(
-            linhas, on_conflict="user_id,campaign_name,ordem").execute()
+        try:
+            _mensagens(user_id).upsert(
+                linhas, on_conflict="user_id,campaign_name,ordem").execute()
+        except Exception as e:
+            if not _sem_coluna_bastidores(e):
+                raise
+            linhas = [{k: v for k, v in l.items() if k != _COLUNA_BASTIDORES}
+                      for l in linhas]
+            _mensagens(user_id).upsert(
+                linhas, on_conflict="user_id,campaign_name,ordem").execute()
     except Exception as e:
         if not _sem_tabela(e):
             raise
@@ -400,10 +478,10 @@ def _ler_janela(user_id: str, name: str) -> Optional[list]:
     if _tem_tabela_historico is False:
         return None
     try:
-        r = (_mensagens(user_id)
-             .select("ordem, role, content, interno")
-             .eq("user_id", user_id).eq("campaign_name", name)
-             .order("ordem", desc=True).limit(JANELA_HISTORICO).execute())
+        r = _ler_mensagens(lambda colunas: (
+            _mensagens(user_id).select(colunas)
+            .eq("user_id", user_id).eq("campaign_name", name)
+            .order("ordem", desc=True).limit(JANELA_HISTORICO)))
         _tem_tabela_historico = True
     except Exception as e:
         if not _sem_tabela(e):
@@ -441,13 +519,15 @@ def historico_pagina(user_id: str, name: str, antes_de: Optional[int] = None,
     A tela usa `primeira_ordem` como `antes_de` do próximo pedido.
     """
     limite = max(1, min(int(limite or 50), 200))
-    q = (_mensagens(user_id)
-         .select("ordem, role, content, interno")
-         .eq("user_id", user_id).eq("campaign_name", name))
-    if antes_de is not None:
-        q = q.lt("ordem", int(antes_de))
+
+    def montar(colunas):
+        q = (_mensagens(user_id).select(colunas)
+             .eq("user_id", user_id).eq("campaign_name", name))
+        if antes_de is not None:
+            q = q.lt("ordem", int(antes_de))
+        return q.order("ordem", desc=True).limit(limite + 1)
     try:
-        r = q.order("ordem", desc=True).limit(limite + 1).execute()
+        r = _ler_mensagens(montar)
     except Exception as e:
         if not _sem_tabela(e):
             raise
@@ -482,11 +562,11 @@ def historico_busca(user_id: str, name: str, termo: str,
     # jogador digitou.
     seguro = termo.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     try:
-        r = (_mensagens(user_id)
-             .select("ordem, role, content, interno")
-             .eq("user_id", user_id).eq("campaign_name", name)
-             .ilike("content", f"%{seguro}%")
-             .order("ordem", desc=True).limit(limite).execute())
+        r = _ler_mensagens(lambda colunas: (
+            _mensagens(user_id).select(colunas)
+            .eq("user_id", user_id).eq("campaign_name", name)
+            .ilike("content", f"%{seguro}%")
+            .order("ordem", desc=True).limit(limite)))
     except Exception as e:
         if not _sem_tabela(e):
             raise

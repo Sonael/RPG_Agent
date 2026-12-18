@@ -14,8 +14,9 @@ inventada. O que se testa:
   • só quem estava morto ANTES do turno e é citado entra na pergunta;
   • com a resposta do Decision, é ele quem decide; sem ela, o padrão de
     texto de antes, sem mudança;
-  • o primeiro nome conta ("Varn" não, "Capitão" sim: é a regra de
-    _citados_no_texto, a mesma das condições).
+  • quem é citado segue _citados_no_texto, a mesma regra das condições
+    (nome inteiro ou nome de chamar: "Varn" sim, "o capitão" não; ver
+    test_nome_de_chamar.py).
 """
 import io
 import json
@@ -173,3 +174,11 @@ def test_a_cobranca_vem_antes_das_outras(mesa, monkeypatch, decision_ligado):
         "Nyx desliza até a fogueira. Sonael perdeu 6 PV.", set(), combat_was_active=False,
         dead_before=set(MORTOS), chave_google="chave-x")
     assert v and "MORTO" in v[0]
+
+
+def test_o_titulo_sozinho_nao_poe_o_morto_na_pergunta(mesa, monkeypatch, decision_ligado):
+    # "crava a adaga no capitão" citava o Capitão Varn pela regra antiga.
+    pedidos = _responder(monkeypatch, vivos=["Nyx"])
+    _cobrancas("Nyx avança e crava a adaga no capitão.")
+    instrucoes = json.dumps(pedidos[0]["questions"], ensure_ascii=False)
+    assert "Nyx já estava" in instrucoes and "Varn" not in instrucoes

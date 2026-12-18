@@ -212,6 +212,7 @@ def _montar(monkeypatch, tabela_existe=True):
                         lambda: _Cliente(campanhas, mensagens, tabela_existe))
     monkeypatch.setattr(database, "_tem_coluna_historico", None)
     monkeypatch.setattr(database, "_tem_tabela_historico", None)
+    monkeypatch.setattr(database, "_tem_coluna_bastidores", None)
     monkeypatch.setattr(database, "_versao_condicional", True)
     database._TOTAL_GRAVADO.clear()
     database._ULTIMA_GRAVADA.clear()
@@ -510,3 +511,98 @@ def test_a_tela_sabe_paginar_e_procurar():
     assert "carregarHistoricoAnterior" in js and "buscarNoHistorico" in js
     assert "historico_comeca_em" in js
     assert "hist-mais" in html and "hist-busca" in html
+
+
+# ---------------------------------------------------------------------------
+# Os bastidores da fala do Mestre: ferramentas e cobranças do turno
+# ---------------------------------------------------------------------------
+#
+# Medir um verificador com campanha real esbarrava em não saber se o Mestre
+# rolou o dado ou chamou add_quest naquele turno. A coluna `bastidores` veio
+# depois da tabela; enquanto o ALTER não rodar, a conversa não pode parar.
+
+class _MensagensSemBastidores(_Mensagens):
+    """A tabela antes do ALTER: ler ou gravar `bastidores` dá o erro do PostgREST."""
+
+    def execute(self):
+        if self.acao == "select" and "bastidores" in (self.colunas or ""):
+            raise RuntimeError("{'code': '42703', 'message': 'column "
+                               "historico_mensagens.bastidores does not exist'}")
+        if self.acao == "upsert" and any("bastidores" in l for l in self.payload):
+            raise RuntimeError("{'code': 'PGRST204', 'message': \"Could not find the "
+                               "'bastidores' column of 'historico_mensagens' in the "
+                               "schema cache\"}")
+        return super().execute()
+
+
+@pytest.fixture
+def banco_sem_bastidores(monkeypatch):
+    campanhas, mensagens = _montar(monkeypatch)
+
+    class _SemColuna(_Cliente):
+        def from_(self, tabela):
+            if tabela == "historico_mensagens":
+                return _MensagensSemBastidores(self.mensagens, True)
+            return _Campanhas(self.campanhas)
+
+    monkeypatch.setattr(database, "_client", lambda: _SemColuna(campanhas, mensagens))
+    return campanhas, mensagens
+
+
+_BASTIDORES = {"ferramentas": ["make_skill_check", "update_quest_objective"],
+               "cobrancas": ["Narrou um teste..."]}
+
+
+def _conversa_com_bastidores():
+    return [{"role": "user", "text": "procuro o rastro"},
+            {"role": "assistant", "text": "Você se abaixa e examina a lama.",
+             "bastidores": _BASTIDORES}]
+
+
+def test_os_bastidores_vao_na_linha_e_voltam(banco):
+    _, mensagens = banco
+    database.save_campaign("u1", "Teste", _campanha(_conversa_com_bastidores()))
+    assert mensagens[0]["bastidores"] is None
+    assert mensagens[1]["bastidores"] == _BASTIDORES
+    janela = database._ler_janela("u1", "Teste")
+    assert "bastidores" not in janela[0]
+    assert janela[1]["bastidores"] == _BASTIDORES
+    pagina = database.historico_pagina("u1", "Teste")["mensagens"]
+    assert pagina[1]["bastidores"] == _BASTIDORES
+
+
+def test_sem_a_coluna_a_conversa_continua(banco_sem_bastidores, capsys):
+    _, mensagens = banco_sem_bastidores
+    conversa = _conversa_com_bastidores()
+    database.save_campaign("u1", "Teste", _campanha(conversa))
+    assert [m["content"] for m in mensagens] == ["procuro o rastro",
+                                                 "Você se abaixa e examina a lama."]
+    assert all("bastidores" not in m for m in mensagens)
+    assert database._tem_coluna_bastidores is False
+
+    # A segunda gravação já sabe: manda sem a coluna, e o aviso não se repete.
+    conversa.append({"role": "user", "text": "sigo o rastro",
+                     "bastidores": None})
+    database.save_campaign("u1", "Teste", _campanha(conversa))
+    assert [m["ordem"] for m in mensagens] == [0, 1, 2]
+    assert capsys.readouterr().out.count("Aviso: a coluna 'bastidores'") == 1
+
+
+def test_sem_a_coluna_a_leitura_continua(banco_sem_bastidores):
+    _, mensagens = banco_sem_bastidores
+    mensagens.extend([
+        {"user_id": "u1", "campaign_name": "Teste", "ordem": 0, "role": "user",
+         "content": "procuro o rastro", "interno": None},
+        {"user_id": "u1", "campaign_name": "Teste", "ordem": 1, "role": "assistant",
+         "content": "Você examina a lama.", "interno": None},
+    ])
+    assert [m["text"] for m in database._ler_janela("u1", "Teste")] == [
+        "procuro o rastro", "Você examina a lama."]
+    assert database._tem_coluna_bastidores is False
+    assert len(database.historico_busca("u1", "Teste", "lama")) == 1
+    assert database.historico_pagina("u1", "Teste")["mensagens"][0]["ordem"] == 0
+
+
+def test_coluna_ausente_nao_e_confundida_com_tabela_ausente():
+    erro = RuntimeError("column historico_mensagens.bastidores does not exist")
+    assert not database._erro_de_tabela_ausente(erro)

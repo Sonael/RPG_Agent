@@ -34,7 +34,7 @@ from rpg import medicao
 from rpg.auth import require_auth, register as auth_register, login as auth_login, refresh_session
 from rpg.agent import create_agent, get_campaign_config
 from rpg.session import APP_NAME, create_runner
-from rpg.validator import SO_PARA_O_MESTRE, validate
+from rpg.validator import SO_PARA_O_MESTRE, validate, morto as _esta_morto
 from rpg.validator import para_o_jogador as validator_para_o_jogador
 
 
@@ -288,7 +288,7 @@ def _mortos_de_antes(dead_before: set) -> list[dict]:
     return [ch for ch in memory.campaign.get("characters", {}).values()
             if (ch.get("name") or "").strip()
             and ch["name"].lower().strip() in dead_before
-            and (ch.get("status") or "").lower() == "morto"]
+            and _esta_morto(ch.get("status"))]
 
 
 def _violacao_de_morto(name: str) -> str:
@@ -491,11 +491,63 @@ def _fichas() -> list[dict]:
             if isinstance(c, dict) and c.get("name") and isinstance(c.get("sheet"), dict)]
 
 
+# Títulos, tratamentos e artigos que vêm antes do nome ("Capitão Varn",
+# "Lady Selene", "Irmã Mirela", "O Velho Tom"). Não são o nome: "o capitão"
+# na narração pode ser qualquer capitão, e contava como o Varn.
+_ANTES_DO_NOME = frozenset("""
+    o a os as um uma de da do dos das
+    capitao capita sargento tenente comandante general coronel major cabo soldado
+    almirante marechal guarda cavaleiro escudeiro
+    sir lady lorde lord dama senhor senhora sr sra srta dom dona
+    rei rainha principe princesa duque duquesa conde condessa barao baronesa
+    marques marquesa imperador imperatriz chefe lider
+    mestre mestra irmao irma padre frei madre sacerdote sacerdotisa bispo
+    doutor doutora dr dra professor professora sabio sabia
+    velho velha jovem tio tia vovo vo avo
+""".split())
+
+
+def _sem_acento_min(t: str) -> str:
+    return t.lower().translate(str.maketrans(
+        "áàãâäéèêëíìîïóòõôöúùûüçñ", "aaaaaeeeeiiiiooooouuuucn"))
+
+
+def _nome_de_chamar(nome: str) -> str | None:
+    """
+    O nome pelo qual a narração chama o personagem: a primeira palavra que
+    não é título nem artigo ("Varn" em "Capitão Varn", "Tom" em "O Velho
+    Tom"). None quando o nome é só título ("O Velho", "A Rainha").
+    """
+    for palavra in (nome or "").split():
+        p = palavra.strip(".,;:")
+        if p and _sem_acento_min(p) not in _ANTES_DO_NOME:
+            return p
+    return None
+
+
+def _citado_pelo_nome_de_chamar(nome: str, text: str) -> bool:
+    """
+    O nome de chamar aparece no texto? Com 4 letras ou mais, como o nome
+    inteiro (sem caixa, sem acento, plural). Com 3 ("Nyx", "Kai", "Bel"),
+    só escrito como nome: com a mesma maiúscula, palavra inteira. Com 2 ou
+    menos, não conta: "Al", "Bo" e "Eu" são palavras demais.
+    """
+    curto = _nome_de_chamar(nome)
+    if not curto or curto == nome.strip():
+        return False
+    if len(curto) >= 4:
+        return _mencionado(curto, text)
+    if len(curto) == 3 and curto[0].isupper():
+        return bool(re.search(r"\b" + re.escape(curto) + r"\b", text))
+    return False
+
+
 def _citados_no_texto(text: str, chars: list[dict]) -> list[dict]:
-    """Quem a narração cita. O primeiro nome também conta ("Kaelen" por
-    "Kaelen Vane"), se não for artigo ou título curto ("O Velho")."""
+    """Quem a narração cita: pelo nome inteiro, ou pelo nome de chamar
+    ("Kaelen" por "Kaelen Vane", "Varn" por "Capitão Varn", "Nyx" por "Nyx
+    Sombria"). Título sozinho ("o capitão") não cita ninguém."""
     return [c for c in chars if _mencionado(c["name"], text)
-            or (len(c["name"].split()[0]) >= 4 and _mencionado(c["name"].split()[0], text))]
+            or _citado_pelo_nome_de_chamar(c["name"], text)]
 
 
 def _check_condicoes_narradas(text: str, tools_called: set,
@@ -687,6 +739,7 @@ def _verify_agent_response(
     dead_before: set | None = None,
     chave_google: str = "",
     mensagem_jogador: str = "",
+    juizo: dict | None = None,
 ) -> list[str]:
     """
     As verificações da resposta do agente. As duas que valem em qualquer
@@ -701,6 +754,10 @@ def _verify_agent_response(
     (_check_teste_narrado).
     As demais estão em _verificacoes_da_resposta. Os pedidos ao Decision
     correm em paralelo com elas e entre si.
+
+    Em `juizo` fica o que o Decision julgou dos mortos citados ({"texto",
+    "mortos_julgados": {nome: age como vivo?}}): o aviso da barra lateral
+    (validator) usa o mesmo julgamento em vez de perguntar de novo.
     """
     # Só os pedidos HTTP vão para outras threads; a campanha é lida aqui.
     futuro = futuro_mortos = None
@@ -732,6 +789,12 @@ def _verify_agent_response(
             decididos = None
         _dbg(f"  [DECISION] mortos agindo: {decididos}" if decididos is not None
              else "  [DECISION] mortos agindo: sem resposta; vale o padrão de texto")
+    if juizo is not None:
+        vistos = set(decididos or ())
+        juizo["texto"] = text
+        juizo["mortos_julgados"] = (
+            {c["name"].strip(): c["name"].strip() in vistos for c in mortos}
+            if decididos is not None else {})
     violations[:0] = _check_dead_characters_alive(text, dead_before or set(), decididos)
     if futuro is not None:
         inicio = time.monotonic()
@@ -2567,6 +2630,18 @@ def _tipo_de_mensagem_interna(texto: str, declarado=None) -> str:
     return next((tipo for prefixo, tipo in _PREFIXOS_INTERNOS if inicio.startswith(prefixo)), "")
 
 
+def _fala_do_mestre(texto: str, ferramentas: set, cobrancas: list) -> dict:
+    """
+    A fala do Mestre como entra no histórico: o texto e, em `bastidores`, as
+    ferramentas chamadas no turno (as da correção também) e o que o
+    verificador cobrou. A tela e o Mestre leem só o texto.
+    """
+    bastidores = {"ferramentas": sorted(f for f in ferramentas if f)}
+    if cobrancas:
+        bastidores["cobrancas"] = list(cobrancas)
+    return {"role": "assistant", "text": texto, "bastidores": bastidores}
+
+
 def _historico_para_a_tela(historico: list) -> list:
     """O histórico com as mensagens internas marcadas, inclusive as antigas."""
     saida = []
@@ -2581,6 +2656,10 @@ def _historico_para_a_tela(historico: list) -> list:
         # que passa por aqui). O bloco nunca é assunto do jogador.
         if isinstance(e, dict) and epilogo.ABRE in (e.get("text") or "").lower():
             e = {**e, "text": epilogo.sem_bloco(e.get("text") or "")}
+        # Os bastidores (ferramentas e cobranças do turno) ficam no banco, para
+        # medir; a tela e o recap do Mestre não precisam deles.
+        if isinstance(e, dict) and "bastidores" in e:
+            e = {k: v for k, v in e.items() if k != "bastidores"}
         saida.append(e)
     return saida
 
@@ -2729,10 +2808,13 @@ def chat():
     # Personagens já MORTOS antes deste turno — usado pela trava de coerência.
     # Capturado aqui (antes do agente rodar) para não acusar falso-positivo no
     # próprio turno em que um inimigo morre (sua última ação pode ser narrada).
+    # O mesmo critério do aviso da barra (validator.morto): "morta",
+    # "morto em combate" e "assassinado" também contam. Antes era só "morto"
+    # exato, e a Selene "morta" passava pelo verificador sem ser vista.
     _dead_before = {
         (c.get("name") or "").lower().strip()
         for c in memory.campaign.get("characters", {}).values()
-        if (c.get("status") or "").lower() == "morto" and c.get("name")
+        if _esta_morto(c.get("status")) and c.get("name")
     }
 
     adk_user    = sess.get("adk_user", str(user_id))
@@ -2912,6 +2994,17 @@ def chat():
 
     def _turno():
         correction_attempted = False   # Máximo de 1 correção por resposta
+        # O que fica gravado com a fala do Mestre (rpg/database.py, coluna
+        # `bastidores`): as ferramentas da resposta E da correção, e o que o
+        # verificador cobrou. Sem isso, medir um verificador com campanha real
+        # esbarrava em não saber se o Mestre rolou o dado naquele turno.
+        ferramentas_do_turno: set = set()
+        cobrancas_do_turno: list = []
+        # O julgamento dos mortos (Gemini Decision) feito pelo verificador,
+        # para o aviso da barra lateral; e quem já estava morto antes da
+        # PRIMEIRA resposta (a correção roda depois de mortes do turno).
+        juizo_do_turno: dict = {}
+        mortos_antes_do_turno = None
 
         while True:
             try:
@@ -2938,6 +3031,8 @@ def chat():
                     tools_called       = content.get("tools_called", set())
                     combat_was_active  = content.get("combat_was_active", False)
                     dead_before        = content.get("dead_before", set())
+                    if mortos_antes_do_turno is None:
+                        mortos_antes_do_turno = set(dead_before)
 
                     # ── Eco do motor ──────────────────────────────────────
                     # O mestre às vezes copia para dentro da narração o bloco
@@ -2962,6 +3057,7 @@ def chat():
                              + (f" | recusados: {registro['recusados']}"
                                 if registro["recusados"] else ""))
                     medicao.registrar_turno(texto, tools_called, registro)
+                    ferramentas_do_turno |= set(tools_called)
 
                     # ── Loop de verificação pós-resposta ──────────────────
                     if not correction_attempted:
@@ -2969,10 +3065,12 @@ def chat():
                             response_text, tools_called, combat_was_active, dead_before,
                             chave_google=sess.get("chave_google", ""),
                             mensagem_jogador=texto,
+                            juizo=juizo_do_turno,
                         )
                         if mech_violations:
                             correction_attempted = True
                             correction_prompt    = _build_correction_prompt(mech_violations, tools_called)
+                            cobrancas_do_turno   = [_short(v, 200) for v in mech_violations]
 
                             _dbg("\n" + "=" * 70)
                             _dbg(f"[VERIFICADOR] {len(mech_violations)} violação(ões) detectada(s) "
@@ -2999,11 +3097,17 @@ def chat():
                     # ── Conclusão normal ───────────────────────────────────
                     if registrar and response_text:
                         memory.campaign["conversation_history"].append(
-                            {"role": "assistant", "text": response_text}
+                            _fala_do_mestre(response_text, ferramentas_do_turno,
+                                            cobrancas_do_turno)
                         )
                         memory.save_campaign()
 
-                    result = validate(response_text)
+                    # O julgamento só vale para o texto que foi julgado: a
+                    # resposta corrigida não passa de novo pelo verificador.
+                    julgados = (juizo_do_turno.get("mortos_julgados") or {}
+                                if juizo_do_turno.get("texto") == response_text else {})
+                    result = validate(response_text, mortos={
+                        "antes": mortos_antes_do_turno or set(), "julgados": julgados})
                     violations = [
                         {"severity": v.severity, "rule": v.rule, "message": v.message,
                          "detail": v.detail, "titulo": v.titulo, "jogador": v.jogador}

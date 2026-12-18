@@ -82,6 +82,12 @@ def _status_comeca_com(status: str, radicais: set) -> bool:
                for r in radicais)
 
 
+def morto(status) -> bool:
+    """O status diz que o personagem morreu ("morto", "morta em combate",
+    "assassinado"...). É o mesmo critério para o servidor e para o aviso."""
+    return _status_comeca_com(status or "", _DEAD_STATUSES)
+
+
 def _normalize(text) -> str:
     """Lowercase sem acentos para comparação fuzzy simples.
     Aceita não-string (ex: flag importada como bool/número) sem quebrar."""
@@ -115,27 +121,48 @@ def _snippet(text: str, name: str, window: int = 60) -> str:
 # Regras de validação
 # ---------------------------------------------------------------------------
 
-def _check_dead_characters(response: str, c: dict) -> list[Violation]:
+def _check_dead_characters(response: str, c: dict, mortos: dict | None = None) -> list[Violation]:
     """
     Personagens mortos não devem falar, agir ou aparecer como ativos.
     Exceções: flashbacks explícitos, fantasmas, ressurreições narrativas.
+
+    `mortos` é o que o servidor sabe do turno:
+      • "antes": os nomes de quem já estava morto antes dele. Quem morreu NO
+        turno fica de fora: a narração da morte cita o nome ("O corpo de Nyx
+        cai na lama"), e o status já mudou quando este aviso roda.
+      • "julgados": {nome: age como vivo?}, a resposta do Gemini Decision
+        para os mortos citados (server._verify_agent_response). Quem ele
+        julgou, ele decide; o resto, a heurística abaixo.
+    Sem `mortos` (quem chama sem o turno), só a heurística, como antes.
     """
     violations = []
     chars = c.get("characters", {})
+    antes = julgados = None
+    if mortos is not None:
+        antes = {(n or "").lower().strip() for n in (mortos.get("antes") or ())}
+        julgados = {(n or "").lower().strip(): bool(v)
+                    for n, v in (mortos.get("julgados") or {}).items()}
 
     for data in chars.values():
-        if not _status_comeca_com(data.get("status", ""), _DEAD_STATUSES):
+        if not morto(data.get("status", "")):
             continue
-        if not _name_in_text(data["name"], response):
+        chave = (data.get("name") or "").lower().strip()
+        if antes is not None and chave not in antes:
             continue
+        if julgados and chave in julgados:
+            if not julgados[chave]:
+                continue
+        else:
+            if not _name_in_text(data["name"], response):
+                continue
 
-        # Heurística: se o texto mencionar "espírito", "fantasma", "memória",
-        # "lembrança", "visão" perto do nome, provavelmente é intencional.
-        ctx = _snippet(response, data["name"], 100).lower()
-        ghost_keywords = {"espírito", "fantasma", "memória", "lembrança",
-                          "visão", "sonho", "passado", "era", "havia", "fora"}
-        if any(kw in ctx for kw in ghost_keywords):
-            continue
+            # Heurística: se o texto mencionar "espírito", "fantasma", "memória",
+            # "lembrança", "visão" perto do nome, provavelmente é intencional.
+            ctx = _snippet(response, data["name"], 100).lower()
+            ghost_keywords = {"espírito", "fantasma", "memória", "lembrança",
+                              "visão", "sonho", "passado", "era", "havia", "fora"}
+            if any(kw in ctx for kw in ghost_keywords):
+                continue
 
         violations.append(Violation(
             severity="erro",
@@ -447,18 +474,20 @@ def para_o_jogador(violations: list[dict]) -> list[dict]:
     ]
 
 
-def validate(response: str) -> ValidationResult:
+def validate(response: str, mortos: dict | None = None) -> ValidationResult:
     """
     Valida a resposta do agente contra a memória atual.
     Retorna um ValidationResult com todas as violações encontradas.
 
     Args:
         response: Texto gerado pelo agente.
+        mortos:   quem já estava morto antes do turno e o que o Gemini
+                  Decision julgou deles (ver _check_dead_characters).
     """
     c      = memory.campaign
     result = ValidationResult()
 
-    result.violations.extend(_check_dead_characters(response, c))
+    result.violations.extend(_check_dead_characters(response, c, mortos))
     result.violations.extend(_check_gone_characters(response, c))
     result.violations.extend(_check_unknown_locations(response, c))
     result.violations.extend(_check_flag_contradictions(response, c))

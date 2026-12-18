@@ -273,7 +273,20 @@ nenhuma cobrança falsa.
   continua decidindo se está faltando.
 - **Morto agindo como vivo.** Uma pergunta por personagem morto antes do turno
   e citado na narração: "ele aparece vivo nesta cena? Não, se for corpo,
-  lembrança, sonho, relato ou fantasma."
+  lembrança, sonho, relato ou fantasma." O aviso da barra lateral
+  (`rpg/validator.py`, "Alguém que já morreu aparece em cena") usa a mesma
+  resposta, sem pedido a mais: "O corpo de Nyx jaz na lama" deixou de virar
+  aviso. Com ou sem o Decision, quem morreu **no** turno não é aviso (a
+  narração da morte cita o nome, e o status já mudou quando o aviso roda).
+  "Morto" é o mesmo critério nos dois lugares (`validator.morto`: "morta",
+  "morto em combate", "assassinado"); o verificador só via "morto" exato.
+
+**Quem a narração cita** (`server._citados_no_texto`, para as condições e o
+morto): o nome inteiro ou o **nome de chamar**, a primeira palavra que não é
+título nem artigo ("Varn" em "Capitão Varn", "Tom" em "O Velho Tom"). Título
+sozinho não cita ninguém: "crava a adaga no capitão" punha o Capitão Varn na
+pergunta. Nome de chamar com 3 letras ("Nyx") só conta escrito com
+maiúscula; com 2 ou menos, só o nome inteiro.
 - **Missões.** Uma pergunta por missão ativa ("terminou neste turno?") e por
   objetivo aberto ("foi cumprido neste turno?"), lidos depois das ferramentas
   do turno. O texto vai com a **mensagem do jogador** junto da narração: sem
@@ -731,6 +744,20 @@ preencher campos novos em campanhas antigas.
 - `list_campaigns(user_id)`, `get_campaign`, `save_campaign` (upsert),
   `delete_campaign`, `rename_campaign`, `campaign_exists`.
 - Schema mínimo: tabela `campaigns(user_id, name, data jsonb, updated_at)`.
+- A conversa inteira, uma linha por mensagem, em `historico_mensagens` (o
+  SQL está no cabeçalho de `rpg/database.py`). A fala do Mestre leva em
+  `bastidores` (jsonb) as ferramentas chamadas no turno, as da correção
+  também, e o que o verificador cobrou: é o que permite medir um verificador
+  com a campanha real sabendo se o Mestre rolou o dado ou chamou `add_quest`
+  naquele turno. A tela e o resumo de retomada não recebem esse campo. Numa
+  tabela que já existe:
+
+  ```sql
+  alter table historico_mensagens add column if not exists bastidores jsonb;
+  ```
+
+  Enquanto isso não roda, o servidor avisa uma vez no log e grava e lê a
+  conversa sem a coluna.
 
 `auth.py`, sessão de usuário via Supabase Auth (gotrue):
 
@@ -4367,7 +4394,8 @@ Em cada passo, verifica:
 ### Validador narrativo (`rpg/validator.py`)
 
 Roda em toda resposta do agente; emite avisos (não interrompe) para:
-- Personagem morto narrado como ativo.
+- Personagem morto narrado como ativo (com o julgamento do Gemini Decision
+  quando há chave; quem morreu no próprio turno fica de fora).
 - Personagem desaparecido/preso interagindo presencialmente.
 - Local mencionado mas não salvo.
 - Contradições com flags ("portao_aberto=fechado" + texto descreve aberto).
@@ -4380,7 +4408,7 @@ Os avisos aparecem no relance da barra lateral, num botão discreto que só exis
 Já descrito, força correção quando a IA narra mecânica sem ferramenta
 (a tabela e o Gemini Decision, acima). Os testes do Decision
 (`test_decisao.py`, `test_morto_agindo.py`, `test_missao_cobrada.py`,
-`test_teste_pelo_decision.py`) conferem
+`test_teste_pelo_decision.py`, `test_aviso_de_morto.py`) conferem
 o pedido por fora e inventam a resposta: o formato que o Google aceita, a
 volta aos padrões de texto quando ele falha, e que a ficha e as missões lidas
 depois das ferramentas do turno é que decidem se algo está faltando.
@@ -4449,6 +4477,9 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── test_atributo_da_arma.py Acuidade e distância em português e em inglês
 │   ├── test_decisao.py          Decision nas condições: pedido, falha, quem ficou com ela
 │   ├── test_morto_agindo.py     Morto agindo como vivo, com e sem o Decision
+│   ├── test_aviso_de_morto.py   O aviso de morto da barra com o julgamento do turno
+│   ├── test_nome_de_chamar.py   Quem a narração cita: título não é nome
+│   ├── test_bastidores_do_turno.py  Ferramentas e cobranças gravadas com a fala do Mestre
 │   ├── test_missao_cobrada.py   Missão nova, objetivo cumprido e missão terminada sem registro
 │   ├── test_teste_pelo_decision.py  Teste de habilidade decidido sem dado
 │   ├── test_erros_de_ferramenta.py       Turno segue após ferramenta inventada ou quebrada
