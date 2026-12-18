@@ -226,7 +226,7 @@ do Google (ver a próxima seção). Os checks:
 | 7 | `end_combat()` numa **vitória** sem `grant_xp()` | derrota/fuga não exige XP | ferramentas |
 | 8 | Combate ativo com todos os inimigos derrotados | sem `end_combat()` | ficha |
 | — | Personagem morto **antes** do turno agindo como vivo | qualquer gênero | Decision; regex se ele faltar |
-| — | Objetivo cumprido ou missão terminada que a campanha não registrou | qualquer gênero | só Decision |
+| — | Missão nova, objetivo cumprido ou missão terminada que a campanha não registrou | qualquer gênero | só Decision |
 
 Se houver violação, o sistema **reenvia ao modelo** uma mensagem de correção
 explicando o que faltou e **quais ferramentas já foram chamadas** (pra evitar
@@ -255,6 +255,7 @@ e com as narrações reais de duas campanhas:
 | Condição narrada (43 textos) | 23 certos: nenhuma paráfrase, cobrança em negação, sonho e lenda | 43 certos |
 | Morto agindo como vivo (18 textos) | 11 certos: perdeu 7 dos 8 casos verdadeiros ("grita Nyx", "Nyx desliza até a fogueira", "alma" em outro sentido desligava tudo) | 18 certos |
 | Missões (155 turnos reais) | não existia | os três objetivos que o Mestre esqueceu, no turno certo |
+| Missão nova (154 turnos reais) | não existia | as 4 missões assumidas, nenhuma cobrança à toa nos outros 146 |
 
 Nas 129 narrações reais, o Decision achou 4 condições, todas verdadeiras
 (entre elas o Sono do arquimago na Lyra, que o Mestre narrou e não aplicou), e
@@ -276,6 +277,14 @@ nenhuma cobrança falsa.
   do turno. O texto vai com a **mensagem do jogador** junto da narração: sem
   ela, o aceite do comboio ("devemos nos preocupar com o comboio") deu 0,09;
   com ela, 0,89. A derrota com captura é "não terminou" (0,50 virou 0,15).
+  Se o Mestre não chamou `add_quest` no turno, vai também a pergunta da
+  **missão nova**: o grupo assumiu um trabalho, pedido ou aliança, ou decidiu
+  perseguir um objetivo de várias cenas, fora das missões que já tem? A
+  missão ainda não existe, então a pergunta leva a lista das registradas. A
+  aliança com a Nyx, que o Mestre só registrou três turnos depois, deu 0,67;
+  a Selene entrando no grupo dava 0,35 a 0,56, e por ela a pergunta diz que
+  um companheiro que não traz um objetivo novo não é missão (0,04). A
+  cobrança é branda: se não for uma missão, o Mestre segue sem chamar.
 
 **Quando ele não responde.** Sem chave do Google, com erro do Google ou mais
 de 2,5 s, a função devolve `None` e cada verificador volta ao que era: os
@@ -287,8 +296,7 @@ o exercitam simulam a resposta e nunca chamam o Google). O log do servidor
 mostra cada decisão em linhas `[DECISION]`.
 
 **O que ficou de fora, por enquanto.** O teste de habilidade resolvido sem
-dado (a pergunta ainda marca conversas com aliados) e a missão nova aceita sem
-`add_quest` (a missão ainda não existe para perguntar por ela).
+dado: a pergunta ainda marca conversas com aliados e pedidos sem risco.
 
 ### A instrução do agente
 
@@ -4424,7 +4432,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── test_atributo_da_arma.py Acuidade e distância em português e em inglês
 │   ├── test_decisao.py          Decision nas condições: pedido, falha, quem ficou com ela
 │   ├── test_morto_agindo.py     Morto agindo como vivo, com e sem o Decision
-│   ├── test_missao_cobrada.py   Objetivo cumprido e missão terminada sem registro
+│   ├── test_missao_cobrada.py   Missão nova, objetivo cumprido e missão terminada sem registro
 │   ├── test_erros_de_ferramenta.py       Turno segue após ferramenta inventada ou quebrada
 │   └── legacy/            Suítes em formato de script (não coletadas)
 │       ├── tests.py             Suíte funcional (13 blocos, 70 checks)

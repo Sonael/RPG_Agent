@@ -645,13 +645,20 @@ def _missoes_ativas() -> list[dict]:
 
 def _cobrancas_de_missao(resposta: dict | None) -> list[str]:
     """
-    O turno mostrou objetivo cumprido ou missão terminada, e a campanha não
-    registrou (rpg/decisao.py, missoes). Se a missão terminou, uma cobrança só,
-    com os objetivos que o turno cumpriu.
+    O turno mostrou missão nova, objetivo cumprido ou missão terminada, e a
+    campanha não registrou (rpg/decisao.py, missoes). Se a missão terminou,
+    uma cobrança só, com os objetivos que o turno cumpriu.
     """
     if not resposta:
         return []
     cobrancas = []
+    if resposta.get("nova"):
+        cobrancas.append(
+            "O turno mostra o grupo assumindo uma missão NOVA (aceitou um trabalho, pedido ou "
+            "aliança, ou decidiu perseguir um objetivo de várias cenas) que não está entre as "
+            "missões registradas. Se for isso, chame add_quest(title, description, objectives, "
+            "giver, reward) agora. Se não for uma missão (só uma ação da cena, uma proposta ainda "
+            "em discussão, alguém entrando para o grupo), siga sem chamar.")
     terminadas = set(resposta.get("terminadas") or [])
     for titulo in resposta.get("terminadas") or []:
         feitos = (resposta.get("cumpridos") or {}).get(titulo) or []
@@ -686,9 +693,9 @@ def _verify_agent_response(
     gênero ficam aqui, com o Gemini Decision quando há chave do Google:
       • morto agindo como vivo (_check_dead_characters_alive); se o Decision
         não responder, vale o padrão de texto;
-      • objetivo cumprido ou missão terminada que a campanha não registrou;
-        se o Decision não responder, não há cobrança de missão (não existe
-        padrão de texto para isso).
+      • missão nova, objetivo cumprido ou missão terminada que a campanha
+        não registrou; se o Decision não responder, não há cobrança de
+        missão (não existe padrão de texto para isso).
     As demais estão em _verificacoes_da_resposta. Os pedidos ao Decision
     correm em paralelo com elas e entre si.
     """
@@ -699,10 +706,13 @@ def _verify_agent_response(
     if mortos:
         futuro_mortos = _DECISION_EM_PARALELO.submit(
             decisao.mortos_vivos, text, chave_google, [c["name"].strip() for c in mortos])
+    # Missão nova só é perguntada se o Mestre não chamou add_quest no turno:
+    # se chamou, ela já está na lista e não há o que cobrar.
     ativas = _missoes_ativas() if chave_google else []
-    if ativas:
+    nova = bool(chave_google) and "add_quest" not in tools_called
+    if ativas or nova:
         futuro = _DECISION_EM_PARALELO.submit(
-            decisao.missoes, mensagem_jogador, text, chave_google, ativas)
+            decisao.missoes, mensagem_jogador, text, chave_google, ativas, nova=nova)
     violations = _verificacoes_da_resposta(text, tools_called, combat_was_active,
                                            dead_before, chave_google)
 

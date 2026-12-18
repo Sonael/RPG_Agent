@@ -227,7 +227,29 @@ INSTRUCAO_FIM = (
     "deste turno."
 )
 # A derrota da Teste Inicio (o grupo capturado a caminho da base) deu 0,50 em
-# "a missão terminou", em cima do corte; a cláusula da captura é por ela.
+# "a missão terminou", em cima do corte; com a cláusula da captura, 0,15. Os
+# três fins verdadeiros ficaram em 0,98, 0,96 e 0,78.
+
+# Missão NOVA que o Mestre não registrou com add_quest. Ela ainda não existe,
+# então a pergunta é genérica e leva a lista das que o grupo já tem. Medido
+# nos 154 turnos reais (17/12/2026), com a mensagem do jogador: pegou as 4
+# (o herbologista 0,98, a mina 0,98, o comboio 0,95, a aliança com a Nyx
+# 0,70, que o Mestre só registrou três turnos depois) e não passou do corte
+# em nenhum dos outros 146. O maior foi a Selene entrando no grupo (0,35, e
+# 0,56 numa segunda rodada): a ressalva do companheiro é por ela. "Só alguém
+# entrando para o grupo" derrubou a Selene (0,03), mas puxou a Nyx para 0,55,
+# porque ela também entra para o grupo; com "sem trazer um objetivo novo", a
+# Selene ficou em 0,04 e a Nyx em 0,67. Definir missão pelo objetivo
+# (resgatar, investigar...) deixou a Nyx em 0,46.
+INSTRUCAO_NOVA = (
+    TURNO + " Neste turno, o grupo ASSUME uma missão NOVA: aceita um trabalho, contrato, pedido ou "
+    "aliança de alguém, ou decide por conta própria perseguir um objetivo que vai levar mais de uma "
+    "cena? Missões que o grupo já tem: {lista}. Responda NÃO se é uma dessas ou um passo dela, se a "
+    "tarefa só é oferecida, mencionada ou discutida, se o grupo recusa ou adia, se o grupo já tinha "
+    "assumido antes deste turno, se é só uma ação da cena (comprar, descansar, conversar, lutar, ir a "
+    "um lugar), ou se é só alguém entrando para o grupo como companheiro, sem trazer um objetivo novo "
+    "para o grupo cumprir."
+)
 MAX_MISSOES = 5
 MAX_OBJETIVOS = 8
 MAX_JOGADOR = 1500   # mensagens internas ([COMBATE RESOLVIDO...]) trazem o log inteiro
@@ -239,21 +261,28 @@ def entrada_do_turno(jogador: str, narracao: str) -> str:
 
 
 def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
-            prazo: float = PRAZO, corte: float = CORTE) -> Optional[dict]:
+            prazo: float = PRAZO, corte: float = CORTE, nova: bool = True) -> Optional[dict]:
     """
-    O que o turno fez com as missões ativas.
+    O que o turno fez com as missões: as ativas terminaram ou tiveram objetivo
+    cumprido? E, com `nova`, o grupo assumiu uma missão que não está entre
+    elas?
 
     `ativas`: [{"titulo", "descricao", "abertos": [objetivos ainda abertos]}],
     lidas da campanha DEPOIS das ferramentas do turno (o que o Mestre já
-    marcou ou encerrou nem entra).
+    marcou, encerrou ou registrou nem entra como pendente).
 
-    Devolve {"terminadas": [títulos], "cumpridos": {título: [objetivos]}}, ou
-    None quando o Decision não respondeu (e não há cobrança de missão).
+    Devolve {"terminadas": [títulos], "cumpridos": {título: [objetivos]},
+    "nova": bool}, ou None quando o Decision não respondeu (e não há cobrança
+    de missão).
     """
+    vazio = {"terminadas": [], "cumpridos": {}, "nova": False}
     ativas = [m for m in ativas if m.get("titulo")][:MAX_MISSOES]
-    if not (ativas and (narracao or "").strip()):
-        return {"terminadas": [], "cumpridos": {}}
+    if not ((ativas or nova) and (narracao or "").strip()):
+        return vazio
     instrucoes = {}
+    if nova:
+        lista = "; ".join(f'"{m["titulo"]}"' for m in ativas) or "nenhuma"
+        instrucoes["nova"] = INSTRUCAO_NOVA.format(lista=lista)
     for i, m in enumerate(ativas):
         instrucoes[f"fim_{i}"] = INSTRUCAO_FIM.format(titulo=m["titulo"], descricao=m.get("descricao") or "")
         for k, o in enumerate((m.get("abertos") or [])[:MAX_OBJETIVOS]):
@@ -269,7 +298,8 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
                   if probs.get(f"obj_{i}_{k}", 0.0) >= corte]
         if feitos:
             cumpridos[m["titulo"]] = feitos
-    return {"terminadas": terminadas, "cumpridos": cumpridos}
+    return {"terminadas": terminadas, "cumpridos": cumpridos,
+            "nova": nova and probs.get("nova", 0.0) >= corte}
 
 
 # ── Morto agindo como vivo ───────────────────────────────────────────────

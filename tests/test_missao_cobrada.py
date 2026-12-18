@@ -1,8 +1,8 @@
 """
 test_missao_cobrada.py
 
-O Gemini Decision cobra objetivo cumprido e missão terminada que a campanha
-não registrou.
+O Gemini Decision cobra missão nova, objetivo cumprido e missão terminada
+que a campanha não registrou.
 
 Na Teste Inicio, com a medição de ferramentas casada aos turnos (17/12/2026),
 o Mestre deixou três objetivos sem update_quest_objective (o portão leste, a
@@ -17,6 +17,10 @@ inventada. O que se testa é o contrato:
     depois das ferramentas do turno;
   • o pedido leva a mensagem do jogador e a narração;
   • missão terminada vira uma cobrança só, com os objetivos do turno;
+  • missão nova é perguntada com a lista das que o grupo já tem, e só se o
+    Mestre não chamou add_quest no turno. Nos 154 turnos reais, pegou as 4
+    (a aliança com a Nyx, 0,70, que o Mestre só registrou três turnos
+    depois) e não passou do corte em nenhum dos outros 146;
   • sem chave, sem missão ativa ou com o Decision mudo, nada é cobrado.
 """
 import io
@@ -45,7 +49,7 @@ def _responder(monkeypatch, probs=None, erro=None):
         corpo = json.loads(req.data)
         # O verificador também pergunta das condições, no mesmo urlopen e em
         # paralelo: só os pedidos de missão entram na lista.
-        if any(k.startswith(("fim_", "obj_")) for k in corpo["questions"]):
+        if any(k.startswith(("fim_", "obj_", "nova")) for k in corpo["questions"]):
             pedidos.append(corpo)
         if erro:
             raise erro
@@ -95,12 +99,14 @@ def test_o_pedido_leva_o_jogador_a_narracao_e_so_o_que_esta_aberto(monkeypatch, 
     ativas = [{"titulo": "O Comboio", "descricao": "Achar a carga.",
                "abertos": ["Viajar até a Encruzilhada", "Investigar o paradeiro"]}]
     assert decisao.missoes("aceito a aliança", "Nyx sorri.", "k", ativas) == \
-        {"terminadas": [], "cumpridos": {}}
+        {"terminadas": [], "cumpridos": {}, "nova": False}
     corpo = pedidos[0]
     assert corpo["model"] == decisao.MODELO
     assert corpo["input"].startswith("MENSAGEM DO JOGADOR:\naceito a aliança")
     assert "NARRAÇÃO DO MESTRE:\nNyx sorri." in corpo["input"]
-    assert set(corpo["questions"]) == {"fim_0", "obj_0_0", "obj_0_1"}
+    assert set(corpo["questions"]) == {"nova", "fim_0", "obj_0_0", "obj_0_1"}
+    assert 'Missões que o grupo já tem: "O Comboio"' in corpo["questions"]["nova"]["instructions"]
+    assert "companheiro" in corpo["questions"]["nova"]["instructions"]
     assert "Viajar até a Encruzilhada" in corpo["questions"]["obj_0_0"]["instructions"]
     assert "Achar a carga." in corpo["questions"]["fim_0"]["instructions"]
     assert "capturado" in corpo["questions"]["fim_0"]["instructions"]
@@ -116,12 +122,21 @@ def test_mensagem_interna_longa_e_cortada(monkeypatch, decision_ligado):
 def test_o_que_passa_do_corte_volta_pelo_titulo(monkeypatch, decision_ligado):
     _responder(monkeypatch, {"fim_1": 0.8, "obj_0_1": 0.91, "obj_0_0": 0.49})
     ativas = [{"titulo": "A", "abertos": ["a1", "a2"]}, {"titulo": "B", "abertos": []}]
-    assert decisao.missoes("j", "n", "k", ativas) == {"terminadas": ["B"], "cumpridos": {"A": ["a2"]}}
+    assert decisao.missoes("j", "n", "k", ativas) == \
+        {"terminadas": ["B"], "cumpridos": {"A": ["a2"]}, "nova": False}
 
 
-def test_sem_missao_ativa_nao_pergunta(monkeypatch, decision_ligado):
-    pedidos = _responder(monkeypatch)
-    assert decisao.missoes("j", "n", "k", []) == {"terminadas": [], "cumpridos": {}}
+def test_sem_missao_ativa_so_pergunta_a_nova(monkeypatch, decision_ligado):
+    pedidos = _responder(monkeypatch, {"nova": 0.7})
+    assert decisao.missoes("aceito", "n", "k", []) == {"terminadas": [], "cumpridos": {}, "nova": True}
+    assert set(pedidos[0]["questions"]) == {"nova"}
+    assert "Missões que o grupo já tem: nenhuma" in pedidos[0]["questions"]["nova"]["instructions"]
+
+
+def test_sem_missao_ativa_e_sem_a_nova_nao_pergunta(monkeypatch, decision_ligado):
+    pedidos = _responder(monkeypatch, {"nova": 0.99})
+    assert decisao.missoes("j", "n", "k", [], nova=False) == \
+        {"terminadas": [], "cumpridos": {}, "nova": False}
     assert pedidos == []
 
 
@@ -155,7 +170,7 @@ def test_objetivo_marcado_neste_turno_nao_e_cobrado(mesa, monkeypatch, decision_
     pedidos = _responder(monkeypatch)
     assert _cobrancas("Chegam à Encruzilhada.", ferramentas={"update_quest_objective"}) == []
     perguntas = pedidos[0]["questions"]
-    assert set(perguntas) == {"fim_0", "obj_0_0"}
+    assert set(perguntas) == {"nova", "fim_0", "obj_0_0"}
     assert "Investigar o paradeiro" in perguntas["obj_0_0"]["instructions"]
 
 
@@ -171,7 +186,30 @@ def test_missao_encerrada_neste_turno_nao_e_perguntada(mesa, monkeypatch, decisi
     mesa["quests"]["o comboio desaparecido"]["status"] = "concluida"
     pedidos = _responder(monkeypatch, {"fim_0": 0.99})
     assert _cobrancas("A carga é entregue.", ferramentas={"complete_quest"}) == []
-    assert pedidos == []
+    assert set(pedidos[0]["questions"]) == {"nova"}        # só sobra a pergunta da nova
+
+
+def test_missao_nova_sem_add_quest_e_cobrada(mesa, monkeypatch, decision_ligado):
+    pedidos = _responder(monkeypatch, {"nova": 0.7})
+    v = _cobrancas("Nyx aperta a sua mão: a partir de agora, a Casa Vane é o alvo de vocês.",
+                   jogador="eu acredito em nyx, aceito uma aliança com ela")
+    assert len(v) == 1 and "add_quest(" in v[0] and "siga sem chamar" in v[0]
+    nova = pedidos[0]["questions"]["nova"]["instructions"]
+    assert '"O Comboio Desaparecido"' in nova and "Mina do Corvo" not in nova
+
+
+def test_com_add_quest_no_turno_a_nova_nao_e_perguntada(mesa, monkeypatch, decision_ligado):
+    pedidos = _responder(monkeypatch, {"nova": 0.99})
+    assert _cobrancas("Vocês aceitam o contrato.", ferramentas={"add_quest"}) == []
+    assert "nova" not in pedidos[0]["questions"]
+
+
+def test_sem_missao_nenhuma_a_nova_ainda_e_perguntada(campanha, monkeypatch, decision_ligado):
+    pedidos = _responder(monkeypatch, {"nova": 0.98})
+    v = _cobrancas("Helena concorda: vocês vão atrás do herbologista.",
+                   jogador="digo que o desaparecimento do herbologista parece mais seguro")
+    assert len(v) == 1 and "add_quest(" in v[0]
+    assert set(pedidos[0]["questions"]) == {"nova"}
 
 
 def test_sem_chave_nao_pergunta(mesa, monkeypatch, decision_ligado):
