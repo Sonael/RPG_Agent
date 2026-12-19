@@ -209,7 +209,7 @@ combate, vive num estado central que tanto a IA quanto a interface enxergam.
 `server.py:_verify_agent_response` roda no `done` da resposta da IA. Ele
 detecta **mecânica narrada sem ferramenta** e força uma re-execução do
 agente com prompt corretivo. A maior parte dos checks é regex sobre o texto;
-cinco deles têm como juiz o **Gemini Decision** quando o jogador usa uma
+sete deles têm como juiz o **Gemini Decision** quando o jogador usa uma
 chave do Google (ver a próxima seção). Os checks:
 
 | # | Detecta | Quando | Juiz |
@@ -229,6 +229,8 @@ chave do Google (ver a próxima seção). Os checks:
 | — | Personagem morto **antes** do turno agindo como vivo | qualquer gênero | Decision; regex se ele faltar |
 | — | Missão nova, objetivo cumprido ou missão terminada que a campanha não registrou | qualquer gênero | só Decision |
 | — | Grupo levado para outro lugar com o `current_location` igual ao de antes do turno | qualquer gênero | só Decision |
+| — | Lugar registrado que a narração desmente: o grupo está fora dele, ou o registro mudou sem o grupo ter saído do de antes | qualquer gênero | só Decision |
+| — | Item ou dinheiro que mudou de mão sem ferramenta | campanha com fichas de D&D, fora da luta e das telas | só Decision |
 
 Se houver violação, o sistema **reenvia ao modelo** uma mensagem de correção
 explicando o que faltou e **quais ferramentas já foram chamadas** (pra evitar
@@ -260,6 +262,10 @@ e com as narrações reais de duas campanhas:
 | Missão nova (154 turnos reais) | não existia | as 4 missões assumidas, nenhuma cobrança à toa nos outros 146 |
 | Teste de habilidade sem dado (154 turnos reais) | dispararam 3 vezes em 129 narrações, 1 certa | os 13 testes marcados à mão, nenhuma cobrança à toa |
 | Troca de lugar (154 turnos reais) | não existia | as 33 trocas marcadas à mão; os 2 "sim" a mais eram troca de verdade, marcada errado |
+| Item ou dinheiro que mudou de mão (122 turnos reais) | não existia | os 17 marcados à mão, nenhum engano nos outros 105 |
+| Lugar registrado errado | não existia | 105 de 135 lugares errados (nos outros, o texto não diz onde o grupo está); nenhum engano nos 146 certos |
+| Quem está na cena | todo nome citado contava como presente | 91 de 93 presentes; nenhum engano nos 21 só citados |
+| Acontecimento repetido (119 pares) | só o texto idêntico | 5 das 6 repetições, nenhum engano em 113 |
 
 Nas 129 narrações reais, o Decision achou 4 condições, todas verdadeiras
 (entre elas o Sono do arquimago na Lyra, que o Mestre narrou e não aplicou), e
@@ -330,10 +336,47 @@ maiúscula; com 2 ou menos, só o nome inteiro.
   nomeia o lugar de antes e é branda: se o grupo continua nele, o Mestre
   segue sem chamar.
 
+- **Lugar registrado errado.** A pergunta inversa: a campanha diz que o grupo
+  está em X; a narração mostra com clareza que ele está **fora** de X? Vai com
+  o lugar registrado e, se ele mudou no turno, também com o **de antes**. O
+  segundo caso é o de Oakhaven: o jogador pediu para registrar o nome da
+  aldeia no mapa, o Mestre mudou o grupo para lá, e a cena seguia na floresta.
+  Perguntar só do registrado não pegava (0,05), porque o texto não dizia onde
+  o grupo estava; o que denuncia é a história não ter saído do lugar velho nem
+  chegado a outro. Nas 34 trocas reais, essa regra cobraria uma à toa. Um
+  lugar dentro do outro (a floresta e o corredor dela) não conta como saída.
+  Sai uma cobrança de lugar por turno, no máximo.
+
+- **Item ou dinheiro que mudou de mão.** Só em campanha com fichas, fora da
+  luta, e só se nenhuma ferramenta de mochila ou bolsa rodou no turno. Não se
+  pergunta nas mensagens de tela (saque, compras, descanso, combate): lá o
+  motor já moveu os itens. O broche do festival, os frascos do Faelar e os
+  suprimentos do Corvus nunca tinham chegado à mochila. Oferta, promessa e
+  preço combinado não contam.
+
+- **Quem está na cena.** Uma pergunta por personagem de fora do grupo citado
+  na narração (até 8): está ali, ou só foi citado? Não cobra nada do Mestre.
+  Serve a duas coisas, em `server._registrar_presentes`: o acontecimento do
+  turno guarda só quem estava (Torbin e Faelar constavam diante do mural da
+  guilda porque o menu de opções falava deles), e quem está com o grupo passa
+  a ter o paradeiro do grupo. Quem **morreu no turno** fica no acontecimento
+  de qualquer jeito. O paradeiro não muda no turno em que o grupo troca de
+  lugar (quem se despede no portão não viajou) nem para dono de loja.
+
+- **Acontecimento repetido.** Cada acontecimento registrado no turno (pelo
+  `cena:` do fechamento ou por `save_event`) é comparado com os cinco últimos
+  de antes, num pedido à parte. Se repete um deles, os dois se juntam: fica o
+  antigo, com o local, a consequência e as pessoas que lhe faltavam. Como
+  juntar dois diferentes apagaria um acontecimento real, são **duas**
+  formulações, e só vale quando concordam: cada uma sozinha se enganava (a
+  segunda emboscada de goblins dava 0,75 numa e passava na outra). Seis casos
+  verdadeiros é pouco; é a mais incerta das medições.
+
 **Quando ele não responde.** Sem chave do Google, com erro do Google ou mais
 de 2,5 s, a função devolve `None` e cada verificador volta ao que era: os
 padrões de texto nas condições, no morto e no teste de habilidade, e
-nenhuma cobrança nas missões nem no lugar. Os
+nenhuma cobrança nas missões, no lugar nem nos itens. Os acontecimentos entram
+com todos os citados e sem juntar repetidos, como antes. Os
 pedidos correm em paralelo com o resto da verificação. A chave é a do jogador,
 guardada cifrada no Supabase e mantida só na memória da sessão.
 `DECISION_DESLIGADO=1` desliga tudo (o `conftest.py` faz isso; os testes que
@@ -4430,7 +4473,7 @@ Já descrito, força correção quando a IA narra mecânica sem ferramenta
 (a tabela e o Gemini Decision, acima). Os testes do Decision
 (`test_decisao.py`, `test_morto_agindo.py`, `test_missao_cobrada.py`,
 `test_teste_pelo_decision.py`, `test_lugar_pelo_decision.py`,
-`test_aviso_de_morto.py`) conferem
+`test_aviso_de_morto.py`, `test_o_que_a_cena_deixa.py`) conferem
 o pedido por fora e inventam a resposta: o formato que o Google aceita, a
 volta aos padrões de texto quando ele falha, e que a ficha e as missões lidas
 depois das ferramentas do turno é que decidem se algo está faltando.
@@ -4478,7 +4521,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── auth.py            Supabase Auth + @require_auth
 │   ├── session.py         Runner ADK
 │   ├── validator.py       Validador narrativo pós-resposta
-│   ├── decisao.py         Gemini Decision: juiz de condições, mortos, missões e lugar
+│   ├── decisao.py         Gemini Decision: juiz de condições, mortos, missões, lugar, itens, presença e repetição
 │   ├── open5e.py          Acesso ao SRD: sessão, retry, cache, offline
 │   ├── toolsets.py        Conjunto de ferramentas resolvido por turno
 │   └── erros_de_ferramenta.py  Falha de ferramenta vira "Erro:" em vez de derrubar o turno
@@ -4505,6 +4548,8 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── test_missao_cobrada.py   Missão nova, objetivo cumprido e missão terminada sem registro
 │   ├── test_teste_pelo_decision.py  Teste de habilidade decidido sem dado
 │   ├── test_lugar_pelo_decision.py  Troca de lugar que a campanha não registrou
+│   ├── test_o_que_a_cena_deixa.py   Item que mudou de mão, lugar errado, quem está na cena, evento repetido
+│   ├── test_registro_sem_repeticao.py  Turno corrigido, lugar com parêntese e nome conhecido entram uma vez só
 │   ├── test_erros_de_ferramenta.py       Turno segue após ferramenta inventada ou quebrada
 │   └── legacy/            Suítes em formato de script (não coletadas)
 │       ├── tests.py             Suíte funcional (13 blocos, 70 checks)

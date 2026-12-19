@@ -170,7 +170,7 @@ def test_objetivo_marcado_neste_turno_nao_e_cobrado(mesa, monkeypatch, decision_
     pedidos = _responder(monkeypatch)
     assert _cobrancas("Chegam à Encruzilhada.", ferramentas={"update_quest_objective"}) == []
     perguntas = pedidos[0]["questions"]
-    assert set(perguntas) == {"nova", "fim_0", "obj_0_0", "teste"}   # mesa D&D sem dado: o teste vai junto
+    assert set(perguntas) == {"nova", "fim_0", "obj_0_0", "teste", "troca"}   # mesa D&D: o teste e o item vão junto
     assert "Investigar o paradeiro" in perguntas["obj_0_0"]["instructions"]
 
 
@@ -186,7 +186,7 @@ def test_missao_encerrada_neste_turno_nao_e_perguntada(mesa, monkeypatch, decisi
     mesa["quests"]["o comboio desaparecido"]["status"] = "concluida"
     pedidos = _responder(monkeypatch, {"fim_0": 0.99})
     assert _cobrancas("A carga é entregue.", ferramentas={"complete_quest"}) == []
-    assert set(pedidos[0]["questions"]) == {"nova", "teste"}   # sobram a nova e o teste (mesa D&D)
+    assert set(pedidos[0]["questions"]) == {"nova", "teste", "troca"}   # sobram as da mesa D&D
 
 
 def test_missao_nova_sem_add_quest_e_cobrada(mesa, monkeypatch, decision_ligado):

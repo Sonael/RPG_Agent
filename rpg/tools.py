@@ -424,6 +424,40 @@ def save_event(
     return f"Evento #{event['index']} registrado: {summary[:60]}"
 
 
+def remover_evento(evento: dict) -> bool:
+    """Tira este acontecimento da linha do tempo; os de depois fecham a numeração."""
+    eventos = memory.campaign.get("events") or []
+    onde = next((i for i, e in enumerate(eventos) if e is evento), None)
+    if onde is None:
+        return False
+    del eventos[onde]
+    for e in eventos[onde:]:
+        if isinstance(e, dict) and isinstance(e.get("index"), int):
+            e["index"] -= 1
+    return True
+
+
+def juntar_evento(novo: dict, antigo: dict) -> bool:
+    """
+    `novo` conta o que `antigo` já registra: sai da linha do tempo, e o antigo
+    fica com o que lhe faltava (o campo vazio e quem mais esteve na cena).
+    """
+    if not remover_evento(novo):
+        return False
+    for campo in ("location", "consequence"):
+        if novo.get(campo) and not (antigo.get(campo) or "").strip():
+            antigo[campo] = novo[campo]
+    nomes = []
+    for e in (antigo, novo):
+        for n in (e.get("characters_involved") or "").split(","):
+            if n.strip() and n.strip() not in nomes:
+                nomes.append(n.strip())
+    if nomes:
+        antigo["characters_involved"] = ", ".join(nomes)
+    memory.save_campaign()
+    return True
+
+
 def get_recent_events(count: int = 5) -> str:
     """
     Retorna os eventos mais recentes da campanha.

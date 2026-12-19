@@ -251,7 +251,10 @@ def _tem_evidencia(nome: str, narracao: str) -> bool:
 # narração junto da recusa, dá para decidir com dado em vez de palpite.
 
 
-def _quem_aparece(narracao: str, limite: int = 6) -> list[str]:
+MAX_NA_CENA = 6
+
+
+def _quem_aparece(narracao: str, limite: int = MAX_NA_CENA) -> list[str]:
     """
     Os personagens conhecidos citados nesta narração. É o que faz o
     acontecimento aparecer na ficha de cada um deles ("últimas cenas com…").
@@ -280,6 +283,24 @@ def _quem_aparece(narracao: str, limite: int = 6) -> list[str]:
         if len(achados) >= limite:
             break
     return achados
+
+
+def pessoas_citadas(narracao: str) -> list[str]:
+    """Quem a narração cita e não é do grupo: estar na cena ou só ser lembrado
+    é pergunta para o Decision (server._verify_agent_response)."""
+    chars = {c["name"]: c for c in (memory.campaign.get("characters") or {}).values()
+             if isinstance(c, dict) and c.get("name")}
+    return [n for n in _quem_aparece(narracao, limite=99) if not memory.is_party_member(chars[n])]
+
+
+def tirar_ausentes(criados: list[tuple], narracao: str, ausentes: set[str]) -> None:
+    """Refaz quem esteve nos acontecimentos deste turno, sem os só citados. A
+    lista é refeita, e não só cortada: o limite de nomes podia ter deixado de
+    fora alguém que estava lá."""
+    nomes = [n for n in _quem_aparece(narracao, limite=99) if n not in ausentes][:MAX_NA_CENA]
+    for qual, evento, _ in criados or []:
+        if qual == "cena":
+            evento["characters_involved"] = ", ".join(nomes)
 
 
 def _ja_existe(colecao: str, nome: str) -> bool:
@@ -658,14 +679,8 @@ def _desfazer(criados: list[tuple], campo: str) -> None:
         if qual != campo:
             continue
         if campo == "cena":
-            eventos = memory.campaign.get("events") or []
-            onde = next((i for i, e in enumerate(eventos) if e is item), None)
-            if onde is None:
-                continue
-            del eventos[onde]
-            for e in eventos[onde:]:      # os de depois fecham o buraco
-                if isinstance(e, dict) and isinstance(e.get("index"), int):
-                    e["index"] -= 1
+            from rpg.tools import remover_evento
+            remover_evento(item)
         elif isinstance(item, dict):
             resto = re.sub(r" {2,}", " ", (item.get("content") or "").replace(texto.strip(), "", 1)).strip()
             if resto:

@@ -14,7 +14,7 @@ Aqui não se chama o Google: o pedido é conferido por fora e a resposta é
 inventada. O que se testa:
   • a pergunta do lugar vai no mesmo pedido das missões e do teste, com a
     mensagem do jogador, em qualquer gênero;
-  • só se pergunta quando o lugar não mudou no turno (ferramenta ou linha
+  • só se cobra quando o lugar não mudou no turno (ferramenta ou linha
     "local:" do fechamento) e quando o lugar de antes é conhecido;
   • com "sim", sai uma cobrança que nomeia o lugar de antes; com "não" ou
     sem resposta, nenhuma (não há padrão de texto para onde voltar).
@@ -123,14 +123,16 @@ def test_o_que_o_decision_diz_que_nao_e_troca_passa(mesa, monkeypatch, decision_
     assert "lugar" in pedidos[0]["questions"]
 
 
-def test_lugar_trocado_no_turno_nao_pergunta(mesa, monkeypatch, decision_ligado):
+def test_lugar_trocado_no_turno_nao_cobra(mesa, monkeypatch, decision_ligado):
     # O Mestre já registrou: update_world_state, create_shop em outro lugar ou
-    # a linha "local:" do fechamento mudaram o current_location.
+    # a linha "local:" do fechamento mudaram o current_location. A pergunta vai
+    # mesmo assim: com "não", denuncia o registro que andou sem a história
+    # (test_o_que_a_cena_deixa.py).
     from rpg import tools
     tools.update_world_state(current_location="Estábulo do Portão Norte")
     pedidos = _responder(monkeypatch, {"lugar": 0.99})
     assert _de_lugar(_verificar(ESTABULO, ferramentas={"update_world_state"})) == []
-    assert all("lugar" not in p["questions"] for p in pedidos)
+    assert "lugar" in pedidos[0]["questions"]
 
 
 def test_mesmo_lugar_com_outra_grafia_ainda_pergunta(mesa, monkeypatch, decision_ligado):

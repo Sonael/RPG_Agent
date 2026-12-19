@@ -34,6 +34,7 @@ from rpg import medicao
 from rpg.auth import require_auth, register as auth_register, login as auth_login, refresh_session
 from rpg.agent import create_agent, get_campaign_config
 from rpg.session import APP_NAME, create_runner
+from rpg.toolsets import _campanha_usa_dnd
 from rpg.validator import SO_PARA_O_MESTRE, validate, morto as _esta_morto
 from rpg.validator import para_o_jogador as validator_para_o_jogador
 
@@ -732,6 +733,141 @@ def _cobrancas_de_missao(resposta: dict | None) -> list[str]:
     return cobrancas
 
 
+# O que mexe na mochila ou na bolsa. Se alguma rodou no turno, o Mestre está
+# registrando, e não se pergunta se algo mudou de mão.
+_FERRAMENTAS_DA_BOLSA = {"add_item", "give_item", "remove_item", "modify_currency", "buy_item",
+                         "sell_item", "offer_loot", "use_magic_item"}
+# As telas em que o motor já moveu os itens antes de o Mestre narrar.
+_TELAS_QUE_RESOLVEM = ("[SAQUE", "[COMPRAS", "[COMBATE", "[DESCANSO", "[MISSÕES", "[NÍVEL")
+
+_COBRANCA_TROCA = (
+    "A narração mostra um item ou dinheiro mudando de mão, e nada mudou na mochila nem na bolsa "
+    "de ninguém. Registre agora, com o nome que a narração usa: add_item(quem, item, quantidade, "
+    "descrição) para o que o grupo recebeu; modify_currency(quem, moeda, valor) para o que recebeu "
+    "(positivo) ou pagou (negativo); give_item(de, para, item) entre companheiros; remove_item(quem, "
+    "item) para o que entregou a alguém de fora. Objeto de enfeite ou lembrança também entra: diga na "
+    "descrição que não tem efeito. Se nada mudou de dono neste turno, siga sem chamar."
+)
+
+
+def _perguntas_de_lugar(lugar_antes: str | None) -> dict:
+    """
+    Os lugares a conferir com a narração: o registrado agora e, se ele mudou no
+    turno, o de antes. Um dentro do outro (a floresta e o corredor dela) não
+    entra: a narração não tem como mostrar o grupo "fora" do lugar maior.
+    """
+    from rpg import locais as _locais
+    agora = _locais.nome_canonico(memory.campaign.get("current_location") or "")
+    antes = _locais.nome_canonico(lugar_antes or "")
+    onde = {"agora": (agora, _locais.pai_de(agora))} if agora else {}
+    if (agora and antes and _lugar_mudou(lugar_antes)
+            and not _locais.esta_dentro(agora, antes) and not _locais.esta_dentro(antes, agora)):
+        onde["antes"] = (antes, _locais.pai_de(antes))
+    return onde
+
+
+def _cobranca_do_lugar(resposta: dict, lugar_antes: str) -> str:
+    """A cobrança de lugar deste turno, ou "". Uma só: as três dizem o mesmo
+    conserto, e duas juntas mandariam o Mestre para lados opostos."""
+    agora = memory.campaign.get("current_location") or ""
+    fora = resposta.get("fora") or {}
+    if not _lugar_mudou(lugar_antes):
+        if resposta.get("lugar"):
+            return _cobranca_de_lugar(lugar_antes)
+    elif not fora.get("agora") and "antes" in fora and not fora["antes"] and not resposta.get("lugar"):
+        return (
+            f"O lugar atual da campanha passou de '{lugar_antes}' para '{agora}' neste turno, e a "
+            f"narração não mostra o grupo saindo de '{lugar_antes}'. Se '{agora}' só foi citado ou "
+            f"registrado no mapa, chame update_world_state(current_location='{lugar_antes}'). Se o grupo "
+            f"foi mesmo para '{agora}', siga sem chamar e deixe a chegada clara na narração."
+        )
+    if fora.get("agora"):
+        return (
+            f"A campanha registra o grupo em '{agora}', e a narração mostra o grupo em outro lugar. "
+            f"Chame update_world_state(current_location=...) com o nome do lugar onde o grupo está "
+            f"agora (e save_location, se ele ainda não estiver registrado). Se o grupo está em "
+            f"'{agora}', siga sem chamar."
+        )
+    return ""
+
+
+def _pessoas_a_conferir(text: str, mensagem_jogador: str) -> list[str]:
+    """Os de fora do grupo citados na narração. Na luta não se pergunta: quem
+    o relato do combate cita estava nele."""
+    if ((mensagem_jogador or "").lstrip().startswith("[COMBATE")
+            or (memory.campaign.get("combat_state") or {}).get("is_active")):
+        return []
+    return epilogo.pessoas_citadas(text or "")
+
+
+def _registrar_presentes(registro: dict, text: str, presentes: dict, mortos_antes: set,
+                         lugar_antes: str | None) -> None:
+    """
+    O que fazer com quem está na cena e quem só foi citado:
+      • o acontecimento do turno fica só com quem estava (quem morreu neste
+        turno estava, mesmo que a narração já o mostre calado);
+      • quem está com o grupo passa a ter o paradeiro do grupo: o jogador
+        teve de pedir "nyx não está aqui, traga ela para cá". Só se o grupo
+        não mudou de lugar no turno (o intendente que se despede no portão não
+        foi para a floresta), e nunca o dono de loja, que volta ao balcão.
+    """
+    from rpg import locais as _locais
+    fichas = {c["name"]: c for c in memory.campaign.get("characters", {}).values()
+              if isinstance(c, dict) and c.get("name")}
+    morreu_agora = {n for n, c in fichas.items()
+                    if _esta_morto(c.get("status")) and n.lower().strip() not in (mortos_antes or set())}
+    ausentes = {n for n, esta in presentes.items() if not esta} - morreu_agora
+    if ausentes:
+        epilogo.tirar_ausentes(registro.get("criados") or [], text, ausentes)
+
+    aqui = _locais.nome_canonico(memory.campaign.get("current_location") or "")
+    if not aqui or lugar_antes is None or _lugar_mudou(lugar_antes):
+        return
+    donos = {_locais.norm(l.get("dono")) for l in (memory.campaign.get("lojas") or {}).values()
+             if isinstance(l, dict) and l.get("dono")}
+    for nome, esta in presentes.items():
+        ch = fichas.get(nome)
+        if not (esta and ch) or _esta_morto(ch.get("status")):
+            continue
+        if any(d in _locais.norm(nome) for d in donos):
+            continue
+        dele = ch.get("local") or ""
+        if dele and (_locais.esta_dentro(dele, aqui) or _locais.esta_dentro(aqui, dele)):
+            continue
+        ch["local"] = aqui
+        _dbg(f"  [DECISION] {nome} está com o grupo: paradeiro '{dele or '—'}' → '{aqui}'")
+
+
+def _perguntar_repetidos(quantos_antes: int, chave_google: str) -> list[tuple]:
+    """Dispara, sem esperar, a pergunta de cada acontecimento registrado neste
+    turno: [(novo, os anteriores, futuro)]."""
+    eventos = memory.campaign.get("events") or []
+    antigos = [e for e in eventos[:quantos_antes] if isinstance(e, dict) and e.get("summary")]
+    if not (chave_google and antigos):
+        return []
+    return [(novo, antigos, _DECISION_EM_PARALELO.submit(
+                decisao.repetido, novo["summary"], chave_google, [e["summary"] for e in antigos]))
+            for novo in eventos[quantos_antes:][:2] if isinstance(novo, dict) and novo.get("summary")]
+
+
+def _juntar_repetidos(pedidos: list[tuple], registro: dict) -> None:
+    """O acontecimento que repete um já registrado se junta a ele, e o aviso
+    "Na linha do tempo" dele não vai para o chat."""
+    from rpg.tools import juntar_evento
+    for novo, antigos, futuro in pedidos:
+        try:
+            qual = futuro.result(timeout=decisao.PRAZO + 1)
+        except Exception:
+            qual = None
+        if qual is None or qual < 0:
+            continue
+        if juntar_evento(novo, antigos[qual]):
+            _dbg(f"  [DECISION] acontecimento repetido: '{_short(novo['summary'], 80)}' já é o "
+                 f"#{antigos[qual].get('index', '?')}")
+            registro["avisos"] = [a for a in registro.get("avisos") or []
+                                  if a != f"Na linha do tempo: {novo['summary']}"]
+
+
 def _verify_agent_response(
     text: str,
     tools_called: set,
@@ -752,7 +888,11 @@ def _verify_agent_response(
         missão (não existe padrão de texto para isso);
       • troca de lugar que a campanha não registrou: o grupo foi para outro
         lugar e o current_location é o mesmo de antes do turno
-        (`lugar_antes`; None não pergunta). Também só com o Decision.
+        (`lugar_antes`; None não pergunta). Também só com o Decision;
+      • lugar registrado que a narração desmente, nos dois sentidos: o grupo
+        está fora dele, ou ele mudou sem o grupo ter saído do de antes;
+      • item ou dinheiro que mudou de mão sem ferramenta (só nas campanhas
+        com fichas de D&D, que são as que têm mochila e bolsa).
     E, nas regras de D&D, o teste de habilidade decidido pela narração sem
     dado, no mesmo pedido das missões; sem resposta, vale o padrão de texto
     (_check_teste_narrado).
@@ -761,7 +901,8 @@ def _verify_agent_response(
 
     Em `juizo` fica o que o Decision julgou dos mortos citados ({"texto",
     "mortos_julgados": {nome: age como vivo?}}): o aviso da barra lateral
-    (validator) usa o mesmo julgamento em vez de perguntar de novo.
+    (validator) usa o mesmo julgamento em vez de perguntar de novo. E
+    "presentes" ({nome: está na cena?}), para _registrar_presentes.
     """
     # Só os pedidos HTTP vão para outras threads; a campanha é lida aqui.
     futuro = futuro_mortos = None
@@ -777,14 +918,22 @@ def _verify_agent_response(
     nova = bool(chave_google) and "add_quest" not in tools_called
     teste = (bool(chave_google) and memory.campaign.get("dnd_mode", False)
              and not _CHECK_TOOLS.intersection(tools_called))
-    # A troca de lugar só é perguntada se o lugar não mudou no turno: por
-    # update_world_state, pela loja aberta em outro lugar ou pela linha
-    # "local:" do fechamento, já está registrada.
-    lugar = bool(chave_google) and lugar_antes is not None and not _lugar_mudou(lugar_antes)
-    if ativas or nova or teste or lugar:
+    # Se o grupo foi para outro lugar. Com o lugar igual ao de antes, "sim" é a
+    # troca que faltou registrar; com ele mudado, "não" é o sinal de que o
+    # registro andou sem a história.
+    onde = _perguntas_de_lugar(lugar_antes) if chave_google and lugar_antes is not None else {}
+    lugar = (bool(chave_google) and lugar_antes is not None
+             and (not _lugar_mudou(lugar_antes) or "antes" in onde))
+    troca = (bool(chave_google) and _campanha_usa_dnd(memory.campaign)
+             and not _FERRAMENTAS_DA_BOLSA.intersection(tools_called)
+             and not combat_was_active
+             and not (memory.campaign.get("combat_state") or {}).get("is_active")
+             and not (mensagem_jogador or "").lstrip().startswith(_TELAS_QUE_RESOLVEM))
+    pessoas = _pessoas_a_conferir(text, mensagem_jogador) if chave_google else []
+    if ativas or nova or teste or lugar or troca or onde or pessoas:
         futuro = _DECISION_EM_PARALELO.submit(
             decisao.missoes, mensagem_jogador, text, chave_google, ativas,
-            nova=nova, teste=teste, lugar=lugar)
+            nova=nova, teste=teste, lugar=lugar, troca=troca, onde=onde, pessoas=pessoas)
     violations = _verificacoes_da_resposta(text, tools_called, combat_was_active,
                                            dead_before, chave_google,
                                            teste_pelo_decision=teste)
@@ -813,7 +962,7 @@ def _verify_agent_response(
         dur = time.monotonic() - inicio
         if resposta is None:
             _dbg(f"  [DECISION] turno: sem resposta (esperou mais {dur:.2f} s); sem cobrança de "
-                 f"missão" + (" nem de lugar" if lugar else "")
+                 f"missão" + (", de item nem de lugar" if lugar or onde or troca else "")
                  + ("; teste pelo padrão de texto" if teste else ""))
             if teste:
                 violations.extend(_check_teste_narrado(text))
@@ -821,8 +970,13 @@ def _verify_agent_response(
             _dbg(f"  [DECISION] turno: {resposta}")
             if resposta.get("teste"):
                 violations.append(_COBRANCA_TESTE_DECIDIDO)
-            if resposta.get("lugar"):
-                violations.append(_cobranca_de_lugar(lugar_antes or ""))
+            if resposta.get("troca"):
+                violations.append(_COBRANCA_TROCA)
+            do_lugar = _cobranca_do_lugar(resposta, lugar_antes) if lugar_antes is not None else ""
+            if do_lugar:
+                violations.append(do_lugar)
+            if juizo is not None:
+                juizo["presentes"] = resposta.get("presentes") or {}
         violations.extend(_cobrancas_de_missao(resposta))
     return violations
 
@@ -2862,6 +3016,9 @@ def chat():
     # ele continua o mesmo depois das ferramentas e do fechamento do turno, o
     # verificador cobra (_cobranca_de_lugar).
     _lugar_antes = memory.campaign.get("current_location") or ""
+    # Os acontecimentos que já havia: os de depois são os deste turno
+    # (_perguntar_repetidos).
+    _quantos_eventos = len(memory.campaign.get("events") or [])
 
     adk_user    = sess.get("adk_user", str(user_id))
     adk_session = sess.get("adk_session", f"{user_id}::sessao")
@@ -3116,6 +3273,9 @@ def chat():
                                 if registro["recusados"] else ""))
                     medicao.registrar_turno(texto, tools_called, registro)
                     ferramentas_do_turno |= set(tools_called)
+                    # Corre junto com o verificador; na correção, a cena nova
+                    # substitui a velha e a pergunta é refeita.
+                    repetidos = _perguntar_repetidos(_quantos_eventos, sess.get("chave_google", ""))
 
                     # ── Loop de verificação pós-resposta ──────────────────
                     if not correction_attempted:
@@ -3152,6 +3312,22 @@ def chat():
                             )
                             corr_future.add_done_callback(on_thread_done)
                             continue   # Continua lendo da fila — a correção vai colocar novo "done"
+
+                    # ── O que a cena deixa na campanha ─────────────────────
+                    # Quem estava nela e se ela já estava na linha do tempo.
+                    # A resposta corrigida não passou pelo verificador: quem
+                    # está na cena dela é perguntado aqui.
+                    presentes = (juizo_do_turno.get("presentes") or {}
+                                 if juizo_do_turno.get("texto") == response_text else None)
+                    if presentes is None and sess.get("chave_google"):
+                        pessoas = _pessoas_a_conferir(response_text, texto)
+                        presentes = ((decisao.missoes(texto, response_text, sess["chave_google"], [],
+                                                      nova=False, pessoas=pessoas) or {}).get("presentes")
+                                     if pessoas else {})
+                    if presentes:
+                        _registrar_presentes(registro, response_text, presentes,
+                                             mortos_antes_do_turno or set(), lugar_antes)
+                    _juntar_repetidos(repetidos, registro)
 
                     # ── Conclusão normal ───────────────────────────────────
                     if registrar and response_text:

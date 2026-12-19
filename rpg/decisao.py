@@ -3,7 +3,9 @@ decisao.py
 O Gemini Decision como juiz de "a narração pôs uma condição em alguém?", de
 "quem já morreu age como vivo?", de "o turno cumpriu um objetivo ou terminou
 uma missão?" e de "o grupo foi para outro lugar?" (ver Missões, mais abaixo;
-essas duas não têm padrão de texto para onde voltar).
+essas duas não têm padrão de texto para onde voltar). E de quatro perguntas
+sobre o que o turno deixa na campanha: item ou dinheiro que mudou de mão, lugar
+registrado errado, quem está na cena e acontecimento repetido.
 
 POR QUE EXISTE
 ──────────────
@@ -295,6 +297,46 @@ INSTRUCAO_LUGAR = (
     "dentro do mesmo lugar; só um membro sai e o resto do grupo fica; o outro lugar aparece numa "
     "lembrança, sonho, visão, ou no relato de uma viagem feita antes deste turno."
 )
+# Item ou dinheiro que mudou de mão na narração e não chegou à mochila. Na
+# Teste Inicio faltavam o broche, o Frasco da Brisa Dourada, o Óleo de Afiação,
+# a Essência de Purificação e os suprimentos do Corvus, e o boneco dado à Helena
+# continuava com o Sonael. Medido nos turnos reais (18/12/2026), fora os de
+# tela: pegou os 17 marcados à mão e nenhum dos outros 105, com folga (o menor
+# "sim" deu 0,81 e o maior "não", 0,12). A formulação curta também acertou
+# todos, com folga menor (0,70 e 0,20).
+INSTRUCAO_TROCA = (
+    TURNO + " Neste turno, a narração do Mestre mostra um personagem do grupo GANHANDO ou "
+    "PERDENDO de fato um item ou dinheiro: recebe prêmio, presente, pagamento, recompensa ou "
+    "suprimentos, paga por algo, compra, vende, entrega um objeto a alguém ou passa um item a um "
+    "companheiro? Responda NÃO se: a troca só é oferecida, prometida, negociada ou combinada e "
+    "ainda não aconteceu; o preço ou a recompensa só é anunciado; o personagem só segura, mostra, "
+    "usa ou guarda o que já era dele; o item mudou de mão antes deste turno; ou é só comida ou "
+    "bebida consumida na cena."
+)
+# O lugar registrado contra o que a narração mostra. Medido com o lugar certo
+# (0 enganos em 146; o único "sim" era erro de marcação) e com um errado: 105 de
+# 135, e os que faltaram são turnos em que o texto não diz onde o grupo está.
+# Por isso a pergunta vale nos dois sentidos (server._verify_agent_response):
+# feita com o lugar DE ANTES, ela também denuncia o registro que mudou sem a
+# história ter saído de lá. Foi o caso de Oakhaven: o jogador pediu para
+# registrar o nome no mapa, e o Mestre mudou o grupo para lá.
+INSTRUCAO_FORA = (
+    TURNO + " A campanha registra que o grupo está em {lugar}. A narração mostra com clareza que, "
+    "ao FIM deste turno, o grupo está em OUTRO lugar, fora de {nome}? Responda NÃO se o grupo está em "
+    "{nome}, num cômodo, canto ou arredor de lá; se a narração não deixa claro onde o grupo está; ou "
+    "se o outro lugar é só citado, planejado, lembrado ou oferecido como próximo passo."
+)
+# Quem está na cena, e não só citado. Os acontecimentos punham o ferreiro e o
+# alquimista diante do mural da guilda porque o menu de opções falava deles.
+# Medido: 91 de 93 presentes e nenhum engano nos 21 só citados (o maior, 0,01).
+# Os dois perdidos: o Barnaby de quem só se despedem, e a Nyx no turno em que
+# ela morre (por isso quem morreu no turno entra sempre, em server.py).
+INSTRUCAO_PRESENTE = (
+    TURNO + " {nome} está PRESENTE na cena deste turno, no mesmo lugar que o grupo: age, fala, "
+    "reage ou é visto ali? Responda NÃO se {nome} só é citado: numa conversa, numa lembrança, como dono "
+    "de um lugar, como quem deu uma informação antes, ou numa sugestão do que o grupo pode fazer depois."
+)
+MAX_PRESENTES = 8
 MAX_MISSOES = 5
 MAX_OBJETIVOS = 8
 MAX_JOGADOR = 1500   # mensagens internas ([COMBATE RESOLVIDO...]) trazem o log inteiro
@@ -307,13 +349,17 @@ def entrada_do_turno(jogador: str, narracao: str) -> str:
 
 def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
             prazo: float = PRAZO, corte: float = CORTE, nova: bool = True,
-            teste: bool = False, lugar: bool = False) -> Optional[dict]:
+            teste: bool = False, lugar: bool = False, troca: bool = False,
+            onde: Optional[dict] = None, pessoas: Optional[list] = None) -> Optional[dict]:
     """
     As perguntas que leem o turno inteiro (mensagem do jogador e narração),
     num pedido só. O que o turno fez com as missões: as ativas terminaram ou
     tiveram objetivo cumprido? Com `nova`, o grupo assumiu uma missão que não
     está entre elas? Com `teste`, a narração decidiu sem dado uma ação
-    incerta? E, com `lugar`, o grupo foi para outro lugar?
+    incerta? Com `lugar`, o grupo foi para outro lugar? Com `troca`, item ou
+    dinheiro mudou de mão? `onde` ({rótulo: (lugar, onde ele fica)}) pergunta
+    se a narração mostra o grupo fora de cada um; `pessoas`, se cada uma está
+    na cena ou só foi citada.
 
     `ativas`: [{"titulo", "descricao", "abertos": [objetivos ainda abertos]}],
     lidas da campanha DEPOIS das ferramentas do turno (o que o Mestre já
@@ -322,15 +368,25 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
     Devolve {"terminadas": [títulos], "cumpridos": {título: [objetivos]},
     "nova": bool, "teste": bool, "lugar": bool}, ou None quando o Decision
     não respondeu (e não há cobrança de missão nem de lugar; no teste, vale
-    o padrão de texto).
+    o padrão de texto). "troca" (bool), "fora" ({rótulo: bool}) e "presentes"
+    ({nome: bool}) só vêm quando foram perguntados.
     """
+    onde = {r: v for r, v in (onde or {}).items() if v and v[0]}
+    pessoas = list(dict.fromkeys(p for p in pessoas or [] if p))[:MAX_PRESENTES]
     vazio = {"terminadas": [], "cumpridos": {}, "nova": False, "teste": False, "lugar": False}
     ativas = [m for m in ativas if m.get("titulo")][:MAX_MISSOES]
-    if not ((ativas or nova or teste or lugar) and (narracao or "").strip()):
+    if not ((ativas or nova or teste or lugar or troca or onde or pessoas) and (narracao or "").strip()):
         return vazio
     instrucoes = {}
     if lugar:
         instrucoes["lugar"] = INSTRUCAO_LUGAR
+    if troca:
+        instrucoes["troca"] = INSTRUCAO_TROCA
+    for rotulo, (nome, pai) in onde.items():
+        descrito = f'"{nome}"' + (f" (que fica em {pai})" if pai else "")
+        instrucoes[f"fora_{rotulo}"] = INSTRUCAO_FORA.format(lugar=descrito, nome=f'"{nome}"')
+    for i, nome in enumerate(pessoas):
+        instrucoes[f"presente_{i}"] = INSTRUCAO_PRESENTE.format(nome=nome)
     if teste:
         instrucoes["teste"] = INSTRUCAO_TESTE
     if nova:
@@ -351,10 +407,66 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
                   if probs.get(f"obj_{i}_{k}", 0.0) >= corte]
         if feitos:
             cumpridos[m["titulo"]] = feitos
-    return {"terminadas": terminadas, "cumpridos": cumpridos,
-            "nova": nova and probs.get("nova", 0.0) >= corte,
-            "teste": teste and probs.get("teste", 0.0) >= corte,
-            "lugar": lugar and probs.get("lugar", 0.0) >= corte}
+    saida = {"terminadas": terminadas, "cumpridos": cumpridos,
+             "nova": nova and probs.get("nova", 0.0) >= corte,
+             "teste": teste and probs.get("teste", 0.0) >= corte,
+             "lugar": lugar and probs.get("lugar", 0.0) >= corte}
+    if troca:
+        saida["troca"] = probs.get("troca", 0.0) >= corte
+    if onde:
+        saida["fora"] = {r: probs.get(f"fora_{r}", 0.0) >= corte for r in onde}
+    if pessoas:
+        # Sem resposta para um nome, ele fica: o que se tira é o que o Decision negou.
+        saida["presentes"] = {n: probs.get(f"presente_{i}", 1.0) >= corte for i, n in enumerate(pessoas)}
+    return saida
+
+
+# ── Acontecimento repetido ───────────────────────────────────────────────
+#
+# A linha do tempo só recusava texto idêntico (tools._mesmo_evento), e o Mestre
+# reescreve: três "o grupo examina o mural" e duas derrotas no Corredor dos
+# Sussurros. Juntar dois que são diferentes apaga um acontecimento real, então
+# só vale quando as DUAS formulações concordam. Medido nos 31 acontecimentos
+# reais: a completa confundia "consulta Barnaby" com "encontra o intendente"
+# (0,60), e a curta, a segunda emboscada de goblins com a primeira (0,75);
+# exigindo as duas, nenhum engano em 113 pares e 5 das 6 repetições. Seis casos
+# é pouco: é a mais incerta das medições deste módulo.
+INSTRUCAO_REPETIDO = {
+    "completa": (
+        "O texto é um acontecimento que o Mestre de um RPG quer pôr na linha do tempo da campanha. Ele "
+        "conta O MESMO acontecimento que já está registrado como \"{antigo}\", só com outras palavras "
+        "ou com mais detalhes? Responda NÃO se é outra coisa que aconteceu, mesmo no mesmo lugar e com "
+        "as mesmas pessoas: o passo seguinte, o resultado ou o fim do que está registrado, ou uma "
+        "segunda vez de algo parecido."
+    ),
+    "curta": (
+        "O texto e o registro \"{antigo}\" descrevem a mesma cena de uma campanha de RPG, de modo que "
+        "guardar os dois seria repetir?"
+    ),
+}
+MAX_ANTERIORES = 5
+
+
+def repetido(resumo: str, chave: str, anteriores: list[str], prazo: float = PRAZO,
+             corte: float = CORTE) -> Optional[int]:
+    """
+    A posição, em `anteriores`, do acontecimento que `resumo` repete; -1 se
+    nenhum; None se o Decision não respondeu (e ele entra, como antes).
+    """
+    if not (anteriores and (resumo or "").strip()):
+        return -1
+    inicio = max(0, len(anteriores) - MAX_ANTERIORES)
+    instrucoes = {f"{forma}_{k}": texto.format(antigo=str(anteriores[k]).replace('"', "'"))
+                  for k in range(inicio, len(anteriores))
+                  for forma, texto in INSTRUCAO_REPETIDO.items()}
+    probs = _perguntar(resumo, chave, instrucoes, prazo)
+    if probs is None:
+        return None
+    # A menor das duas é a que decide; entre vários, o mais parecido.
+    notas = {k: min(probs.get(f"{forma}_{k}", 0.0) for forma in INSTRUCAO_REPETIDO)
+             for k in range(inicio, len(anteriores))}
+    melhor = max(notas, key=notas.get)
+    return melhor if notas[melhor] >= corte else -1
 
 
 # ── Morto agindo como vivo ───────────────────────────────────────────────

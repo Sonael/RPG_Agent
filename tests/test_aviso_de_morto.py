@@ -115,10 +115,10 @@ def test_o_verificador_guarda_o_julgamento(mesa, monkeypatch, decision_ligado):
     _responder(monkeypatch, vivos=["Nyx"])
     juizo = {}
     _verificar(AGE, juizo)
-    assert juizo == {"texto": AGE, "mortos_julgados": {"Nyx": True}}
+    assert juizo["texto"] == AGE and juizo["mortos_julgados"] == {"Nyx": True}
     _responder(monkeypatch)
     _verificar(CORPO, juizo)
-    assert juizo == {"texto": CORPO, "mortos_julgados": {"Nyx": False}}
+    assert juizo["texto"] == CORPO and juizo["mortos_julgados"] == {"Nyx": False}
 
 
 def test_morta_com_a_minuscula_entra_no_verificador(mesa, monkeypatch, decision_ligado):
