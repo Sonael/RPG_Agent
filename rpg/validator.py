@@ -255,6 +255,35 @@ def _voltou(c: dict, chave: str) -> bool:
     return vezes >= MENCOES_PARA_COBRAR
 
 
+def _palavras_do_nome(nome: str) -> frozenset:
+    """As palavras que contam num nome: "Salão da Guilda" → {salao, guilda}."""
+    return frozenset(p for p in re.findall(r"\w+", _normalize(nome).replace("_", " "))
+                     if p not in ("da", "de", "do", "das", "dos", "o", "a", "os", "as", "e"))
+
+
+def _nomes_da_campanha(c: dict, *colecoes: str) -> list[frozenset]:
+    nomes = []
+    for colecao in colecoes:
+        for chave, item in (c.get(colecao) or {}).items():
+            item = item if isinstance(item, dict) else {}
+            nomes += [_palavras_do_nome(chave),
+                      _palavras_do_nome(item.get("name") or item.get("nome") or "")]
+    return [n for n in nomes if n]
+
+
+def _e_conhecido(nome: str, conhecidos: list[frozenset], com_titulo: bool = False) -> bool:
+    """
+    O nome da narração é a forma curta de um dos gravados? "Barnaby" é o
+    "Mestre Barnaby", e "Portão Leste" é o "Portão Leste de Valenport". Com
+    `com_titulo` (gente), vale também a comprida: "Ferreiro Torbin" é o
+    "Torbin". Em lugar não vale: "Floresta Sombria" não é a "Floresta".
+    Sobrenome em comum não basta: "Corvus Vane" não é o "Kaelen Vane". Medido em 155 turnos reais: dos 33
+    avisos de gente sem ficha, 27 eram de quem já tinha.
+    """
+    partes = _palavras_do_nome(nome)
+    return bool(partes) and any(partes <= n or (com_titulo and n <= partes) for n in conhecidos)
+
+
 def _check_unknown_locations(response: str, c: dict) -> list[Violation]:
     """
     Detecta menções a locais que parecem ser novos mas não foram salvos.
@@ -262,8 +291,8 @@ def _check_unknown_locations(response: str, c: dict) -> list[Violation]:
     """
     # Esta regra é um aviso leve — falsos positivos são comuns em narrativa
     violations = []
-    known_locs  = {_normalize(k).replace("_", " ") for k in c.get("locations", {}).keys()}
-    known_chars = {_normalize(k).replace("_", " ") for k in c.get("characters", {}).keys()}
+    lugares = _nomes_da_campanha(c, "locations", "lojas")
+    pessoas = _nomes_da_campanha(c, "characters")
 
     # Padrão: "na Taverna do Corvo", "rumo ao Castelo de Ferro".
     # Só com preposição de lugar: com o artigo solto ("o", "a") qualquer nome
@@ -278,13 +307,14 @@ def _check_unknown_locations(response: str, c: dict) -> list[Violation]:
 
     found = set()
     for m in pattern.finditer(response):
-        candidate      = m.group(1).strip()
-        candidate_norm = _normalize(candidate)
+        candidate = m.group(1).strip()
 
-        # Ignora se já conhecido, se é nome de personagem, ou muito curto
-        if candidate_norm in known_locs:
+        # "(Foco em Espionagem)" é o rótulo das opções que o mestre oferece no
+        # fim da cena, não um lugar: eram 20 dos 51 avisos em 155 turnos reais.
+        if re.search(r"\bfoco\s*$", response[:m.start()], re.IGNORECASE):
             continue
-        if candidate_norm in known_chars:
+        # Ignora se já conhecido, se é nome de personagem, ou muito curto
+        if _e_conhecido(candidate, lugares) or _e_conhecido(candidate, pessoas):
             continue
         if len(candidate.split()) > 5 or len(candidate) < 4:
             continue
@@ -362,6 +392,15 @@ def _check_flag_contradictions(response: str, c: dict) -> list[Violation]:
     return violations
 
 
+# Palavras que abrem frase com maiúscula e vírgula, no lugar onde a regra
+# espera um nome: "Contudo, a pressão é avassaladora" virava gente sem ficha.
+_ABRE_FRASE = frozenset("""
+    contudo entretanto porem todavia portanto assim agora entao depois antes logo enfim hoje ontem
+    amanha aqui ali la afinal alem embora mas talvez claro certo tambem sim nao bem ora enquanto
+    nisso isso ainda aos apos diante dentro fora adiante acima abaixo atras
+""".split())
+
+
 def _check_new_characters_unsaved(response: str, c: dict) -> list[Violation]:
     """
     Detecta NPCs que parecem ser introduzidos (com nome próprio + papel)
@@ -369,9 +408,8 @@ def _check_new_characters_unsaved(response: str, c: dict) -> list[Violation]:
     Heurística conservadora para evitar falsos positivos.
     """
     violations = []
-    known_chars = {_normalize(k).replace("_", " ") for k in c.get("characters", {}).keys()}
-    known_locs  = {_normalize(k).replace("_", " ") for k in c.get("locations", {}).keys()}
-    known_all   = known_chars.union(known_locs) # Junta os dois sets
+    pessoas = _nomes_da_campanha(c, "characters")
+    lugares = _nomes_da_campanha(c, "locations", "lojas")
 
     # Padrão: "Aldric, o ferreiro" / "a maga Seraphina" / "Sir Tormund"
     patterns = [
@@ -380,15 +418,23 @@ def _check_new_characters_unsaved(response: str, c: dict) -> list[Violation]:
         re.compile(r'\b([A-ZÁÀÃÂÉÈÊÍÌÎÓÒÕÔÚÙÛÇ][a-záàãâéèêíìîóòõôúùûç]{2,})'
                    r',\s+a\s+\w+'),
         re.compile(r'\b(?:Sir|Dom|Lady|Lorde|Mestre|Maga?|Capitão)\s+'
-                   r'([A-ZÁÀÃÂÉÈÊÍÌÎÓÒÕÔÚÙÛÇ][a-záàãâéèêíìîóòõôúùûç]{2,})'),
+                   # O nome inteiro: "Mestre Alquimista Faelar" é o Faelar,
+                   # e não alguém chamado "Alquimista".
+                   r'([A-ZÁÀÃÂÉÈÊÍÌÎÓÒÕÔÚÙÛÇ][a-záàãâéèêíìîóòõôúùûç]{2,}'
+                   r'(?:\s+[A-ZÁÀÃÂÉÈÊÍÌÎÓÒÕÔÚÙÛÇ][a-záàãâéèêíìîóòõôúùûç]{2,})*)'),
     ]
 
     found = set()
     for pat in patterns:
         for m in pat.finditer(response):
-            name      = m.group(1)
-            name_norm = _normalize(name)
-            if name_norm not in known_all:
+            name  = m.group(1)
+            norma = _normalize(name)
+            if norma in _ABRE_FRASE or (" " not in norma and norma.endswith("mente")):
+                continue
+            # Fim de um nome maior: "Pela Deusa da Sorte, o jovem...".
+            if re.search(r"[A-ZÁÉÍÓÚÂÊÔÃÕÇ]\w+\s+d[aeo]s?\s+$", response[:m.start(1)]):
+                continue
+            if not (_e_conhecido(name, pessoas, com_titulo=True) or _e_conhecido(name, lugares)):
                 found.add(name)
 
     for name in sorted(found):

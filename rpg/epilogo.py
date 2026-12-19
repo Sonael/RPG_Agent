@@ -159,7 +159,7 @@ def _minutos_da_linha(m) -> int:
     minutos = int(m.group("hm") or 0)
     return int(horas) * 60 + minutos
 # "Ponte Quebrada (dentro de: Vale) — tábuas podres"
-_DENTRO_RE = re.compile(r"\((?:dentro\s+de|em)\s*:?\s*(.+?)\)", re.IGNORECASE)
+_DENTRO_RE = re.compile(r"\((?:dentro\s+de|em)\b\s*:?\s*(.+?)\)", re.IGNORECASE)
 _FATO_RE = re.compile(r"^\s*([\w ]+?)\s*=\s*(.+?)\s*$")
 
 
@@ -291,11 +291,18 @@ def _ja_existe(colecao: str, nome: str) -> bool:
 
 
 def _partes(valor: str) -> tuple[str, str]:
-    """"Aldric — ferreiro da vila" → ("Aldric", "ferreiro da vila")."""
+    """
+    "Aldric — ferreiro da vila" → ("Aldric", "ferreiro da vila").
+
+    O separador DENTRO de parêntese não separa: "Floresta Sussurrante (dentro
+    de: Valenport)" era cortado no ":" e o local da campanha virava "Floresta
+    Sussurrante (dentro de".
+    """
+    fora = re.sub(r"\([^()]*\)", lambda m: "\0" * len(m.group(0)), valor)
     for sep in ("—", "–", " - ", ":"):
-        if sep in valor:
-            nome, _, desc = valor.partition(sep)
-            return nome.strip(" -—–:"), desc.strip()
+        corte = fora.find(sep)
+        if corte >= 0:
+            return valor[:corte].strip(" -—–:"), valor[corte + len(sep):].strip()
     return valor.strip(), ""
 
 
@@ -307,10 +314,14 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
     para os testes — nada aqui levanta exceção: epílogo torto não derruba o
     turno, no máximo não registra.
     """
+    from rpg import locais as _locais
     from rpg import tools as tl
     from rpg import tools_dnd as td
 
     feitos: list[str] = []
+    # O que a rodada de correção precisa tirar antes de registrar de novo
+    # (ver `processar`): os eventos e os trechos de diário criados aqui.
+    criados: list[tuple] = []
     recusados: list[str] = []
     # O que o JOGADOR precisa ver no chat. `feitos` é log de motor
     # ("relacao('Helena'→'Selene',+25)"); aqui vai a frase dele.
@@ -321,7 +332,7 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
 
     # ---- local atual ------------------------------------------------------
     for valor in campos.get("local", [])[:TETO["local"]]:
-        nome = _partes(valor)[0]
+        nome = _locais.nome_canonico(_partes(valor)[0])
         if not _tem_evidencia(nome, narracao):
             recusa("local", nome, "não aparece na narração")
             continue
@@ -373,6 +384,8 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
             dentro = m.group(1).strip()
             valor = _DENTRO_RE.sub("", valor)
         nome, desc = _partes(valor)
+        nome, pai_no_nome = _locais.separar_nome(nome)
+        dentro = dentro or pai_no_nome
         if not _tem_evidencia(nome, narracao):
             recusa("lugar", nome, "não aparece na narração")
             continue
@@ -513,10 +526,12 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
             recusa("cena", valor, "resumo curto demais para virar acontecimento")
             continue
         try:
+            quantos = len(memory.campaign.get("events") or [])
             tl.save_event(resumo,
                           characters_involved=", ".join(_quem_aparece(narracao)),
                           location=memory.campaign.get("current_location", ""),
                           consequence=consequencia)
+            criados += [("cena", e, "") for e in memory.campaign["events"][quantos:]]
             feitos.append(f"save_event({resumo[:40]!r})")
             avisos.append(f"Na linha do tempo: {resumo}")
         except Exception as e:
@@ -540,6 +555,7 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
             if como == "repetida":
                 recusa("diario", titulo, "o diário já tem esta página")
                 continue
+            criados.append(("diario", pagina, conteudo))
             feitos.append(f"add_diary_entry({(titulo or conteudo)[:40]!r}, {como})")
             if como == "nova":
                 avisos.append(f"Nova página no diário: {titulo or conteudo[:50]}")
@@ -613,17 +629,92 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
 
     if feitos:
         memory.save_campaign()
-    return {"feitos": feitos, "recusados": recusados, "avisos": avisos}
+    return {"feitos": feitos, "recusados": recusados, "avisos": avisos,
+            "criados": criados}
 
 
-def processar(texto: str) -> tuple[str, dict]:
+# ---------------------------------------------------------------------------
+# O mesmo turno, registrado uma vez só
+# ---------------------------------------------------------------------------
+# Quando o verificador reprova a resposta, o mestre a reescreve inteira, com o
+# bloco junto, e o bloco era aplicado outra vez: o relógio andava em dobro e a
+# mesma cena virava dois acontecimentos com palavras diferentes ("Três goblins
+# batedores emergem..." ao lado de "O grupo é cercado por três goblins..."). O
+# mesmo acontecia quando ele chamava advance_time no meio da cena E escrevia
+# `tempo:` no fim, como a instrução permite; e na cena que narra o descanso da
+# tela, que já tinha feito o relógio andar (dia 2, 6h virou 14h).
+
+# A linha do bloco que a ferramenta já registrou neste turno.
+_JA_REGISTRA = {
+    "tempo":  {"advance_time", "short_rest", "long_rest"},
+    "cena":   {"save_event"},
+    "diario": {"add_diary_entry"},
+}
+
+
+def _desfazer(criados: list[tuple], campo: str) -> None:
+    """Tira da campanha o que a resposta REPROVADA tinha registrado em `campo`."""
+    for qual, item, texto in criados or []:
+        if qual != campo:
+            continue
+        if campo == "cena":
+            eventos = memory.campaign.get("events") or []
+            onde = next((i for i, e in enumerate(eventos) if e is item), None)
+            if onde is None:
+                continue
+            del eventos[onde]
+            for e in eventos[onde:]:      # os de depois fecham o buraco
+                if isinstance(e, dict) and isinstance(e.get("index"), int):
+                    e["index"] -= 1
+        elif isinstance(item, dict):
+            resto = re.sub(r" {2,}", " ", (item.get("content") or "").replace(texto.strip(), "", 1)).strip()
+            if resto:
+                item["content"] = resto
+            else:
+                memory.campaign["diary"] = [e for e in memory.campaign.get("diary") or []
+                                            if e is not item]
+
+
+def processar(texto: str, ja_chamadas=(), anterior: dict | None = None) -> tuple[str, dict]:
     """
     O caminho inteiro: tira o bloco do texto, aplica o que ele pediu e devolve
     (narração limpa, relatório). Usado pelo servidor a cada turno.
+
+    ja_chamadas: ferramentas que o mestre chamou DE VERDADE neste turno; o que
+                 elas registraram não entra de novo pelo bloco.
+    anterior:    o relatório da resposta reprovada, quando esta é a correção
+                 dela. O tempo e a relação já contados não contam outra vez; a
+                 cena e o diário da resposta nova SUBSTITUEM os da velha.
     """
     limpo, campos = extrair(texto)
     relatorio = {"tinha_bloco": bool(campos) or ABRE.strip("[]") in (texto or "").lower(),
-                 "campos": campos, "feitos": [], "recusados": [], "avisos": []}
+                 "campos": campos, "feitos": [], "recusados": [], "avisos": [], "criados": []}
+    for campo, ferramentas in _JA_REGISTRA.items():
+        if ferramentas.intersection(ja_chamadas):
+            campos.pop(campo, None)
+    mantidos = []
+    if anterior:
+        feito = " ".join(anterior.get("feitos") or [])
+        if "minutos(" in feito or "advance_time(" in feito:
+            campos.pop("tempo", None)
+        if "relacao(" in feito:
+            campos.pop("relacao", None)
+        antigos = list(anterior.get("criados") or [])
+        trocados = set()
+        for campo, aviso in (("cena", "Na linha do tempo: "), ("diario", "Nova página no diário: ")):
+            # A ferramenta chamada na própria correção também substitui.
+            if campos.get(campo) or _JA_REGISTRA[campo].intersection(ja_chamadas):
+                _desfazer(antigos, campo)
+                trocados.add(campo)
+                mantidos.append(aviso)
+        # O que a primeira resposta registrou e continua valendo ainda precisa
+        # aparecer para o jogador: só o relatório desta é mostrado.
+        avisos_velhos = [a for a in anterior.get("avisos") or [] if not a.startswith(tuple(mantidos) or ("\0",))]
+        criados_velhos = [c for c in antigos if c[0] not in trocados]
+        relatorio["tinha_bloco"] = relatorio["tinha_bloco"] or bool(anterior.get("tinha_bloco"))
     if campos:
         relatorio.update(aplicar(campos, limpo))
+    if anterior:
+        relatorio["avisos"] = avisos_velhos + [a for a in relatorio["avisos"] if a not in avisos_velhos]
+        relatorio["criados"] = criados_velhos + relatorio["criados"]
     return limpo, relatorio

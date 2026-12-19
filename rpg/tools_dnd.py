@@ -12480,6 +12480,9 @@ def open_shop(shop_name: str, items: str = "", location: str = "", owner: str = 
         loja["bolsa_base_pc"] = _PORTES[porte][2] * 100
         loja["bolsa_pc"] = loja["bolsa_base_pc"]
     loja.setdefault("reposta_em", _agora_em_horas())
+    from rpg import locais as _locais
+    if location:
+        location = _locais.nome_canonico(location)
     if location or not loja.get("local"):
         loja["local"] = location or memory.campaign.get("current_location", "")
 
@@ -12489,7 +12492,6 @@ def open_shop(shop_name: str, items: str = "", location: str = "", owner: str = 
     # (que só mostra lojas do local atual) nem abria nem mostrava a pílula.
     aviso_local = ""
     local_atual = memory.campaign.get("current_location", "") or ""
-    from rpg import locais as _locais
     # Já estar DENTRO do local informado (na própria forja, que fica em
     # Cliviate) é estar lá: não tira o grupo da loja para pô-lo na rua.
     if (location and _norm_txt(location) != _norm_txt(local_atual)

@@ -330,7 +330,7 @@ def test_o_servidor_fecha_o_turno_de_verdade():
     import server
 
     fonte = inspect.getsource(server.chat)
-    assert "epilogo.processar(response_text)" in fonte
+    assert "epilogo.processar(" in fonte
     assert "medicao.registrar_turno" in fonte
     # O texto que segue para a tela e para o histórico é o limpo.
-    assert fonte.index("epilogo.processar(response_text)") < fonte.index("'type': 'text'")
+    assert fonte.index("epilogo.processar(") < fonte.index("'type': 'text'")

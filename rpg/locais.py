@@ -14,6 +14,7 @@ um lugar dentro dela.
 Nada aqui inventa lugar nem pessoa. Campanha antiga, sem `dentro_de` nem
 `local`, só mostra menos.
 """
+import re
 import unicodedata
 
 from rpg import memory
@@ -53,10 +54,52 @@ def lugar(nome: str) -> dict | None:
     return None
 
 
+# O parêntese que o mestre cola no fim do nome. "(dentro de: X)" é a forma da
+# linha `lugar:` do fechamento, que ele repete em `local:`; "(loja)" é a marca
+# que o retrato da cena põe ao lado das lojas. Sem tirar, o mesmo lugar
+# entrava duas vezes ("Forja do Torbin" e "Forja do Torbin (loja)"), e o local
+# atual virava "Corredor dos Sussurros (dentro de: Floresta Sussurrante)", que
+# não casa com lugar nenhum do mapa. O ")" é opcional: campanha gravada antes
+# disto tem nome cortado no meio ("Floresta Sussurrante (dentro de").
+_PARENTESE_FINAL = re.compile(r"^(?P<nome>[^()]+?)\s*\((?P<dentro>[^()]*)\)?\s*$")
+_DENTRO_DE = re.compile(r"^(?:(?P<certo>(?:fica\s+)?dentro\s+d[aeo]s?)|em|n[ao])\b\s*:?\s*(?P<pai>.*)$",
+                        re.IGNORECASE)
+_SO_MARCA = frozenset({"", "loja", "local", "lugar", "local atual", "atual", "aqui"})
+
+
+def separar_nome(nome: str) -> tuple[str, str]:
+    """
+    ("Corredor dos Sussurros (dentro de: Floresta)") → ("Corredor dos
+    Sussurros", "Floresta"). Sem parêntese de marca, devolve (nome, "").
+
+    "(Ravenclown)", só com o nome, vale como "dentro de" quando Ravenclown é um
+    lugar conhecido, e não quando já existe outro lugar com o mesmo nome em
+    outra cidade: aí o parêntese é o que separa os dois.
+    """
+    texto = (nome or "").strip()
+    m = _PARENTESE_FINAL.match(texto)
+    if not m:
+        return texto, ""
+    base, conteudo = m.group("nome").strip(), m.group("dentro").strip()
+    if norm(conteudo) in _SO_MARCA:
+        return base, ""
+    d = _DENTRO_DE.match(conteudo)
+    # "(em X)" só com X conhecido: "Torre Velha (em ruínas)" não fica em ruínas.
+    if d and (d.group("certo") or lugar(d.group("pai"))):
+        return base, d.group("pai").strip(" :")
+    if lugar(conteudo):
+        outro_pai = (lugar(base) or {}).get("dentro_de", "") or ""
+        if not outro_pai or norm(outro_pai) == norm(conteudo):
+            return base, conteudo
+    return texto, ""
+
+
 def nome_canonico(nome: str) -> str:
-    """O nome como está gravado, se o lugar existe; senão o próprio texto."""
-    achado = lugar(nome)
-    return achado["name"] if achado else (nome or "").strip()
+    """O nome como está gravado, se o lugar existe; senão o próprio texto, sem
+    o parêntese de marca ("(loja)", "(dentro de: X)")."""
+    limpo, _ = separar_nome(nome)
+    achado = lugar(limpo) or lugar(nome)
+    return achado["name"] if achado else limpo
 
 
 def pai_de(nome: str) -> str:

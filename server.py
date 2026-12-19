@@ -1143,17 +1143,28 @@ def _build_correction_prompt(violations: list[str], already_called: set | None =
     # correção cobraria o ouro do jogador uma segunda vez pelo mesmo item.
     # Os descansos ENTRAM pelo mesmo motivo: repetir short_rest/use_hit_die
     # gastaria dados de vida duas vezes, e repetir offer_rest reabriria a tela.
+    # E tudo o que SOMA: moeda, presente que muda de mochila, relógio, atitude,
+    # renome, saque no chão (offer_loot acrescenta ao que já está lá).
     stateful = {"attack_roll", "modify_hp", "use_ability", "modify_mana",
                 "apply_condition", "learn_spell", "learn_ability",
                 "grant_xp", "set_flag", "clear_flag",
-                "buy_item", "sell_item",
+                "buy_item", "sell_item", "modify_currency", "give_item",
+                "use_magic_item", "spawn_monster", "offer_loot",
+                "advance_time", "save_event", "add_diary_entry",
+                "adjust_attitude", "ajustar_relacao", "ajustar_renome",
+                "ajustar_reputacao", "ajustar_lealdade", "ajustar_tensao",
                 "short_rest", "use_hit_die", "long_rest", "offer_rest"}
+    # Trocar o item inventado que está no chão passa por oferecer o certo.
+    if any("SRD" in v for v in violations):
+        stateful.discard("offer_loot")
     already_stateful = (already_called or set()) & stateful
 
     lines += [
         "\nCORRIJA AGORA — reescreva a resposta do zero:",
         "• Use os números EXATOS retornados pelas ferramentas",
         "• A narrativa imersiva vem DEPOIS dos resultados das ferramentas, nunca antes",
+        "• Termine com o bloco [[registro]], como em toda resposta: ele substitui o da "
+        "resposta rejeitada, e o tempo e as relações já contados não contam de novo",
     ]
 
     if already_stateful:
@@ -3036,6 +3047,13 @@ def chat():
         # esbarrava em não saber se o Mestre rolou o dado naquele turno.
         ferramentas_do_turno: set = set()
         cobrancas_do_turno: list = []
+        # As ferramentas que o Mestre chamou de verdade (sem as do fechamento)
+        # e o fechamento da resposta reprovada: com os dois, o bloco da
+        # correção não registra o mesmo turno outra vez (rpg/epilogo.py). O
+        # descanso resolvido na tela já fez o relógio andar.
+        chamadas_do_turno: set = ({"long_rest"} if texto.lstrip().startswith("[DESCANSO RESOLVIDO")
+                                  else set())
+        registro_anterior = None
         # O julgamento dos mortos (Gemini Decision) feito pelo verificador,
         # para o aviso da barra lateral; e quem já estava morto antes da
         # PRIMEIRA resposta (a correção roda depois de mortes do turno).
@@ -3086,7 +3104,10 @@ def chat():
                     # sai do texto (o jogador não vê) e vira chamada de
                     # ferramenta. É o conserto do esquecimento medido: ele
                     # registra DEPOIS de narrar, não prevendo o que vai narrar.
-                    response_text, registro = epilogo.processar(response_text)
+                    chamadas_do_turno |= set(tools_called)
+                    response_text, registro = epilogo.processar(
+                        response_text, chamadas_do_turno, registro_anterior)
+                    registro_anterior = registro
                     tools_called = set(tools_called) | {
                         c.split("(")[0] for c in registro["feitos"]}
                     if registro["feitos"] or registro["recusados"]:

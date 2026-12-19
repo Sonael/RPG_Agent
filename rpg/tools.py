@@ -279,6 +279,10 @@ def save_location(
             return (f"Erro: a descrição de '{name}' é o texto de ajuda da ferramenta, "
                     f"não o local. Chame save_location de novo com description "
                     f"descrevendo o ambiente de {name}.")
+    # "Forja do Torbin (loja)" e "Cartório (Ravenclown)" são lugares que já
+    # estão no mapa; gravar com o parêntese criava o segundo.
+    name, pai_no_nome = locais.separar_nome(name)
+    dentro_de = dentro_de or pai_no_nome
     existing = memory.campaign["locations"].get(name.lower(), {})
     pai = (existing.get("dentro_de", "") or "") if not dentro_de else locais.nome_canonico(dentro_de)
     if pai and (locais.norm(pai) == locais.norm(name) or locais.esta_dentro(pai, name)):
@@ -462,7 +466,7 @@ def update_world_state(
     if current_scene:
         memory.campaign["current_scene"] = current_scene
     if current_location:
-        memory.campaign["current_location"] = current_location
+        memory.campaign["current_location"] = locais.nome_canonico(current_location)
     if chapter > 0:
         memory.campaign["chapter"] = chapter
     if current_location or current_scene:
