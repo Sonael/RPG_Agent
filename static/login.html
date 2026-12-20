@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RPG Agent — Identificação</title>
+  <title>RPG Agent: entrar</title>
 
   <!-- PWA: instalável no Android e iOS -->
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#2b303a">
+  <meta name="theme-color" content="#2b3042">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -24,96 +24,87 @@
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Cinzel:wght@600;700;900&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,700;1,7..72,400&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet">
   
   <link rel="stylesheet" href="/static/css/style.css?v=115">
+  <!-- O tema antes de a página pintar: sem isto, quem joga no escuro via um
+       clarão a cada página. Quem confere o nome é o loadTheme (utils.js). -->
+  <script>try { document.documentElement.setAttribute('data-theme', localStorage.getItem('rpg_theme') || 'pergaminho');
+    var a = localStorage.getItem('rpg_animacoes');
+    document.documentElement.classList.toggle('anim-on', a === 'ligadas' || (a !== 'desligadas' && !matchMedia('(prefers-reduced-motion: reduce)').matches)); } catch (e) {}</script>
+  <link rel="stylesheet" href="/static/css/tabuleiro.css?v=1">
+  <link rel="stylesheet" href="/static/css/temas.css?v=1">
+  <link rel="stylesheet" href="/static/css/animacoes.css?v=1">
 </head>
-<body class="auth-page">
-  
-  <div class="scene">
-    <div class="tome">
-      <div class="tome-cover animate-open">
+<body class="auth-page tabuleiro">
+
+  <main class="tb-mesa tb-entrada">
+    <div id="mundo"></div>
+
+    <div class="tb-entrada-lado">
+      <div class="tb-marca">
+        <span id="marca-d20"></span>
         <h1>RPG Agent</h1>
-        <p>Histórias Interativas & RPG</p>
-      </div>
-      
-      <div class="tome-spine"></div>
-      <div class="bookmark"></div>
-
-      <div class="page-left">
-        <h1 class="book-title">RPG Agent</h1>
-        <div class="auth-ornamento">❦</div>
-        <div class="auth-apresentacao">
-          Bem-vindo ao RPG Agent. Este livro guarda os registros de incontáveis aventuras, mistérios não resolvidos, romances perdidos no tempo e explorações galácticas.<br><br>
-          Identifique-se para acessar as suas crônicas ou inicie um novo capítulo criando um registro.
-        </div>
-        <div class="page-number left">I</div>
+        <p>Histórias interativas e RPG de mesa</p>
       </div>
 
-      <div class="page-right">
-        
-        <div class="auth-tabs">
-          <button id="tab-login" class="auth-tab active" onclick="switchTab('login')">Entrar</button>
-          <button id="tab-register" class="auth-tab" onclick="switchTab('register')">Criar Conta</button>
+      <section id="auth-painel" class="tb-painel tb-auth" aria-label="Entrar ou criar conta">
+        <div class="tb-abas" role="tablist">
+          <button type="button" id="tab-login" class="tb-aba active" role="tab" aria-selected="true" onclick="switchTab('login')">Entrar</button>
+          <button type="button" id="tab-register" class="tb-aba" role="tab" aria-selected="false" onclick="switchTab('register')">Criar conta</button>
         </div>
-        
-        <!-- O formulário fica centrado no eixo vertical da página. Antes os
-             campos colavam no topo e o botão no rodapé, com uns 600px de nada
-             entre os dois. -->
-        <div class="auth-form">
-          <div class="field-group">
-            <label for="auth-email">O seu E-mail</label>
-            <input id="auth-email" type="email" placeholder="nome@email.com">
+
+        <!-- Um <form> de verdade: o Enter envia e o gerenciador de senhas do
+             navegador sabe quando guardar. -->
+        <form id="auth-form" novalidate onsubmit="event.preventDefault(); submitAuth();">
+          <div class="tb-campo">
+            <label for="auth-email">E-mail</label>
+            <span class="tb-entrada-texto"><input id="auth-email" name="email" type="email" autocomplete="username" inputmode="email" placeholder="nome@email.com"></span>
           </div>
-
-          <div class="field-group">
-            <label for="auth-password">Palavra-passe</label>
-            <div class="campo-com-olho">
-              <input id="auth-password" type="password" placeholder="Mínimo 6 caracteres">
+          <div class="tb-campo">
+            <label for="auth-password">Senha</label>
+            <span class="tb-entrada-texto com-olho">
+              <input id="auth-password" name="password" type="password" autocomplete="current-password" placeholder="Mínimo de 6 caracteres">
               <button type="button" class="btn-olho" aria-controls="auth-password"
-                aria-pressed="false" aria-label="Mostrar a palavra-passe"
-                title="Mostrar a palavra-passe" onclick="alternarSenhaVisivel(this)">
+                      aria-pressed="false" aria-label="Mostrar a senha"
+                      title="Mostrar a senha" onclick="alternarSenhaVisivel(this)">
                 <svg class="icone-olho" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
                 </svg>
                 <svg class="icone-olho-off" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
                   <line x1="1" y1="1" x2="23" y2="23"/>
                 </svg>
               </button>
-            </div>
+            </span>
           </div>
-
-          <div class="auth-error" id="auth-error"></div>
-
-          <button id="auth-submit-btn" class="btn-main" onclick="submitAuth()">Abrir o Livro</button>
-        </div>
-
-        <div class="page-number right">II</div>
-      </div>
+          <div class="tb-erro" id="auth-error" role="alert"></div>
+          <button type="submit" id="auth-submit-btn" class="tb-botao tb-ouro">Entrar</button>
+        </form>
+      </section>
     </div>
-  </div>
+  </main>
 
   <div id="dialog-overlay" class="hidden">
-    <div class="dialog-box" id="dialog-box">
-      <div id="dialog-accent" style="height: 4px; border-radius: 8px 8px 0 0; position: absolute; top: 0; left: 0; right: 0;"></div>
-      
-      <div id="dialog-inner">
-        <div id="dialog-head" class="modal-header dialogo-cabeca">
-          <div id="dialog-icon" style="position: absolute; left: 0; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: bold;"></div>
-          <div class="modal-title dialogo-titulo" id="dialog-title"></div>
-        </div>
-        
-        <div id="dialog-message" class="dialogo-mensagem"></div>
-      </div>
-      
-      <div id="dialog-buttons" class="acoes-centro"></div>
+    <div class="dialog-box aviso" id="dialog-box" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-message">
+      <div id="dialog-icon" class="aviso-selo" aria-hidden="true"></div>
+      <div class="aviso-titulo" id="dialog-title"></div>
+      <div id="dialog-message" class="aviso-mensagem"></div>
+      <div id="dialog-buttons" class="aviso-botoes"></div>
     </div>
+  </div>
   </div>
 
   <script src="/static/js/utils.js?v=29"></script>
+  <script src="/static/js/pecas.js?v=1"></script>
+  <script src="/static/js/animacoes.js?v=1"></script>
+  <script>
+    document.getElementById('mundo').innerHTML = Pecas.mundo();
+    document.getElementById('marca-d20').innerHTML = Pecas.d20();
+    document.addEventListener('DOMContentLoaded', () => window.Anim && Anim.entrada());
+  </script>
   <script src="/static/js/auth.js?v=5"></script>
 </body>
 </html>

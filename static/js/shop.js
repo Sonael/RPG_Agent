@@ -20,6 +20,9 @@
   let _loja   = '';      // chave da loja aberta na tela
   let _quem   = '';      // comprador selecionado
   let _aba    = 'comprar';
+  let _filtro = 'tudo';  // aba da prateleira (só em Comprar)
+  let _item   = '';      // item aberto no painel
+  let _qtd    = 1;
 
   const esc = (s) => (window.escapeHtml ? window.escapeHtml(s) : String(s == null ? '' : s));
 
@@ -85,24 +88,36 @@
           <button class="shp-close" onclick="window.Shop._close()"
                   aria-label="Fechar a loja"
                   title="Fechar — a loja continua aberta e pode ser revisitada">✕</button>
-          <h1 class="shp-title">O Balcão <span id="shp-nome">—</span></h1>
-          <div id="shp-local" class="shp-local"></div>
-          <div id="shp-atitude" class="shp-atitude hidden"></div>
-          <button id="shp-pechinchar" class="shp-pechinchar"
-                  onclick="window.Shop._pechinchar()">Pechinchar</button>
+          <h1 class="shp-title" data-lugar="balanca"><b id="shp-titulo">O Balcão</b>
+            <span id="shp-nome">—</span></h1>
           <div id="shp-lojas" class="shp-lojas"></div>
         </header>
 
-        <div id="shp-bolsa" class="shp-bolsa"></div>
+        <aside class="shp-esq">
+          <h2 id="shp-quem-titulo" class="sb-rotulo">Quem compra</h2>
+          <div id="shp-bolsa" class="shp-bolsa"></div>
+          <div class="shp-trato">
+            <button id="shp-pechinchar" class="shp-pechinchar"
+                    onclick="window.Shop._pechinchar()">Pechinchar</button>
+            <div id="shp-trato-nota" class="shp-trato-nota"></div>
+            <div id="shp-atitude" class="shp-atitude hidden"></div>
+          </div>
+          <div id="shp-lojista" class="shp-lojista hidden"></div>
+        </aside>
 
-        <div class="shp-abas" role="tablist">
-          <button id="shp-aba-comprar" class="shp-aba" role="tab"
-                  onclick="window.Shop._aba('comprar')">Comprar</button>
-          <button id="shp-aba-vender" class="shp-aba" role="tab"
-                  onclick="window.Shop._aba('vender')">Vender</button>
-        </div>
+        <section class="shp-meio">
+          <div class="shp-abas" role="tablist">
+            <button id="shp-aba-comprar" class="shp-aba" role="tab"
+                    onclick="window.Shop._aba('comprar')">Comprar</button>
+            <button id="shp-aba-vender" class="shp-aba" role="tab"
+                    onclick="window.Shop._aba('vender')">Vender</button>
+            <span id="shp-conta" class="shp-conta"></span>
+          </div>
+          <div id="shp-filtros" class="shp-filtros"></div>
+          <div id="shp-lista" class="shp-lista"></div>
+        </section>
 
-        <div id="shp-lista" class="shp-lista"></div>
+        <aside id="shp-painel" class="shp-painel" aria-live="polite"></aside>
 
         <div class="shp-rodape">
           <div id="shp-msg" class="shp-msg"></div>
@@ -118,7 +133,7 @@
       pill.id = 'shp-reopen';
       pill.className = 'hidden';
       pill.onclick = () => window.Shop._reabrir();
-      document.body.appendChild(pill);
+      (document.getElementById('neste-lugar') || document.body).appendChild(pill);
     }
   }
 
@@ -156,128 +171,271 @@
     return p.length ? p.join(' · ') : `${b('ouro', 0)} po`;
   }
 
+  const ROTULO_DA_CARGA = { muito_sobrecarregado: 'muito sobrecarregado', imovel: 'imóvel' };
+  const rotuloDaCarga = (e) => ROTULO_DA_CARGA[e] || String(e || '');
+  const classeDaCarga = (e) => (e === 'imovel' ? ' shp-carga-imovel'
+                              : (/sobrecarregado/.test(e || '') ? ' shp-carga-cheia' : ''));
+  const pctDaCarga = (kg, cap) => (cap > 0 ? Math.max(0, Math.min(100, (kg / cap) * 100)) : 0);
+  const numero = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+  const moeda = '<i class="shp-moeda" aria-hidden="true"></i>';
+  const aspas = (s) => esc(s).replace(/'/g, "\\'");
+
+  // As faixas são as do motor (carga_leve, carga_pesada, capacidade).
+  function estadoCom(c, kg) {
+    if (Math.abs(kg - c.carga) < 0.005) return c.estado_carga;
+    if (kg > c.capacidade) return 'imovel';
+    if (kg > c.carga_pesada) return 'muito_sobrecarregado';
+    return kg > c.carga_leve ? 'sobrecarregado' : 'livre';
+  }
+  function trilho(c, kg, id = '') {
+    return `<span class="shp-carga-barra">
+        <span class="shp-carga-fill${classeDaCarga(estadoCom(c, kg))}"${id ? ` data-barra="${esc(id)}"` : ''} style="width:${pctDaCarga(kg, c.capacidade)}%"></span>
+        <span class="shp-carga-meio" style="left:33.3%"
+             title="1/3 da capacidade (${c.carga_leve} kg): acima daqui, -3 m"></span>
+        <span class="shp-carga-meio" style="left:66.7%"
+             title="2/3 da capacidade (${c.carga_pesada} kg): acima daqui, -6 m e desvantagem"></span>
+      </span>`;
+  }
+
+  // Um cartão por pessoa do grupo: as moedas e o peso de cada uma, lado a
+  // lado, dizem quem deve comprar. Só o de quem compra leva as marcas que
+  // animam.
   function bolsa(snap) {
     const c = snap.comprador;
     const el = document.getElementById('shp-bolsa');
+    document.getElementById('shp-quem-titulo').textContent = _aba === 'vender' ? 'Quem vende' : 'Quem compra';
     if (!c) { el.innerHTML = '<span class="shp-vazio">Nenhum personagem no grupo.</span>'; return; }
-
-    const grupo = snap.grupo || [];
-    const troca = grupo.length > 1
-      ? `<select class="shp-quem" aria-label="Quem está comprando"
-                 onchange="window.Shop._quem(this.value)">`
-        + grupo.map(n =>
-            `<option value="${esc(n)}" ${n === c.nome ? 'selected' : ''}>${esc(n)}</option>`
-          ).join('')
-        + `</select>`
-      : `<span class="shp-quem-fixo">${esc(c.nome)}</span>`;
-
-    // A barra de carga é o motivo de a tela existir: uma cota de malha pesa
-    // 20 kg, e isso só vira ESCOLHA se der para ver enquanto se decide.
-    const pct = c.capacidade > 0
-      ? Math.max(0, Math.min(100, (c.carga / c.capacidade) * 100)) : 0;
-    const cls = c.estado_carga === 'imovel' ? ' shp-carga-imovel'
-              : (/sobrecarregado/.test(c.estado_carga) ? ' shp-carga-cheia' : '');
-    const rotulo = { muito_sobrecarregado: 'muito sobrecarregado', imovel: 'imóvel' }[c.estado_carga]
-                   || String(c.estado_carga || '');
-
-    el.innerHTML = `
-      <div class="shp-bolsa-quem">${troca}</div>
-      <div class="shp-bolsa-moedas">${moedas(c, `shp:${c.nome}`)}</div>
-      <div class="shp-carga">
-        <div class="shp-carga-topo">
-          <span>Carga</span>
-          <span class="shp-carga-num"><span data-num="shp:${esc(c.nome)}:kg">${c.carga}</span> / ${c.capacidade} kg — ${esc(rotulo)}</span>
-        </div>
-        <div class="shp-carga-barra">
-          <div class="shp-carga-fill${cls}" data-barra="shp:${esc(c.nome)}:carga" style="width:${pct}%"></div>
-          <div class="shp-carga-meio" style="left:33.3%"
-               title="1/3 da capacidade (${c.carga_leve} kg): acima daqui, -3 m"></div>
-          <div class="shp-carga-meio" style="left:66.7%"
-               title="2/3 da capacidade (${c.carga_pesada} kg): acima daqui, -6 m e desvantagem"></div>
-        </div>
-      </div>`;
+    window.Mesa.grupo(snap.grupo || []);
+    const todos = (snap.bolsas && snap.bolsas.length) ? snap.bolsas : [c];
+    el.classList.toggle('cheia', todos.length > 3);
+    el.innerHTML = todos.map(p => {
+      const eu = p.nome === c.nome;
+      const id = eu ? `shp:${p.nome}` : '';
+      return `<button type="button" class="shp-quem${eu ? ' shp-quem-on' : ''}" aria-pressed="${eu}"
+                data-nome="${esc(p.nome)}" onclick="window.Shop._quem(this.dataset.nome)">
+          ${window.Mesa.rosto(p.nome)}
+          <span class="shp-quem-nome">${esc(p.nome)}</span>
+          <span class="shp-quem-marca">${_aba === 'vender' ? 'vendendo' : 'comprando'}</span>
+          <span class="${eu ? 'shp-bolsa-moedas' : 'shp-moedas'}">${moedas(p, id)}</span>
+          <span class="shp-carga">
+            <span class="shp-carga-topo"><span>Carga</span>
+              <span class="${eu ? 'shp-carga-num' : ''}"><span${id ? ` data-num="${esc(id)}:kg"` : ''}>${p.carga}</span> / ${p.capacidade} kg · <em class="shp-estado${classeDaCarga(p.estado_carga)}">${esc(rotuloDaCarga(p.estado_carga))}</em></span>
+            </span>
+            ${trilho(p, p.carga, id ? `${id}:carga` : '')}
+          </span>
+        </button>`;
+    }).join('');
+    window.Mesa.mostrarEscolhido(el);
     // Comprar e vender: as moedas contam, a carga desliza.
     if (window.animarNumeros) window.animarNumeros(el);
   }
 
-  function cartaoCompra(i, c) {
-    const caro  = c ? (c.bolsa_em_cobre < i.preco_pc) : true;
-    const resta = i.ilimitado ? '' : `<span class="shp-resta">restam ${i.qtd}</span>`;
-    const selo  = i.custom
-      ? `<span class="shp-selo-custom" title="Fora do SRD — item próprio da campanha">próprio da campanha</span>`
-      : '';
-    const desc = i.descricao
-      ? `<div class="shp-desc">${esc(i.descricao)}</div>` : '';
+  const FILTROS = [['tudo', 'Tudo'], ['corpo', 'Corpo a corpo'], ['distancia', 'À distância'],
+                   ['armaduras', 'Armaduras'], ['municao', 'Munição'], ['pocoes', 'Poções'],
+                   ['magicos', 'Mágicos'], ['outros', 'Outros']];
+  const doFiltro = (i, f) => f === 'tudo' || (i.ficha || {}).grupo === f
+                             || (f === 'magicos' && (i.ficha || {}).magico);
+
+  function filtros(itens) {
+    const el = document.getElementById('shp-filtros');
+    const tem = FILTROS.filter(([id]) => id === 'tudo' || itens.some(i => doFiltro(i, id)));
+    // Com um grupo só, escolher não escolhe nada.
+    const mostra = _aba === 'comprar' && tem.length > 2;
+    if (!mostra || !tem.some(([id]) => id === _filtro)) _filtro = 'tudo';
+    el.classList.toggle('hidden', !mostra);
+    el.innerHTML = !mostra ? '' : tem.map(([id, nome]) =>
+      `<button type="button" class="shp-filtro${id === _filtro ? ' on' : ''}" aria-pressed="${id === _filtro}"
+               onclick="window.Shop._filtrar('${id}')">${nome}</button>`).join('');
+  }
+
+  const numeros = (i) => [(i.ficha || {}).dano || (i.ficha || {}).defesa, `${numero(i.peso)} kg`]
+    .filter(Boolean).join(' · ');
+  const selos = (i) => ((i.ficha || {}).propriedades || []).slice(0, 3)
+    .map(p => `<span class="shp-selo">${esc(p.replace(/ \(.*/, ''))}</span>`).join('')
+    + (i.custom ? '<span class="shp-selo shp-selo-custom" title="Fora do SRD: item próprio da campanha">próprio da campanha</span>' : '');
+  const faltam = (i, c) => Math.max(0, i.preco_pc - ((c || {}).bolsa_em_cobre || 0));
+  // "faltam 4 po 4 pp", na mesma escrita do motor (_fmt_pc).
+  function emMoedas(pc) {
+    const po = Math.floor(pc / 100), pp = Math.floor((pc % 100) / 10), r = pc % 10;
+    return [po ? `${po} po` : '', pp ? `${pp} pp` : '', r ? `${r} pc` : ''].filter(Boolean).join(' ') || '0 pc';
+  }
+
+  function cartao(i, dados) {
+    const on = i.nome === _item;
+    const f = i.ficha || {};
     return `
-      <div class="shp-item${caro ? ' shp-item-caro' : ''}">
+      <div class="shp-item${dados.classe || ''}${on ? ' shp-item-on' : ''}${f.magico ? ' shp-item-magico' : ''}"
+           data-item="${esc(i.nome)}" onclick="window.Shop._escolher(this.dataset.item)">
         <div class="shp-item-cabeca">
-          <span class="shp-item-nome">${esc(i.nome)}</span>
-          ${selo}${resta}
+          <span class="shp-item-icone">${window.Mesa.icone(window.Mesa.doItem(i.nome, f.tipo), 24)}</span>
+          <span class="shp-item-nome" role="button" tabindex="0" aria-pressed="${on}"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.Shop._escolher(this.closest('.shp-item').dataset.item)}">${esc(i.nome)}</span>
         </div>
-        ${desc}
+        <div class="shp-peso">${esc(dados.numeros)}</div>
+        <div class="shp-selos">${selos(i)}</div>
+        ${i.descricao ? `<div class="shp-desc">${esc(i.descricao)}</div>` : ''}
         <div class="shp-item-linha">
-          <span class="shp-preco">${esc(i.preco_texto)}${
-            i.tabela_pc && i.tabela_pc !== i.preco_pc
-              ? ` <small title="Tabela ${esc(i.tabela_texto)} — o resto é a relação com o lojista">de ${esc(i.tabela_texto)}</small>`
-              : ''}</span>
-          <span class="shp-peso">${i.peso} kg</span>
-          <button class="shp-btn" ${caro ? 'disabled' : ''}
-                  title="${caro ? 'Dinheiro insuficiente' : 'Comprar 1'}"
-                  onclick="window.Shop._comprar('${esc(i.nome).replace(/'/g, "\\'")}', 1)">
-            Comprar
-          </button>
+          <span class="shp-preco">${moeda}${dados.preco}</span>
+          <span class="shp-resta">${esc(dados.resta)}</span>
+          ${dados.botao}
         </div>
       </div>`;
   }
 
-  function cartaoVenda(i, snap) {
-    const bolsa = snap && snap.bolsa_loja_pc;
-    const semDinheiro = bolsa !== null && bolsa !== undefined && i.ganho_pc > bolsa;
-    const selo = i.custom
-      ? `<span class="shp-selo-custom" title="Fora do SRD — item próprio da campanha">próprio da campanha</span>`
-      : '';
-    return `
-      <div class="shp-item">
-        <div class="shp-item-cabeca">
-          <span class="shp-item-nome">${esc(i.nome)}</span>
-          ${selo}<span class="shp-resta">você tem ${i.qtd}</span>
-        </div>
-        <div class="shp-item-linha">
-          <span class="shp-preco">${esc(i.ganho_texto)}
-            ${i.tesouro
-              ? '<small title="Gema, obra de arte e mercadoria valem o preço cheio">tesouro</small>'
-              : `<small title="A loja paga metade da tabela">de ${esc(i.tabela_texto)}</small>`}</span>
-          <span class="shp-peso">${i.peso} kg</span>
-          <button class="shp-btn shp-btn-vender" ${semDinheiro ? 'disabled' : ''}
-                  title="${semDinheiro ? 'O lojista não tem dinheiro para pagar isso' : 'Vender 1'}"
-                  onclick="window.Shop._vender('${esc(i.nome).replace(/'/g, "\\'")}', 1)">
-            Vender
-          </button>
-        </div>
-      </div>`;
+  function cartaoCompra(i, c) {
+    const caro = c ? (c.bolsa_em_cobre < i.preco_pc) : true;
+    return cartao(i, {
+      classe: caro ? ' shp-item-caro' : '',
+      numeros: numeros(i),
+      preco: `${esc(i.preco_texto)}${i.tabela_pc && i.tabela_pc !== i.preco_pc
+        ? ` <small title="Tabela ${esc(i.tabela_texto)}: o resto é a relação com o lojista">de ${esc(i.tabela_texto)}</small>` : ''}`,
+      resta: caro ? `faltam ${emMoedas(faltam(i, c))}` : (i.ilimitado ? '' : `restam ${i.qtd}`),
+      botao: `<button class="shp-btn" ${caro ? 'disabled' : ''}
+                  title="${caro ? 'Dinheiro insuficiente' : 'Comprar 1'}"
+                  onclick="event.stopPropagation();window.Shop._comprar('${aspas(i.nome)}', 1)">Comprar</button>`,
+    });
   }
+
+  function semDinheiro(i, snap) {
+    const cofre = snap && snap.bolsa_loja_pc;
+    return cofre !== null && cofre !== undefined && i.ganho_pc > cofre;
+  }
+
+  function cartaoVenda(i, snap) {
+    const sobra = i.qtd - (i.no_corpo || 0);
+    const sem = semDinheiro(i, snap);
+    return cartao(i, {
+      classe: sem ? ' shp-item-caro' : '',
+      numeros: `${numero(i.peso)} kg${i.qtd > 1 ? ' cada' : ''} · tabela ${i.tabela_texto}`,
+      preco: `+${esc(i.ganho_texto)}`,
+      resta: i.tesouro ? 'tesouro' : (sobra <= 0 ? 'em uso' : (i.no_corpo ? `${sobra} sobrando` : `você tem ${i.qtd}`)),
+      botao: `<button class="shp-btn shp-btn-vender" ${sem ? 'disabled' : ''}
+                  title="${sem ? 'O lojista não tem dinheiro para pagar isso' : 'Vender 1'}"
+                  onclick="event.stopPropagation();window.Shop._vender('${aspas(i.nome)}', 1)">Vender</button>`,
+    });
+  }
+
+  // O que a aba mostra agora, na ordem em que aparece.
+  const noCorpo = (i) => i.qtd <= (i.no_corpo || 0);
+  function visiveis(snap) {
+    if (_aba === 'comprar') return (snap.estoque || []).filter(i => doFiltro(i, _filtro));
+    const inv = snap.inventario || [];
+    return [...inv.filter(i => !noCorpo(i)), ...inv.filter(noCorpo)];
+  }
+  const quantos = (n, resto) => (n ? `${n} ${n === 1 ? 'item' : 'itens'} ${resto}` : '');
 
   function lista(snap) {
     const el = document.getElementById('shp-lista');
     const c  = snap.comprador;
+    const conta = document.getElementById('shp-conta');
+    filtros(snap.estoque || []);
+    const itens = visiveis(snap);
+    if (!itens.some(i => i.nome === _item)) {
+      const podeSer = itens.find(i => _aba === 'vender' || !c || c.bolsa_em_cobre >= i.preco_pc);
+      _item = (podeSer || itens[0] || {}).nome || '';
+      _qtd = 1;
+    }
+    const topo = el.scrollTop;
 
     if (_aba === 'comprar') {
-      const itens = snap.estoque || [];
+      conta.textContent = quantos((snap.estoque || []).length, 'na prateleira');
       el.innerHTML = itens.length
-        ? itens.map(i => cartaoCompra(i, c)).join('')
-        : `<div class="shp-vazio">A prateleira está vazia.</div>`;
-      return;
+        ? `<div class="shp-grade">${itens.map(i => cartaoCompra(i, c)).join('')}</div>`
+        : '<div class="shp-vazio">A prateleira está vazia.</div>';
+    } else {
+      conta.textContent = quantos(itens.length, `que ${snap.dono || 'o lojista'} compraria`);
+      const parte = (titulo, nota, l) => (l.length
+        ? `<h3 class="shp-parte"><span class="sb-rotulo">${titulo}</span> ${nota}</h3>
+           <div class="shp-grade">${l.map(i => cartaoVenda(i, snap)).join('')}</div>` : '');
+      el.innerHTML = itens.length
+        ? parte('Sobrando', 'Dá para vender sem tirar nada do corpo.', itens.filter(i => !noCorpo(i)))
+          + parte('No corpo', 'Vender tira do corpo: a defesa ou a arma vai junto.', itens.filter(noCorpo))
+        : `<div class="shp-vazio">Nada aqui tem preço de tabela.<br>
+             <small>A loja só compra o que sabe avaliar: peça ao mestre para
+             pôr o item à venda com um preço.</small></div>`;
     }
+    el.scrollTop = topo;
+  }
 
-    const inv = snap.inventario || [];
-    el.innerHTML = inv.length
-      ? (_last.bolsa_loja_texto
-          ? `<div class="shp-bolsa-loja">${esc(_last.dono || 'O lojista')} tem ${esc(_last.bolsa_loja_texto)} para comprar.</div>`
-          : '')
-        + inv.map(i => cartaoVenda(i, snap)).join('')
-      : `<div class="shp-vazio">Nada aqui tem preço de tabela.<br>
-           <small>A loja só compra o que sabe avaliar — peça ao mestre para
-           pôr o item à venda com um preço.</small></div>`;
+  // O lojista: quanto ele tem para pagar e o que não sabe avaliar.
+  function lojista(snap) {
+    const el = document.getElementById('shp-lojista');
+    const sem = snap.sem_avaliacao || [];
+    const linhas = [];
+    if (snap.bolsa_loja_texto) {
+      linhas.push(`<p class="shp-cofre"><i class="shp-moeda shp-moeda-g" aria-hidden="true"></i>
+        <span>${esc(snap.dono || 'O lojista')} tem <b>${esc(snap.bolsa_loja_texto)}</b> para comprar${_aba === 'comprar' ? ' o que vocês venderem' : ''}.</span></p>`);
+    }
+    if (_aba === 'vender') {
+      linhas.push('<p>A loja paga metade da tabela. Gema, obra de arte e mercadoria valem o preço cheio.</p>');
+      if (sem.length) {
+        linhas.push(`<p><b>Sem preço aqui:</b> ${esc(sem.slice(0, 6).join(', '))}${sem.length > 6 ? ` e mais ${sem.length - 6}` : ''}. Para vender, combine um valor com o mestre.</p>`);
+      }
+    }
+    el.innerHTML = linhas.join('');
+    el.classList.toggle('hidden', !linhas.length);
+  }
+
+  // O painel do item aberto: o que ele é, o que faz com a carga e o que sobra
+  // na bolsa. Some no celular, onde cada cartão tem o próprio botão.
+  function painel(snap) {
+    const el = document.getElementById('shp-painel');
+    const c = snap.comprador;
+    const i = visiveis(snap).find(x => x.nome === _item);
+    el.classList.toggle('shp-painel-vazio', !i || !c);
+    if (!i || !c) { el.innerHTML = '<p>Escolha um item para ver de perto.</p>'; return; }
+
+    const f = i.ficha || {};
+    const compra = _aba === 'comprar';
+    const unit = Math.max(1, compra ? i.preco_pc : i.ganho_pc);
+    const cofre = snap.bolsa_loja_pc;
+    let max = compra ? Math.min(i.qtd, Math.floor(c.bolsa_em_cobre / unit)) : i.qtd;
+    if (!compra && cofre !== null && cofre !== undefined) max = Math.min(max, Math.floor(cofre / unit));
+    const pode = max >= 1;
+    _qtd = Math.max(1, Math.min(_qtd, Math.max(1, max)));
+
+    const kg = Math.max(0, c.carga + (compra ? 1 : -1) * i.peso * _qtd);
+    const depois = estadoCom(c, kg);
+    const ruim = depois !== 'livre';
+    const frase = `${c.estado_carga === depois ? 'Continua' : `${c.nome} passa a`.replace(/ a$/, ' a ficar')} ${rotuloDaCarga(depois)}.`;
+    const total = c.bolsa_em_cobre + (compra ? -1 : 1) * unit * _qtd;
+    const par = (k, v, cls = '') => (v ? `<dt>${k}</dt><dd class="${cls}">${esc(v)}</dd>` : '');
+    const props = f.propriedades || [];
+    const tipo = compra
+      ? (f.tipo || (i.custom ? 'próprio da campanha' : ''))
+      : `${c.nome} tem ${i.qtd}${i.no_corpo ? `, ${i.no_corpo} em uso` : ''}`;
+    const nota = pode
+      ? `Depois da ${compra ? 'compra' : 'venda'}, ${esc(c.nome)} fica com <b>${emMoedas(total)}</b>.`
+      : (compra ? `Faltam <b>${emMoedas(faltam(i, c))}</b> para ${esc(c.nome)} levar.`
+                : `${esc(snap.dono || 'O lojista')} não tem dinheiro para pagar isso.`);
+
+    el.innerHTML = `
+      <span class="shp-painel-disco">${window.Mesa.icone(window.Mesa.doItem(i.nome, f.tipo), 42)}</span>
+      <h2 class="shp-painel-nome">${esc(i.nome)}</h2>
+      <p class="shp-painel-tipo">${esc(tipo)}</p>
+      <div class="shp-painel-miolo">
+        <dl class="shp-dados">
+          ${par('Dano', f.dano, 'forte')}${par('Defesa', f.defesa, 'forte')}${par('Alcance', f.alcance)}
+          ${par(props.length > 1 ? 'Propriedades' : 'Propriedade', props.join(', '))}
+          ${par('Peso', `${numero(i.peso)} kg`)}
+          ${compra ? par('Na prateleira', i.ilimitado ? 'à vontade' : `restam ${i.qtd}`) : ''}
+          ${!compra || i.tabela_pc !== i.preco_pc ? par('Tabela', i.tabela_texto) : ''}
+          ${compra ? '' : par('A loja paga', i.ganho_texto, 'ganho')}
+        </dl>
+        ${i.descricao ? `<p class="shp-painel-desc">${esc(i.descricao)}</p>` : ''}
+        ${max > 1 ? `<div class="shp-quantas"><span>Quantas</span>
+          <button type="button" aria-label="Uma a menos" ${_qtd <= 1 ? 'disabled' : ''} onclick="window.Shop._quantas(-1)">−</button>
+          <b>${_qtd}</b>
+          <button type="button" aria-label="Uma a mais" ${_qtd >= max ? 'disabled' : ''} onclick="window.Shop._quantas(1)">+</button></div>` : ''}
+        <div class="shp-previa">
+          <span class="shp-carga-topo"><span>Carga de ${esc(c.nome)}</span><b>${numero(c.carga)} → ${numero(kg)} kg</b></span>
+          ${trilho(c, kg)}
+          <p class="${ruim ? 'ruim' : 'bom'}">${esc(frase)}</p>
+        </div>
+        <p class="shp-depois">${nota}</p>
+      </div>
+      <button type="button" class="shp-painel-btn" ${pode ? '' : 'disabled'}
+              onclick="window.Shop._${compra ? 'comprar' : 'vender'}('${aspas(i.nome)}', ${_qtd})">${compra ? 'Comprar' : 'Vender'} por ${emMoedas(unit * _qtd)}</button>`;
   }
 
   function render(snap) {
@@ -285,8 +443,13 @@
     ensureDom();
 
     const loja = _last.loja || {};
-    document.getElementById('shp-nome').textContent  = loja.nome ? `— ${loja.nome}` : '';
-    document.getElementById('shp-local').textContent = loja.local || '';
+    const dono = _last.dono || '';
+    // "O Balcão do Torbin" quando o nome da loja já diz "do Torbin".
+    const nomeLoja = loja.nome || '';
+    const de = ['do', 'da', 'de'].find(x => dono && nomeLoja.toLowerCase().includes(` ${x} ${dono.toLowerCase()}`));
+    document.getElementById('shp-titulo').textContent = de ? `O Balcão ${de} ${dono}` : 'O Balcão';
+    document.getElementById('shp-nome').textContent = [nomeLoja, loja.local].filter(Boolean).join(' · ');
+    document.querySelector('#shp-frame .shp-title').dataset.lugar = window.Mesa.doLugar(nomeLoja);
 
     // Por que o preço não é o da tabela. Sem isto, o desconto (ou o ágio)
     // parecia erro do motor.
@@ -324,6 +487,9 @@
       btn.title = pech
         ? 'Só uma pechincha por visita ao local'
         : (quem ? `${quem} tenta um desconto num teste de Persuasão` : '');
+      document.getElementById('shp-trato-nota').textContent = pech
+        ? 'Só uma pechincha por visita ao local.'
+        : (quem ? `${quem} tenta um desconto num teste de Persuasão. Uma vez por visita.` : '');
     }
 
     document.getElementById('shp-aba-comprar')
@@ -333,6 +499,8 @@
 
     bolsa(_last);
     lista(_last);
+    lojista(_last);
+    painel(_last);
   }
 
   // ---- Sincronia ---------------------------------------------------
@@ -443,6 +611,7 @@
                    : linhas[0],
                  res.ok !== false);
         if (res.snapshot) render(res.snapshot);
+        if (window.Anim && res.ok !== false && action !== 'pechinchar') window.Anim.negocio(action === 'buy');
       }
     } catch (_) {
       _busy = false;
@@ -482,7 +651,10 @@
     _close: fechar,
     _reabrir: abrir,
     _sair: sair,
-    _aba: (a) => { _aba = a; render(_last); },
+    _aba: (a) => { _aba = a; _item = ''; document.getElementById('shp-lista').scrollTop = 0; render(_last); },
+    _filtrar: (f) => { _filtro = f; document.getElementById('shp-lista').scrollTop = 0; render(_last); },
+    _escolher: (n) => { if (n !== _item) _qtd = 1; _item = n; lista(_last); painel(_last); },
+    _quantas: (d) => { _qtd += d; painel(_last); },
     _trocarLoja: (chave) => { _loja = chave; getState().then(render).catch(() => {}); },
     _quem: (n) => { _quem = n; getState().then(render).catch(() => {}); },
     // Pechinchar não é sobre um item: é a conversa com o lojista. A rolagem

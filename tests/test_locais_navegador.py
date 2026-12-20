@@ -85,6 +85,7 @@ def pagina(app_no_ar):
 def _abrir_pelo_mapa(pg, nome):
     # A lista de locais saiu da barra lateral: o caminho do jogador é o mapa.
     pg.click("#sb-atalho-mapa")
+    pg.click("#map-modo-lista")
     nome_no_mapa = f"#map-arvore .map-no[data-nome='{nome}'] > .map-linha .map-nome"
     pg.wait_for_selector(nome_no_mapa, state="visible", timeout=5000)
     pg.click(nome_no_mapa)

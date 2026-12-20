@@ -94,9 +94,15 @@ def _carga(pg):
     return float(pg.inner_text(".shp-carga-num").split("/")[0].strip())
 
 
-def _botao(pg, item):
-    return ("xpath=//div[contains(@class,'shp-item')]"
-            f"[.//span[text()={item!r}]]//button")
+def _escolher(pg, item):
+    """O cartão só escolhe: quem negocia é o botão do painel, à direita."""
+    pg.click(f".shp-item[data-item={item!r}]")
+    pg.wait_for_function("n => document.querySelector('.shp-item-on')?.dataset.item === n", arg=item)
+
+
+def _negociar(pg, item):
+    _escolher(pg, item)
+    pg.click(".shp-painel-btn")
 
 
 def test_a_tela_abre_sozinha_ao_chegar_na_loja(pagina):
@@ -114,7 +120,7 @@ def test_comprar_mexe_na_bolsa_e_na_carga(pagina):
     assert "96 po" in _bolsa(pg)
     peso_antes = _carga(pg)
 
-    pg.click(_botao(pg, "Cota de Malha"))       # 75 po, 25 kg
+    _negociar(pg, "Cota de Malha")       # 75 po, 25 kg
     pg.wait_for_timeout(600)
 
     assert "21 po" in _bolsa(pg)
@@ -124,7 +130,7 @@ def test_comprar_mexe_na_bolsa_e_na_carga(pagina):
 
 def test_o_item_comprado_aparece_na_aba_vender(pagina):
     pg, _ = pagina
-    pg.click(_botao(pg, "Cota de Malha"))
+    _negociar(pg, "Cota de Malha")
     pg.wait_for_timeout(600)
 
     pg.click("#shp-aba-vender")
@@ -140,7 +146,7 @@ def test_vender_paga_metade(pagina):
     pg.click("#shp-aba-vender")
     pg.wait_for_timeout(400)
 
-    pg.click(_botao(pg, "Espada Curta"))        # tabela 10 → paga 5
+    _negociar(pg, "Espada Curta")        # tabela 10 → paga 5
     pg.wait_for_timeout(600)
 
     assert "101 po" in _bolsa(pg)
@@ -183,7 +189,7 @@ def test_encerrar_sem_comprar_nao_inventa_compra(pagina):
 
 def test_encerrar_depois_de_comprar_lista_a_compra(pagina):
     pg, _ = pagina
-    pg.click(_botao(pg, "Escudo"))
+    _negociar(pg, "Escudo")
     pg.wait_for_timeout(700)
 
     texto = _encerrar_e_capturar_o_texto(pg)
@@ -195,7 +201,7 @@ def test_encerrar_depois_de_comprar_lista_a_compra(pagina):
 def test_fechar_no_x_e_reabrir_e_a_mesma_visita(pagina):
     """A compra feita antes de fechar no ✕ continua no resumo ao encerrar."""
     pg, _ = pagina
-    pg.click(_botao(pg, "Escudo"))
+    _negociar(pg, "Escudo")
     pg.wait_for_timeout(700)
     pg.click(".shp-close")
     pg.click("#shp-reopen")
@@ -221,7 +227,7 @@ def test_fechar_deixa_a_pilula_de_voltar(pagina):
 
 def test_a_tela_nao_solta_erro_no_console(pagina):
     pg, erros = pagina
-    pg.click(_botao(pg, "Escudo"))
+    _negociar(pg, "Escudo")
     pg.wait_for_timeout(500)
     pg.click("#shp-aba-vender")
     pg.wait_for_timeout(400)
@@ -304,14 +310,22 @@ def test_duas_lojas_no_local_tem_seletor_e_pilula_propria(pagina):
 
 def test_seletor_de_comprador_mostra_o_nome(pagina):
     """
-    O seletor de comprador chegou a desabar para "I ▾": um `max-width` em
-    porcentagem, resolvido contra um pai que tem a largura do próprio conteúdo.
-    Nenhum teste de clique pegava — o <select> continuava funcionando, só não
-    dava para ler. Mede a largura renderizada.
+    O seletor de comprador (então um <select>) chegou a desabar para "I ▾": um
+    `max-width` em porcentagem, resolvido contra um pai que tem a largura do
+    próprio conteúdo. Hoje é um cartão por herói. Mede a largura renderizada e
+    confere que o escolhido passa a comprar.
     """
     pg, _ = pagina
-    caixa = pg.locator(".shp-quem").bounding_box()
-    assert caixa and caixa["width"] >= 90, f"seletor espremido: {caixa}"
+    cartoes = pg.locator(".shp-quem")
+    assert cartoes.count() == 3
+    for i in range(3):
+        caixa = cartoes.nth(i).bounding_box()
+        assert caixa and caixa["width"] >= 90, f"seletor espremido: {caixa}"
+        nome = cartoes.nth(i).get_attribute("data-nome")
+        assert nome in cartoes.nth(i).inner_text()
+    pg.click(".shp-quem[data-nome='Stelar']")
+    pg.wait_for_function("() => document.querySelector(\".shp-quem[aria-pressed='true']\")?.dataset.nome === 'Stelar'")
+    assert "240 po" in pg.inner_text(".shp-quem-on")
 
 
 # ---- posição da pílula -----------------------------------------------------
@@ -388,13 +402,20 @@ def test_pilula_sobe_acima_do_menu_de_comandos(loja_mobile):
     assert pilula["bottom"] <= menu["top"], f"pílula {pilula} por cima do menu {menu}"
 
 
-def test_pilula_no_desktop_continua_no_canto(pagina):
+def test_pilula_no_desktop_fica_dentro_da_mesa_sem_cobrir_nada(pagina):
+    """Era um canto vazio da página; na mesa, o lugar dela é rente à narração."""
     pg, _ = pagina
     pg.click(".shp-close")
     pg.wait_for_selector("#shp-reopen:not(.hidden)", timeout=5000)
-    distancia = pg.evaluate(
-        "() => window.innerHeight - document.querySelector('#shp-reopen').getBoundingClientRect().bottom")
-    assert abs(distancia - 20) <= 1, f"desktop mudou: {distancia}px da borda"
+    pg.wait_for_timeout(300)
+    pilula = pg.locator("#shp-reopen").bounding_box()
+    entrada = pg.locator("#input-area").bounding_box()
+    historia = pg.locator("#chat-history").bounding_box()
+    assert pilula["y"] + pilula["height"] <= entrada["y"] + 1, f"{pilula} por cima da entrada {entrada}"
+    assert pilula["y"] >= historia["y"] + historia["height"] - pilula["height"], \
+        f"{pilula} no meio da narração {historia}"
+    assert pilula["x"] >= historia["x"] - 24 and \
+        pilula["x"] + pilula["width"] <= historia["x"] + historia["width"] + 24
 
 
 def test_lojista_sem_dinheiro_trava_a_venda(pagina):
@@ -412,9 +433,11 @@ def test_lojista_sem_dinheiro_trava_a_venda(pagina):
     pg.wait_for_timeout(600)
     pg.click("#shp-aba-vender")
     pg.wait_for_timeout(400)
-    assert "tem 3 po para comprar" in pg.inner_text("#shp-lista")
-    assert pg.is_disabled(_botao(pg, "Espada Curta"))            # vale 5 po para ele
-    assert pg.is_enabled(_botao(pg, "Adaga"))                    # vale 1 po
+    assert "tem 3 po para comprar" in pg.inner_text("#shp-lojista")
+    _escolher(pg, "Espada Curta")                                # vale 5 po para ele
+    assert pg.is_disabled(".shp-painel-btn")
+    _escolher(pg, "Adaga")                                       # vale 1 po
+    assert pg.is_enabled(".shp-painel-btn")
 
 
 @pytest.mark.parametrize("kg, rotulo", [(60, "muito sobrecarregado"), (90, "imóvel")])

@@ -30,8 +30,11 @@ def _p(nome):
 
 
 def test_so_membro_do_grupo_com_ficha(grupo):
-    assert td.hero_snapshot("Goblin") == {"tem_personagem": False,
-                                          "grupo": ["Alden", "Lyra"], "personagem": None}
+    fora = td.hero_snapshot("Goblin")
+    assert (fora["tem_personagem"], fora["grupo"], fora["personagem"]) == (False, ["Alden", "Lyra"], None)
+    # Vida e mana de cada um, para a coluna do grupo.
+    assert [v["nome"] for v in fora["vidas"]] == ["Alden", "Lyra"]
+    assert all(0 < v["vida"] <= v["vida_max"] and 0 <= v["mana"] <= v["mana_max"] for v in fora["vidas"])
     assert td.hero_snapshot("")["personagem"] is None
     assert _p("alden")["nome"] == "Alden"
 

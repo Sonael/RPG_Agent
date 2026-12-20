@@ -41,18 +41,22 @@
         <header class="lcl-header">
           <button class="lcl-close" onclick="window.Elenco._fechar()" aria-label="Fechar" title="Fechar">✕</button>
           <h1 class="lcl-title" id="elc-titulo">Personagens</h1>
-          <input id="elc-busca" class="map-busca" type="search" autocomplete="off"
-                 placeholder="Buscar pelo nome, pelo lugar ou pela descrição"
-                 aria-label="Buscar personagem" oninput="window.Elenco._buscar(this.value)">
-          <div id="elc-filtros" class="elc-filtros" role="tablist" aria-label="Filtros"></div>
         </header>
-        <div class="elc-corpo">
-          <div id="elc-lista" class="elc-lista"></div>
+        <div class="tl-corpo">
+          <aside class="tl-esq">
+            <input id="elc-busca" class="map-busca" type="search" autocomplete="off"
+                   placeholder="Nome, lugar ou descrição" aria-label="Buscar pelo nome, pelo lugar ou pela descrição"
+                   oninput="window.Elenco._buscar(this.value)">
+            <div id="elc-filtros" class="elc-filtros" role="tablist" aria-label="Filtros"></div>
+            <button id="elc-novo-membro" class="lcl-btn tl-novo" onclick="window.Elenco._novo('membro')">Novo membro do grupo</button>
+            <button class="lcl-btn tl-novo" onclick="window.Elenco._novo('personagem')">Novo personagem</button>
+          </aside>
+          <div class="elc-corpo">
+            <div id="elc-lista" class="elc-lista"></div>
+          </div>
         </div>
         <div class="lcl-rodape">
           <div id="elc-msg" class="lcl-msg" aria-live="polite"></div>
-          <button id="elc-novo-membro" class="lcl-btn lcl-btn-sec" onclick="window.Elenco._novo('membro')">Novo membro do grupo</button>
-          <button class="lcl-btn lcl-btn-sec" onclick="window.Elenco._novo('personagem')">Novo personagem</button>
           <button class="lcl-fechar" onclick="window.Elenco._fechar()">Fechar</button>
         </div>
       </div>`;
@@ -89,6 +93,7 @@
     return `
       <button class="lcl-item elc-cartao elc-${esc(p.categoria)}" data-nome="${esc(p.nome)}"
               onclick="window.Elenco._ver('${aspas(p.nome)}')" title="Abrir a ficha">
+        ${window.Mesa.rosto(p.nome)}
         <span class="lcl-item-cabeca"><span class="lcl-item-nome">${esc(p.nome)}</span>${marcas}</span>
         ${p.descricao ? `<span class="lcl-item-desc">${esc(p.descricao)}</span>` : ''}
         ${p.local ? `<span class="elc-local">Em ${esc(p.local)}</span>` : ''}

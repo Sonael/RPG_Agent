@@ -103,7 +103,7 @@ def _heroi(nome):
 # Desktop: relance
 # ---------------------------------------------------------------------------
 
-def test_relance_onde_capitulo_e_hora_numa_linha(abrir):
+def test_relance_onde_em_cima_capitulo_e_hora_embaixo(abrir):
     pg, erros = abrir()
     assert pg.inner_text("#sb-location-nome") == "Palácio Real de Luminas"
     assert pg.inner_text("#ws-chapter-num") == "2"
@@ -112,9 +112,10 @@ def test_relance_onde_capitulo_e_hora_numa_linha(abrir):
     caixas = pg.evaluate("() => ['sb-location', 'ws-chapter', 'sb-tempo']"
                          ".map(id => document.getElementById(id).getBoundingClientRect())"
                          ".map(r => ({top: Math.round(r.top), left: r.left, right: r.right}))")
-    assert len({c["top"] for c in caixas}) == 1, caixas
+    # O lugar é o título da mesa; capítulo e hora dividem a linha de baixo.
+    assert caixas[0]["top"] < caixas[1]["top"] and caixas[1]["top"] == caixas[2]["top"], caixas
     # Lado a lado, sem um passar por cima do outro, e dentro da barra.
-    assert caixas[0]["right"] <= caixas[1]["left"] + 1 and caixas[1]["right"] <= caixas[2]["left"] + 1, caixas
+    assert caixas[1]["right"] <= caixas[2]["left"] + 1, caixas
     limite = pg.evaluate("() => document.querySelector('#sidebar .sidebar-content').getBoundingClientRect().right")
     assert caixas[2]["right"] <= limite + 1, (caixas, limite)
     # E o texto do capítulo e da hora aparece inteiro.
@@ -309,12 +310,14 @@ def test_contador_de_dois_digitos_nao_corta_o_rotulo(abrir, estado):
 
 def test_recolher_e_lembrar(abrir):
     pg, erros = abrir(limpar_memoria=False)
-    largura = pg.evaluate("() => document.getElementById('sidebar').getBoundingClientRect().width")
+    # A barra virou as duas margens da mesa: recolher devolve a largura à cena.
+    medir = "() => document.getElementById('chat-history').getBoundingClientRect().width"
+    largura = pg.evaluate(medir)
     pg.click("#sb-recolher")
     pg.wait_for_function("() => document.body.classList.contains('barra-recolhida')", timeout=3000)
     pg.wait_for_timeout(400)
-    estreita = pg.evaluate("() => document.getElementById('sidebar').getBoundingClientRect().width")
-    assert estreita < largura / 3, (largura, estreita)
+    larga = pg.evaluate(medir)
+    assert larga > largura + 150, (largura, larga)
     assert pg.is_hidden("#sb-relance") and pg.is_hidden("#sb-atalho-mapa .sb-atalho-rotulo")
     assert pg.get_attribute("#sb-recolher", "aria-expanded") == "false"
     pg.click("#sb-atalho-mapa")
@@ -428,12 +431,14 @@ def test_celular_nada_fica_atras_das_barras_do_navegador_e_do_sistema(abrir, est
     for tela, (overlay, fechar) in {"grupo": ("grupo-overlay", "Grupo"), "missoes": ("missoes-overlay", "Missoes"),
                                     "mapa": ("mapa-overlay", "Mapa"), "diario": ("diario-overlay", "Diario")}.items():
         pg.click(f"#barra-inferior .bi-botao[data-tela='{tela}']")
-        pg.wait_for_selector(f"#{overlay}:not(.hidden) .lcl-rodape button", timeout=5000)
+        pg.wait_for_selector(f"#{overlay}:not(.hidden) .lcl-close", timeout=5000)
         pg.wait_for_timeout(300)
+        # A moldura inteira e os botões do rodapé, quando há algum (o Fechar
+        # do rodapé sai no celular: quem fecha é o X do alto).
         fundo = pg.evaluate("""(id) => {
             const o = document.getElementById(id);
             const botoes = [...o.querySelectorAll('.lcl-rodape button')].filter(b => b.offsetParent);
-            return Math.max(...botoes.map(b => b.getBoundingClientRect().bottom));
+            return Math.max(...[o.querySelector('[id$="-frame"]'), ...botoes].map(b => b.getBoundingClientRect().bottom));
         }""", overlay)
         assert fundo <= visivel + 1, f"os botões do rodapé de {tela} ficam atrás da barra ({fundo} > {visivel})"
         pg.evaluate(f"() => window.{fechar}._fechar()")
@@ -575,9 +580,94 @@ def test_recolhida_o_contador_vai_para_o_canto(abrir):
     pg, _ = abrir(limpar_memoria=False)
     pg.evaluate("() => window.Barra.alternar()")
     pg.wait_for_function("() => document.body.classList.contains('barra-recolhida')", timeout=3000)
+    pg.wait_for_timeout(300)                 # a coluna leva um quadro para estreitar
     r = pg.evaluate("""() => { const b = document.getElementById('sb-atalho-missoes');
         const c = b.querySelector('.sb-atalho-conta').getBoundingClientRect();
         const cb = b.getBoundingClientRect();
         return {acima_do_meio: c.top < cb.top + cb.height / 2, dentro: c.right <= cb.right + 1}; }""")
     assert r == {"acima_do_meio": True, "dentro": True}, r
     pg.evaluate("() => window.Barra.alternar()")
+
+
+# ── Os painéis da mesa, em todo gênero ───────────────────────────────
+# O grupo e os botões ficavam soltos sobre o fundo do tema, e sem as regras de
+# D&D a coluna da esquerda era quase vazia.
+
+TODOS_OS_GENEROS = ["dark_fantasy", "horror", "misterio", "scifi", "faroeste", "romance"]
+
+MEDIR_PAINEIS = """() => {
+  const r = (s) => { const b = document.querySelector(s).getBoundingClientRect();
+                     return {l: b.left, r: b.right, t: b.top, b: b.bottom}; };
+  const dentro = (pai, filhos) => [...document.querySelectorAll(filhos)].filter(e => e.offsetParent)
+    .filter(e => { const x = e.getBoundingClientRect(), p = r(pai);
+                   return x.left < p.l - 1 || x.right > p.r + 1 || x.bottom > p.b + 1; }).map(e => e.textContent.trim());
+  const fundo = (s) => getComputedStyle(document.querySelector(s)).backgroundColor;
+  const relance = document.getElementById('sb-relance');
+  const textos = [...document.querySelectorAll('.sb-atalho')].map(b => {
+    const g = document.createRange(); g.selectNodeContents(b.querySelector('.sb-atalho-rotulo'));
+    const t = g.getBoundingClientRect(), d = b.querySelector('.sb-atalho-disco').getBoundingClientRect();
+    return {nome: b.textContent.trim(), por_baixo: t.top >= d.bottom, l: t.left, r: t.right, t: t.top,
+            meio: (d.left + d.right) / 2}; });
+  return { relance: r('#sb-relance'), atalhos: r('#sb-atalhos'), fora_esq: dentro('#sb-relance', '.sb-heroi, .sb-missao'),
+           fora_dir: dentro('#sb-atalhos', '.sb-atalho'), rola: relance.scrollHeight > relance.clientHeight + 1,
+           fundos: [fundo('#sb-relance'), fundo('#sb-atalhos')], textos };
+}"""
+
+
+def _genero(genero):
+    import capturar_telas as cap
+    return copy.deepcopy(cap.ROMANCE if genero == "romance" else cap._no_genero(genero))
+
+
+@pytest.mark.parametrize("genero", TODOS_OS_GENEROS)
+@pytest.mark.parametrize("tamanho", [(1600, 860), (1366, 700), (1024, 768)])
+def test_cada_genero_cabe_nos_paineis(abrir, genero, tamanho):
+    pg, erros = abrir(_genero(genero), largura=tamanho[0], altura=tamanho[1], esperar="#sb-herois .sb-heroi")
+    pg.wait_for_timeout(1200)
+    m = pg.evaluate(MEDIR_PAINEIS)
+    assert all(f not in ("rgba(0, 0, 0, 0)", "transparent") for f in m["fundos"]), m["fundos"]
+    assert m["fora_esq"] == [] and m["fora_dir"] == [], (m["fora_esq"], m["fora_dir"])
+    assert not m["rola"], "o painel do grupo ganhou barra de rolagem"
+    for t in m["textos"]:
+        assert t["por_baixo"], f"{t['nome']} por cima do disco"
+        assert t["l"] >= m["atalhos"]["l"] and t["r"] <= m["atalhos"]["r"], f"{t['nome']} passa do painel"
+    # Sobrou um botão na última fila: ele fica no centro.
+    if tamanho[0] > 1180 and len(m["textos"]) % 2:
+        meio = (m["atalhos"]["l"] + m["atalhos"]["r"]) / 2
+        assert abs(m["textos"][-1]["meio"] - meio) < 3, m["textos"][-1]
+    assert not erros, erros[:3]
+
+
+def test_a_missao_da_barra_fala_a_lingua_do_genero_e_diz_o_proximo_passo(abrir):
+    pg, _ = abrir(_genero("misterio"), esperar="#sb-missao:not(.hidden)")
+    texto = pg.inner_text("#sb-missao")
+    assert "CASO" in texto.upper() and "MISS" not in texto.upper(), texto
+    assert "Examinar a taça" in texto and "Ouvir o mordomo" not in texto, texto
+
+
+def test_quem_esta_na_cena_aparece_e_abre_a_ficha(abrir):
+    novo = _genero("misterio")
+    novo["characters"]["dona celeste"]["status"] = "morto"
+    pg, erros = abrir(novo, esperar="#sb-aqui:not(.hidden)")
+    nomes = pg.locator("#sb-aqui .sb-aqui-gente button").all_inner_texts()
+    assert [n.split("\n")[-1] for n in nomes] == ["Mordomo Anselmo", "Sobrinho Otávio", "Cozinheira Zuleica"], nomes
+    pg.click("#sb-aqui button:has-text('Mordomo Anselmo')")
+    pg.wait_for_selector("#pessoa-overlay:not(.hidden)", timeout=5000)
+    assert not erros, erros[:3]
+
+
+def test_no_romance_o_cartao_diz_o_que_a_pessoa_sente(abrir):
+    pg, _ = abrir(_genero("romance"), esperar="#sb-herois .sb-sente")
+    lucas = "#sb-herois .sb-heroi[data-nome='Lucas']"
+    assert "flerte" in pg.inner_text(lucas)
+    rotulos = pg.eval_on_selector_all(f"{lucas} .sb-sente", "els => els.map(e => e.getAttribute('aria-label'))")
+    assert rotulos == ["Afeto: afeição", "Confiança: com um pé atrás"], rotulos
+    # Confiança negativa enche para a esquerda do meio.
+    assert pg.locator(f"{lucas} .sb-sente-trilho > .contra").count() == 1
+
+
+def test_sem_romance_nao_ha_sentimento_e_o_ferido_tem_marca(abrir):
+    pg, _ = abrir(_genero("horror"), esperar="#sb-herois .sb-heroi")
+    assert pg.locator("#sb-herois .sb-sente").count() == 0
+    assert "ferido" in pg.inner_text("#sb-herois .sb-heroi[data-nome='Caio']")
+    assert pg.locator("#sb-herois .sb-heroi[data-nome='Dora'] .sb-marca").count() == 0

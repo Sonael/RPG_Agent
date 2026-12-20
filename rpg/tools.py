@@ -749,8 +749,9 @@ def add_quest(title: str, description: str, objectives: str = "",
 
     chave = _chave_missao(titulo)
     if chave in _missoes():
-        return (f"Aviso: Já existe a missão '{titulo}'. Use update_quest_objective() "
-                f"para marcar progresso ou complete_quest() para encerrá-la.")
+        # Só para o mestre: ao jogador, a missão que ele já tem não é notícia.
+        return (f"[[llm]]Aviso: Já existe a missão '{titulo}'. Use update_quest_objective() "
+                f"para marcar progresso ou complete_quest() para encerrá-la.[[/llm]]")
 
     passos = [o.strip() for o in (objectives or "").split(";") if o.strip()]
     _missoes()[chave] = {

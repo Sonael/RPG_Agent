@@ -90,13 +90,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   atualizarBarraDeHistorico();
 
   document.getElementById('sidebar-overlay').addEventListener('click', () => toggleSidebar(true));
-  document.getElementById('edit-overlay').addEventListener('click', function (e) { if (e.target === this) closeEditModal(); });
+  document.getElementById('edit-overlay').addEventListener('click', function (e) { if (e.target === this && this.classList.contains('of-pequena')) closeEditModal(); });
   document.addEventListener('click', e => {
     if (!e.target.closest('#cmd-menu') && !e.target.closest('#chat-input')) closeCmdMenu();
   });
 
   refreshMemory();
-  document.getElementById('chat-input').focus();
+  document.getElementById('chat-input').focus({ preventScroll: true });
 
   if (session.opening) {
     await sendToAgent(session.opening, false);
@@ -109,7 +109,7 @@ function showLoadingScreen(message) {
   overlay.style.cssText = `
     position: fixed; inset: 0; background: rgba(26, 26, 26, 0.9); z-index: 99999;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    backdrop-filter: blur(4px); color: var(--ink-user); font-family: 'Playfair Display', serif; font-size: 20px;
+    backdrop-filter: blur(4px); color: var(--ink-user); font-family: var(--fonte-titulo); font-size: 20px;
   `;
   overlay.innerHTML = `<div>${message}</div>`;
   document.body.appendChild(overlay);
@@ -299,7 +299,7 @@ async function sendToAgent(text, registrar, interno, aoTexto) {
             appendSystem(`<div class="cmd-list-box" style="text-align:center;">`
               + `<div class="cmd-list-title" style="border:none;margin:0;">Subiu de Nível</div>`
               + `<div style="font-size:13px;color:var(--ink-user);">${escapeHtml(list)}</div></div>`);
-            if (typeof showToast === 'function') showToast('Subiu de nível: ' + list);
+            // O recado e a festa na peça vêm com o estado novo (acontecimentos.js).
           }
         }
         else if (ev.type === 'error') {
@@ -335,7 +335,7 @@ async function sendToAgent(text, registrar, interno, aoTexto) {
     removeTyping(typId);
     waiting = false;
     setInputDisabled(false);
-    document.getElementById('chat-input').focus();
+    document.getElementById('chat-input').focus({ preventScroll: true });
   }
 }
 
@@ -599,28 +599,19 @@ function _appendDiceResultLog(toolName, content) {
   return row;
 }
 
-// O dado rola antes de mostrar: o número troca por alguns instantes e cai no
-// resultado, que brilha no crítico e treme na falha crítica. O total e o
-// resto só aparecem quando ele cai. Sem animações, o resultado direto.
-function _rolarDado(cartao, lados, resultado, critico, falha) {
-  const num = cartao?.querySelector('.dado-numero');
-  const marcar = () => {
+// O dado rola na mesa (Anim.dado, animacoes.js) e o cartão espera por ele: o
+// número, o total e o resto só aparecem quando ele para. Sem animações, o
+// resultado direto.
+async function _rolarDado(cartao, lados, resultado, critico, falha) {
+  if (!cartao) return;
+  if (window.Anim && _animaChat()) {
+    cartao.classList.add('dado-rolando');
+    try { await window.Anim.dado(lados, resultado, { critico, falha, destino: cartao }); } catch (_) { /* o número aparece do mesmo jeito */ }
     cartao.classList.remove('dado-rolando');
-    cartao.classList.add('dado-caiu');
-    if (critico) cartao.classList.add('dado-critico');
-    if (falha) cartao.classList.add('dado-falha');
-  };
-  if (!num || !_animaChat()) { if (cartao) marcar(); return; }
-  cartao.classList.add('dado-rolando');
-  let giros = 0;
-  const giro = setInterval(() => {
-    num.textContent = 1 + Math.floor(Math.random() * lados);
-    if (++giros >= 12) {
-      clearInterval(giro);
-      num.textContent = resultado;
-      marcar();
-    }
-  }, 55);
+  }
+  cartao.classList.add('dado-caiu');
+  if (critico) cartao.classList.add('dado-critico');
+  if (falha) cartao.classList.add('dado-falha');
 }
 
 function toggleDiceTray() {
@@ -682,7 +673,7 @@ function rollPlayerDie(sides) {
       <div class="sys-card-body">
         <span class="sys-number dado-numero">${rawRoll}</span><span class="dado-resto">${modStr ? ` <em>(${modStr})</em>` : ''} = <strong>${total}</strong>${statusLabel}</span>
       </div>
-      <div style="font-family:'Lora',serif; font-size:11px; color:var(--text-dim); margin-top:10px; text-align:center; font-style:italic;">
+      <div style="font-family:var(--fonte-texto); font-size:11px; color:var(--text-dim); margin-top:10px; text-align:center; font-style:italic;">
         Enviado ao Oráculo
       </div>
     </div>`;
@@ -717,7 +708,7 @@ function renderHistory(history) {
     if (e.role === 'user') appendUser(e.text);
     else if (e.role === 'assistant') {
       const row = document.createElement('div'); row.className = 'msg-row master';
-      const b = document.createElement('div'); b.className = 'msg-bubble'; b.style.opacity = '0.75';
+      const b = document.createElement('div'); b.className = 'msg-bubble';
       b.innerHTML = renderMarkdown(e.text || '');
       row.innerHTML = '<div class="msg-label">Mestre</div>'; row.appendChild(b);
       document.getElementById('chat-history').appendChild(row);
@@ -823,13 +814,8 @@ window.buscarNoHistorico = buscarNoHistorico;
 function appendUser(text) {
   const row = document.createElement('div'); row.className = 'msg-row user';
   row.innerHTML = `<div class="msg-label">Você</div><div class="msg-bubble">${escapeHtml(text).replace(/\n/g, '<br>')}</div>`;
-  // A fala nova aparece como escrita à mão, da esquerda para a direita, no
-  // tempo de escrever (mais longa, mais lenta, até um limite).
-  if (_animaChat()) {
-    const b = row.querySelector('.msg-bubble');
-    b.classList.add('escrita-nova');
-    b.style.setProperty('--escrita', `${Math.min(1400, 320 + String(text).length * 16)}ms`);
-  }
+  // A fala sai do campo de escrever e cai na mesa.
+  if (_animaChat()) row.querySelector('.msg-bubble').classList.add('lance-novo');
   document.getElementById('chat-history').appendChild(row); scrollDown(); return row;
 }
 
@@ -857,21 +843,21 @@ function appendSystem(text) {
   document.getElementById('chat-history').appendChild(row); scrollDown(); return row;
 }
 
-// "O mestre está escrevendo": uma pena riscando uma linha de tinta, no lugar
-// dos três pontos. Sem animações, a pena parada.
-function _penaEscrevendo(msg) {
-  return `<div class="typing-dots pena-escrevendo" role="status" aria-label="O mestre está escrevendo"><svg class="pena-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg><span class="linha-de-tinta"></span>${msg ? `<span class="pena-msg">${msg}</span>` : ''}</div>`;
+// "O mestre está escrevendo": três peões pulam em fila. Sem animações, parados.
+function _peoesPensando(msg) {
+  const peao = (cor) => `<svg viewBox="0 0 20 32" aria-hidden="true"><path d="M3 29c0-5 4-6 4.5-13h5c.5 7 4.5 8 4.5 13-4 2.5-10 2.5-14 0z" fill="#2b3042"/><circle cx="10" cy="9" r="8" fill="#2b3042"/><circle cx="10" cy="9" r="6" fill="${cor}" stroke="#fff" stroke-width="1.3"/></svg>`;
+  return `<div class="peoes-pensando" role="status" aria-label="O mestre está escrevendo">${['#c08a5c', '#6a8fbd', '#8a70b8'].map(peao).join('')}${msg ? `<span class="peoes-msg">${msg}</span>` : ''}</div>`;
 }
 
 function appendTyping() {
   const id = 'typ-' + Date.now(); const row = document.createElement('div'); row.className = 'msg-row master'; row.id = id;
-  row.innerHTML = `<div class="msg-label">Mestre</div>${_penaEscrevendo('')}`;
+  row.innerHTML = `<div class="msg-label">Mestre</div>${_peoesPensando('')}`;
   document.getElementById('chat-history').appendChild(row); scrollDown(); return id;
 }
 
 function updateTyping(id, msg) {
   const el = document.getElementById(id); if (!el) return;
-  el.innerHTML = `<div class="msg-label">Mestre</div>${_penaEscrevendo(msg)}`;
+  el.innerHTML = `<div class="msg-label">Mestre</div>${_peoesPensando(msg)}`;
   scrollDown();
 }
 
@@ -903,13 +889,12 @@ function renderMarkdown(text) {
   return escapeHtml(text || '').replace(/\n/g, '<br>');
 }
 
-// A resposta do mestre surge como tinta secando, um parágrafo depois do
-// outro. Antes desbotava a resposta inteira de uma vez, num setInterval.
+// A resposta do mestre é posta na mesa, um parágrafo depois do outro.
 async function typewriter(el, text) {
   el.innerHTML = renderMarkdown(text);
   if (_animaChat()) {
     [...el.children].forEach((bloco, i) => bloco.style.setProperty('--i', Math.min(i, 12)));
-    el.classList.add('tinta-nova');
+    el.classList.add('fala-nova');
   }
   scrollDown();
 }
@@ -979,10 +964,9 @@ function _romano(n) {
   return s || String(n);
 }
 
-// Um capítulo novo é uma página nova: um cartão com o número e o título (o do
-// diário, se o mestre já escreveu; senão, o lugar) pousa sobre a narração e
-// vira pela lombada. Clicar tira antes. Sem animações, nada: o capítulo já
-// aparece na barra.
+// Um capítulo novo: a casa sextavada com o número gira até o meio da mesa, com
+// o título embaixo (o do diário, se o mestre já escreveu; senão, o lugar).
+// Clicar tira antes. Sem animações, nada: o capítulo já aparece na barra.
 function anunciarCapitulo(mem) {
   if (typeof animacoesLigadas === 'function' && !animacoesLigadas()) return;
   const area = document.getElementById('chat-area');
@@ -994,14 +978,21 @@ function anunciarCapitulo(mem) {
   const cartao = document.createElement('div');
   cartao.className = 'capitulo-novo';
   cartao.setAttribute('role', 'status');
-  cartao.innerHTML = `<div class="capitulo-novo-folha">
-      <div class="capitulo-novo-rotulo">Capítulo</div>
-      <div class="capitulo-novo-num">${_romano(n)}</div>
+  cartao.innerHTML = `<div class="capitulo-novo-peca">
+      <div class="capitulo-novo-casa">
+        <span class="capitulo-novo-rotulo">Capítulo</span>
+        <span class="capitulo-novo-num">${_romano(n)}</span>
+      </div>
       ${titulo ? `<div class="capitulo-novo-titulo">${escapeHtml(titulo)}</div>` : ''}
     </div>`;
   cartao.addEventListener('click', () => cartao.remove());
   cartao.addEventListener('animationend', (e) => { if (e.target === cartao) cartao.remove(); });
   area.appendChild(cartao);
+  if (window.Anim) setTimeout(() => {
+    if (!cartao.isConnected) return;
+    const c = window.Anim.centro(cartao.querySelector('.capitulo-novo-casa'));
+    window.Anim.explodir(c.x, c.y, { n: 34, forca: 420, g: 160, vida: 1.6, vento: 50, tam: 12, raio: 70 });
+  }, 720);
 }
 
 function renderMemory(mem) {
@@ -1013,7 +1004,7 @@ function renderMemory(mem) {
   mem.diary       = mem.diary       || [];
   mem.locations   = mem.locations   || [];
   mem.events      = mem.events      || [];
-  // Capítulo novo: a página vira (anunciarCapitulo). Só quando sobe durante
+  // Capítulo novo: a casa dele chega (anunciarCapitulo). Só quando sobe durante
   // o jogo, não na primeira carga.
   const capituloAntes = window._lastMem ? Number(window._lastMem.chapter) || 1 : null;
   if (capituloAntes !== null && (Number(mem.chapter) || 1) > capituloAntes) anunciarCapitulo(mem);
@@ -1239,17 +1230,16 @@ function gameXpForNextLevel(nivel) {
 function gameProfForLevel(nivel) {
   return Regras.proficiencia(nivel);
 }
-// Constrói os botões de filtro de nível refletindo o filtro atual
-function gameBuildLvlBtnsHtml(maxSl, lvlF) {
-  const s = (active) =>
-    `padding:3px 8px;border-radius:3px;border:1px solid ${active?'var(--ink-user)':'var(--page-edge)'};`+
-    `background:${active?'rgba(38,75,130,0.12)':'transparent'};color:${active?'var(--ink-user)':'var(--text-muted)'};`+
-    `cursor:pointer;font-size:10px;font-family:monospace;font-weight:${active?'700':'400'};`;
-  let html = `<button style="${s(lvlF===null)}" onclick="gameSetSpellLvlFilter(null)">Todos</button>`;
-  html    += `<button style="${s(lvlF===0)}"    onclick="gameSetSpellLvlFilter(0)">C</button>`;
-  for (let n = 1; n <= maxSl; n++)
-    html  += `<button style="${s(lvlF===n)}"    onclick="gameSetSpellLvlFilter(${n})">${n}</button>`;
-  return html;
+function gameFiltros(maximo) {
+  return Oficina.filtrosDeCirculo(_gameHabState._spellLevelFilter, maximo, v => `gameSetSpellLvlFilter(${v})`);
+}
+// Truques e magias que a ficha já tem, para comparar com o limite da classe.
+function gameContaMagias() {
+  const conta = (f) => (_editCtx?.data?.habilidades || []).filter(h => typeof h.nivel_magia === 'number' && f(h.nivel_magia)).length;
+  return { truques: conta(n => n === 0), magias: conta(n => n > 0) };
+}
+function gameLinhaDaFicha(h, fim = '') {
+  return `<div><b>${escapeHtml(h.nome || '')}</b>${h.dado ? Oficina.marca(escapeHtml(h.dado)) : ''}${h.custo_mana > 0 ? Oficina.marca(`${h.custo_mana} mana`, 'mana') : ''}${fim}</div>`;
 }
 
 // Troca o filtro de nível, atualiza os botões visualmente e busca
@@ -1257,11 +1247,10 @@ function gameSetSpellLvlFilter(val) {
   if (!_gameHabState) return;
   _gameHabState._spellLevelFilter = val;
   _gameHabState._spellResults     = [];
-  // Atualiza só os botões de filtro imediatamente (sem re-renderizar tudo)
+  // Só os botões do filtro: redesenhar tudo tiraria o foco da busca.
   const { classe, nivel } = _gameGetSheet();
-  const maxSl = gameMaxSpellLevel(nivel, classe);
   const btnsEl = document.getElementById('game-lvl-btns');
-  if (btnsEl) btnsEl.innerHTML = gameBuildLvlBtnsHtml(maxSl, val);
+  if (btnsEl) btnsEl.innerHTML = gameFiltros(gameMaxSpellLevel(nivel, classe));
   gameDoSpellSearch();
 }
 
@@ -1295,8 +1284,10 @@ function gameOnClassChange(val) {
 
 // ── Level-Up ─────────────────────────────────────────────────────────────────
 
-function gameLevelUpClick(event, charKey, type, idx) {
+async function gameLevelUpClick(event, charKey, type, idx) {
   event.stopPropagation();
+  // O dado de vida vem do motor; sem esperar por ele o aviso dizia "1d?".
+  await Regras.carregar();
   document.getElementById('levelup-popup')?.remove();
 
   const data = type === 'party'
@@ -1304,10 +1295,6 @@ function gameLevelUpClick(event, charKey, type, idx) {
     : window._lastMem?.characters?.[idx];
   if (!data?.sheet) return;
 
-  // Fundo em --page-right, a mesma variável dos outros diálogos. O popup antigo
-  // usava --page-bg, que NÃO existe no CSS: o cartão saía transparente, com o
-  // texto da página atravessando o conteúdo.
-  //
   // O que este popup NÃO faz mais: calcular PV no navegador e gravar a ficha
   // pela rota de edição. Esse caminho pulava tudo que o grant_xp faz — as
   // habilidades da classe do nível novo, a mana, o contador de incremento de
@@ -1317,7 +1304,7 @@ function gameLevelUpClick(event, charKey, type, idx) {
   const sheet     = data.sheet;
   const novoNivel = (sheet.nivel || 1) + 1;
   const classeKey = (sheet.classe || 'guerreiro').toLowerCase();
-  const cls       = { hit_die: Regras.dadoDeVida(classeKey) || '?' };
+  const dado      = Regras.dadoDeVida(classeKey);
   const novaProf  = gameProfForLevel(novoNivel);
   const profMudou = novaProf !== gameProfForLevel(sheet.nivel || 1);
   const isCaster  = GAME_CASTER_CLASSES.has(classeKey);
@@ -1325,56 +1312,31 @@ function gameLevelUpClick(event, charKey, type, idx) {
 
   const popup = document.createElement('div');
   popup.id = 'levelup-popup';
-  popup.style.cssText =
-    'position:fixed;z-index:10001;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.45);';
-
+  popup.className = 'aviso-fundo';
   popup.innerHTML = `
-    <div style="background:var(--page-right);border:2px solid #f0c030;border-radius:14px;
-                box-shadow:0 20px 60px rgba(0,0,0,0.35);padding:28px;max-width:380px;
-                width:calc(100vw - 32px);font-family:'Lora',serif;position:relative;">
-      <div style="text-align:center;margin-bottom:20px;">
-        <div style="font-family:'Playfair Display',serif;font-size:20px;font-weight:700;color:var(--text-main);">
-          ${escapeHtml(data.name)} sobe para<br>Nível ${novoNivel}!
-        </div>
+    <div class="aviso aviso-nivel" role="dialog" aria-modal="true" aria-labelledby="levelup-popup-titulo">
+      <div class="aviso-selo" aria-hidden="true"><b>${novoNivel}</b></div>
+      <div class="aviso-titulo" id="levelup-popup-titulo">${escapeHtml(data.name)} chega ao nível ${novoNivel}</div>
+      <ul class="aviso-ganhos">
+        <li><b>Vida máxima</b><span>${dado ? `1d${dado} + CON` : 'dado de vida + CON'}<small>rolado na confirmação</small></span></li>
+        ${profMudou ? `<li><b>Proficiência</b><span>+${novaProf}</span></li>` : ''}
+        <li><b>Habilidades da classe</b><span>as do nível ${novoNivel}</span></li>
+        ${isCaster ? '<li><b>Mana</b><span>a do novo nível</span></li>' : ''}
+      </ul>
+      <p class="aviso-nota">Se houver estilo, arquétipo ou incremento de atributo para escolher, a
+        <strong>tela de nível</strong> abre em seguida.${isCaster ? ' As magias novas esperam no <strong>Grimório</strong>.' : ''}</p>
+      <div class="aviso-botoes">
+        <button type="button" class="btn-ghost" onclick="document.getElementById('levelup-popup').remove()">Agora não</button>
+        <button type="button" class="btn-save" id="levelup-popup-confirmar" onclick="gameConfirmLevelUp('${nomeJs}')">Subir de nível</button>
       </div>
-
-      <div style="background:rgba(255,243,196,0.5);border:1px solid #f0c030;border-radius:8px;padding:14px;margin-bottom:18px;">
-        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:#7a4f00;margin-bottom:10px;">O motor aplica</div>
-        <div style="display:flex;flex-direction:column;gap:7px;font-size:13px;">
-          <div><strong>Vida máxima: 1d${cls.hit_die} + CON</strong>
-            <span style="font-size:11px;color:var(--text-muted);">(rolado na confirmação)</span></div>
-          ${profMudou ? `<div><strong>Proficiência: +${novaProf}</strong></div>` : ''}
-          <div><strong>Habilidades da classe</strong> do nível ${novoNivel}</div>
-          ${isCaster ? `<div><strong>Mana</strong> recalculada pela tabela</div>` : ''}
-        </div>
-      </div>
-
-      <div style="background:rgba(38,75,130,0.06);border:1px solid rgba(38,75,130,0.2);border-radius:8px;padding:14px;margin-bottom:18px;font-size:13px;">
-        Estilo, arquétipo e incremento de atributo, se houver, abrem na
-        <strong>tela de nível</strong> logo depois.
-        ${isCaster ? `<div style="margin-top:6px;">Magias novas: no <strong>Grimório</strong>, que abre em seguida.</div>` : ''}
-      </div>
-
-      <div style="display:flex;flex-direction:column;gap:10px;">
-        <button id="levelup-popup-confirmar" onclick="gameConfirmLevelUp('${nomeJs}')"
-          style="width:100%;padding:11px;background:#f0c030;color:#3a2800;border:none;border-radius:7px;
-                 cursor:pointer;font-size:14px;font-family:'Lora',serif;font-weight:700;letter-spacing:0.02em;">
-          Confirmar Nível ${novoNivel}
-        </button>
-        <button onclick="document.getElementById('levelup-popup').remove();openEditModal('${type === 'party' ? 'character' : type}','${charKey}',window._lastMem.${type === 'party' ? 'party' : 'characters'}[${idx}])"
-          style="width:100%;padding:9px;background:none;color:var(--ink-user);border:1px solid var(--page-edge);
-                 border-radius:7px;cursor:pointer;font-size:13px;font-family:'Lora',serif;">
-          Editar Ficha Completa
-        </button>
-        <button onclick="document.getElementById('levelup-popup').remove()"
-          style="width:100%;padding:7px;background:none;color:var(--text-muted);border:none;cursor:pointer;font-size:12px;">
-          Cancelar
-        </button>
-      </div>
+      <button type="button" class="aviso-link"
+        onclick="document.getElementById('levelup-popup').remove();openEditModal('${type === 'party' ? 'character' : type}','${charKey}',window._lastMem.${type === 'party' ? 'party' : 'characters'}[${idx}])">Editar a ficha completa</button>
     </div>`;
 
   document.body.appendChild(popup);
   popup.addEventListener('click', e => { if (e.target === popup) popup.remove(); });
+  popup.addEventListener('keydown', e => { if (e.key === 'Escape') popup.remove(); });
+  document.getElementById('levelup-popup-confirmar').focus();
 }
 
 // Confirma a subida pelo MOTOR. Antes: PUT da ficha inteira com nível, PV e
@@ -1393,82 +1355,6 @@ async function gameConfirmLevelUp(nome) {
 const GAME_STATUS_OPTS = [
   'vivo','morto','ferido','desaparecido','preso','aliado','inimigo','exilado'
 ];
-
-// ── Popup de detalhes de magia / habilidade (in-game) ────────────────────────
-const _habInfoRegistry = [];
-
-function showHabInfo(event, sp, regIdx, alreadyHas, limitReached) {
-  event.stopPropagation();
-  document.getElementById('hab-info-popup')?.remove();
-
-  const addFn = (typeof regIdx === 'number') ? _habInfoRegistry[regIdx] : null;
-  if (alreadyHas === undefined) alreadyHas = !addFn;
-  if (limitReached === undefined) limitReached = false;
-
-  const nivel = sp.nivel_magia === 0 ? 'Cantrip'
-              : sp.nivel_magia > 0   ? `Nível ${sp.nivel_magia}`
-              : sp.nivel > 0         ? `Nível ${sp.nivel}` : '';
-
-  const popup = document.createElement('div');
-  popup.id = 'hab-info-popup';
-
-  let left = event.clientX + 10;
-  let top  = event.clientY + 10;
-  if (left + 348 > window.innerWidth)  left = event.clientX - 358;
-  if (top  + 340 > window.innerHeight) top  = event.clientY - 350;
-  left = Math.max(8, left);
-  top  = Math.max(8, top);
-
-  popup.style.cssText =
-    `position:fixed;z-index:10000;left:${left}px;top:${top}px;` +
-    `background:var(--page-bg,#fff);border:1px solid var(--page-edge,#ccc);border-radius:10px;` +
-    `box-shadow:0 12px 40px rgba(0,0,0,0.22);padding:18px;` +
-    `max-width:340px;width:min(340px,calc(100vw - 16px));font-family:'Lora',serif;`;
-
-  const badges = [
-    nivel           ? `<span style="font-size:11px;background:rgba(38,75,130,0.1);color:var(--ink-user);padding:2px 8px;border-radius:10px;">${escapeHtml(nivel)}</span>` : '',
-    sp.escola       ? `<span style="font-size:11px;color:var(--text-muted);">${escapeHtml(sp.escola)}</span>` : '',
-    sp.ritual       ? `<span style="font-size:10px;border:1px solid var(--page-edge);border-radius:3px;padding:1px 5px;color:var(--text-muted);">ritual</span>` : '',
-    sp.concentracao ? `<span style="font-size:10px;border:1px solid var(--page-edge);border-radius:3px;padding:1px 5px;color:var(--text-muted);">conc.</span>` : '',
-  ].filter(Boolean).join(' ');
-
-  popup.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
-      <div style="flex:1;min-width:0;">
-        <div style="font-size:15px;font-weight:700;color:var(--text-main);margin-bottom:5px;">${escapeHtml(sp.nome||'')}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">${badges}</div>
-      </div>
-      <button onclick="document.getElementById('hab-info-popup').remove()"
-        style="background:none;border:none;cursor:pointer;font-size:18px;color:var(--text-muted);padding:0 0 0 10px;line-height:1;flex-shrink:0;">✕</button>
-    </div>
-    ${(sp.dado || sp.custo_mana > 0) ? `
-    <div style="display:flex;gap:20px;margin-bottom:10px;padding:8px 10px;background:rgba(0,0,0,0.03);border-radius:6px;">
-      ${sp.dado           ? `<div><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:2px;">Dado</div><div style="font-family:monospace;font-size:16px;font-weight:700;">${escapeHtml(sp.dado)}</div></div>` : ''}
-      ${sp.custo_mana > 0 ? `<div><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:2px;">Mana</div><div style="font-size:16px;font-weight:700;color:var(--ink-user);">${sp.custo_mana}</div></div>` : ''}
-    </div>` : ''}
-    ${sp.descricao ? `<div style="font-size:12px;line-height:1.65;color:var(--text-dim);max-height:160px;overflow-y:auto;border-top:1px solid var(--page-edge);padding-top:8px;margin-bottom:14px;">${escapeHtml(sp.descricao)}</div>` : ''}
-    ${alreadyHas
-      ? `<div style="text-align:center;font-size:12px;color:var(--green,#2d8a4e);padding:6px 0;">✓ Já adicionada</div>`
-      : limitReached
-        ? `<div style="text-align:center;font-size:12px;color:var(--ink-sys,#8b3a3a);padding:6px 0;">Limite de cantrips/magias atingido (use a aba de habilidades)</div>`
-        : `<button onclick="_habInfoRegistry[${regIdx}]()"
-             style="width:100%;padding:9px;background:var(--ink-user,#264b82);color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-family:'Lora',serif;font-weight:600;letter-spacing:0.02em;">
-             + Adicionar
-           </button>`
-    }`;
-
-  document.body.appendChild(popup);
-
-  setTimeout(() => {
-    function outsideClick(e) {
-      if (!popup.contains(e.target)) {
-        popup.remove();
-        document.removeEventListener('click', outsideClick);
-      }
-    }
-    document.addEventListener('click', outsideClick);
-  }, 50);
-}
 
 // ═══════════════════════════════════════
 //  Modal de edição — Habilidades & Magias
@@ -1524,7 +1410,7 @@ async function gameDoSpellSearch() {
   const q = (_gameHabState._spellQuery || '').trim();
   _gameHabState._spellLoading = true;
   const panelEl = document.getElementById('game-spell-panel');
-  if (panelEl) panelEl.innerHTML = '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">Carregando magias...</div>';
+  if (panelEl) panelEl.innerHTML = gameBuildSpellPanelList();
   else gameRefreshHabSection();
   try {
     const params = new URLSearchParams({ class: classe, max_level: maxLevel });
@@ -1548,7 +1434,7 @@ async function gameLoadClassFeatures() {
   const { classe, nivel } = _gameGetSheet();
   _gameHabState._featLoading = true;
   const el = document.getElementById('game-feat-panel');
-  if (el) el.innerHTML = '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">Carregando habilidades de classe...</div>';
+  if (el) el.innerHTML = gameBuildFeatPanelList();
   else gameRefreshHabSection();
   try {
     const res  = await authFetch(`${API}/api/dnd/class-features?class=${encodeURIComponent(classe)}&level=${nivel}`);
@@ -1594,71 +1480,33 @@ function gameRemoveAbility(j) {
 // Renderiza apenas a lista de resultados do painel de magias (atualização parcial)
 function gameBuildSpellPanelList() {
   if (!_gameHabState) return '';
-  const results  = _gameHabState._spellResults || [];
-  const rawQuery = (_gameHabState._spellQuery || '').trim();
-  const lvlF     = _gameHabState._spellLevelFilter;
-  const habs     = _editCtx?.data?.habilidades || [];
+  const habs = _editCtx?.data?.habilidades || [];
   const { classe, nivel } = _gameGetSheet();
-  const _gameLimit      = _editCtx?.data?.freeMode ? null : getSpellLimit(classe, nivel);
-  const _gameCantripCnt = habs.filter(h => typeof h.nivel_magia === 'number' && h.nivel_magia === 0).length;
-  const _gameLeveledCnt = habs.filter(h => typeof h.nivel_magia === 'number' && h.nivel_magia > 0).length;
-  const renderRow = (sp) => {
-    const badge      = sp.nivel_magia === 0 ? 'C' : `${sp.nivel_magia}`;
-    const manaTag    = sp.custo_mana > 0 ? ` · ${sp.custo_mana} mana` : '';
-    const alreadyHas = habs.some(h => h.nome.toLowerCase() === sp.nome.toLowerCase());
-    const isCantrip  = sp.nivel_magia === 0;
-    const limitReached = !alreadyHas && _gameLimit && (isCantrip ? _gameCantripCnt >= _gameLimit.maxCantrips : _gameLeveledCnt >= _gameLimit.maxSpells);
-    const regIdx     = _habInfoRegistry.length;
-    _habInfoRegistry.push((alreadyHas || limitReached) ? null : () => { gameAddSpell(sp); document.getElementById('hab-info-popup')?.remove(); });
-    const spJson     = JSON.stringify(sp).replace(/"/g,'&quot;');
-    return `<div class="ed-search-result ${alreadyHas?'ed-search-result-added':''}" onclick="showHabInfo(event,${spJson},${regIdx},${alreadyHas},${limitReached})" style="cursor:pointer;">
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <span class="ed-spell-badge" style="min-width:22px;text-align:center;">${badge}</span>
-        <strong style="font-size:13px;">${escapeHtml(sp.nome)}</strong>
-        ${sp.dado?`<span style="font-family:monospace;font-size:10px;color:var(--text-muted);">${escapeHtml(sp.dado)}</span>`:''}
-        ${manaTag?`<span style="font-size:10px;color:var(--ink-user);">${manaTag}</span>`:''}
-        ${sp.concentracao?`<span style="font-size:9px;color:var(--text-muted);border:1px solid var(--page-edge);border-radius:2px;padding:0 3px;">conc.</span>`:''}
-        ${sp.ritual?`<span style="font-size:9px;color:var(--text-muted);border:1px solid var(--page-edge);border-radius:2px;padding:0 3px;">ritual</span>`:''}
-        ${alreadyHas?`<span style="font-size:10px;color:var(--green);">✓ já tem</span>`:''}
-        ${limitReached&&!alreadyHas?`<span style="font-size:9px;color:var(--ink-sys);border:1px solid currentColor;border-radius:2px;padding:0 3px;opacity:0.7;">limite</span>`:''}
-      </div>
-      <div style="font-size:11px;color:var(--text-dim);margin-top:3px;">${escapeHtml((sp.descricao||'').slice(0,100))}${(sp.descricao||'').length>100?'…':''}</div>
-    </div>`;
+  const limite  = _editCtx?.data?.freeMode ? null : getSpellLimit(classe, nivel);
+  const { truques, magias } = gameContaMagias();
+  const linha = (sp) => {
+    const ja = habs.some(h => h.nome.toLowerCase() === sp.nome.toLowerCase());
+    const noLimite = !ja && limite && (sp.nivel_magia === 0 ? truques >= limite.maxCantrips : magias >= limite.maxSpells);
+    _habInfoRegistry.push(ja || noLimite ? null : () => { gameAddSpell(sp); fecharHabInfo(); });
+    return Oficina.linhaDeMagia(sp, { ja, limite: noLimite, ver: _habInfoRegistry.length - 1 });
   };
-  if (results.length === 0) return '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">Nenhuma magia encontrada. Busque pelo nome em inglês (ex: "fireball").</div>';
-  if (!rawQuery && lvlF === null) {
-    const groups = {};
-    results.forEach(sp => { const k = sp.nivel_magia; if (!groups[k]) groups[k] = []; groups[k].push(sp); });
-    let html = Object.keys(groups).sort((a,b)=>a-b).map(lvl => {
-      const label = lvl == 0 ? 'Cantrips (Nv. 0)' : `Nível ${lvl}`;
-      return `<div style="margin-bottom:8px;"><div style="font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;padding:4px 0 4px 2px;border-bottom:1px solid var(--page-edge);margin-bottom:4px;">${label}</div>${groups[lvl].map(renderRow).join('')}</div>`;
-    }).join('');
-    if (results.length >= 100) html += `<div style="font-size:11px;color:var(--text-dim);font-style:italic;padding:6px 0;">Mostrando ${results.length} magias — filtre por nível ou pesquise para ver mais.</div>`;
-    return html;
-  }
-  return results.map(renderRow).join('');
+  return Oficina.listaDeMagias(_gameHabState._spellResults || [], linha, {
+    carregando: _gameHabState._spellLoading,
+    agrupar: !(_gameHabState._spellQuery || '').trim() && _gameHabState._spellLevelFilter === null });
 }
 
 // Renderiza apenas a lista de resultados do painel de feats
 function gameBuildFeatPanelList() {
   if (!_gameHabState) return '';
+  if (_gameHabState._featLoading) return Oficina.nota('Carregando habilidades de classe...');
   const feats = _gameHabState._classFeatures || [];
   const habs  = _editCtx?.data?.habilidades || [];
   const { classe, nivel } = _gameGetSheet();
-  if (feats.length === 0) return `<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">Nenhuma habilidade encontrada para ${escapeHtml(classe)} nível ${nivel}.</div>`;
-  return feats.map(feat => {
-    const alreadyHas = habs.some(h => h.nome.toLowerCase() === feat.nome.toLowerCase());
-    const regIdx     = _habInfoRegistry.length;
-    _habInfoRegistry.push(alreadyHas ? null : () => { gameAddFeat(feat); document.getElementById('hab-info-popup')?.remove(); });
-    const featJson   = JSON.stringify(feat).replace(/"/g,'&quot;');
-    return `<div class="ed-search-result ${alreadyHas?'ed-search-result-added':''}" onclick="showHabInfo(event,${featJson},${regIdx})" style="cursor:pointer;">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span class="ed-spell-badge" style="min-width:28px;text-align:center;">Nv.${feat.nivel}</span>
-        <strong style="font-size:13px;">${escapeHtml(feat.nome)}</strong>
-        ${alreadyHas?`<span style="font-size:10px;color:var(--green);">✓ já tem</span>`:''}
-      </div>
-      <div style="font-size:11px;color:var(--text-dim);margin-top:4px;">${escapeHtml((feat.descricao||'').slice(0,120))}${(feat.descricao||'').length>120?'…':''}</div>
-    </div>`;
+  if (!feats.length) return Oficina.nota(`Nenhuma habilidade encontrada para ${escapeHtml(classe)} no nível ${nivel}.`);
+  return feats.map(f => {
+    const ja = habs.some(h => h.nome.toLowerCase() === f.nome.toLowerCase());
+    _habInfoRegistry.push(ja ? null : () => { gameAddFeat(f); fecharHabInfo(); });
+    return Oficina.linhaDeHabilidade(f, { ja, ver: _habInfoRegistry.length - 1 });
   }).join('');
 }
 
@@ -1669,94 +1517,39 @@ function gameBuildHabSection() {
   // Usa _isCaster fixo (definido na inicialização) para que a aba Magias
   // apareça corretamente no primeiro render, antes do DOM estar disponível.
   // Quando a classe muda via select, gameOnClassChange() atualiza _isCaster.
-  const showSpellTab = _gameHabState._isCaster ?? GAME_CASTER_CLASSES.has(classe);
-  let habTab = _gameHabState._habTab || 'feats';
-  if (habTab === 'spells' && !showSpellTab) habTab = 'feats';
+  const conjura = _gameHabState._isCaster ?? GAME_CASTER_CLASSES.has(classe);
+  let aba = _gameHabState._habTab || 'feats';
+  if (aba === 'spells' && !conjura) aba = 'feats';
 
   // Auto-carrega a aba ativa na primeira renderização
-  if (habTab === 'feats' && !_gameHabState._classFeatures?.length && !_gameHabState._featLoading) {
+  if (aba === 'feats' && !_gameHabState._classFeatures?.length && !_gameHabState._featLoading) {
     _gameHabState._featLoading = true;
     setTimeout(() => gameLoadClassFeatures(), 20);
   }
-  if (habTab === 'spells' && showSpellTab && !_gameHabState._spellResults?.length && !_gameHabState._spellLoading) {
+  if (aba === 'spells' && !_gameHabState._spellResults?.length && !_gameHabState._spellLoading) {
     _gameHabState._spellLoading = true;
     setTimeout(() => gameDoSpellSearch(), 20);
   }
 
-  // ── Abas ────────────────────────────────────────────────────────────
-  const tabStyle = (active) =>
-    `padding:7px 16px;border:none;border-bottom:2px solid ${active?'var(--ink-user)':'transparent'};`+
-    `background:none;cursor:pointer;font-family:'Lora',serif;font-size:12px;margin-bottom:-1px;`+
-    `color:${active?'var(--ink-user)':'var(--text-muted)'};font-weight:${active?'700':'400'};`+
-    `transition:color 0.15s,border-color 0.15s;`;
+  const maximo = gameMaxSpellLevel(nivel, classe);
+  const { truques, magias } = gameContaMagias();
+  const busca = aba === 'feats'
+    ? `<p class="of-escopo">Habilidades de ${escapeHtml(classe)} até o nível ${nivel}</p>
+       <div class="ed-search-results-list" id="game-feat-panel">${gameBuildFeatPanelList()}</div>`
+    : Oficina.buscaDeMagias({
+        escopo: `Magias de ${escapeHtml(classe)} até o ${maximo}º círculo`,
+        cota: Oficina.cota(getSpellLimit(classe, nivel), truques, magias),
+        filtros: `<div id="game-lvl-btns">${gameFiltros(maximo)}</div>`,
+        id: 'game-spell-q', consulta: _gameHabState._spellQuery || '', idLista: 'game-spell-panel',
+        digitar: '_gameHabState._spellQuery=this.value;gameTriggerSpellSearch()', buscar: 'gameDoSpellSearch()',
+        lista: gameBuildSpellPanelList() });
 
-  const tabBar = `
-    <div style="display:flex;border-bottom:1px solid var(--page-edge);margin-bottom:12px;">
-      <button style="${tabStyle(habTab==='feats')}"  onclick="gameSetHabTab('feats')">Habilidades</button>
-      ${showSpellTab ? `<button style="${tabStyle(habTab==='spells')}" onclick="gameSetHabTab('spells')">Magias</button>` : ''}
-    </div>`;
-
-  // ── Conteúdo da aba ──────────────────────────────────────────────────
-  let tabContent = '';
-  if (habTab === 'feats') {
-    tabContent = `
-      <div style="margin-bottom:12px;">
-        <div style="font-size:11px;color:var(--ink-user);margin-bottom:8px;">
-          Habilidades de <strong>${escapeHtml(classe)}</strong> disponíveis até nível ${nivel}
-        </div>
-        <div class="ed-search-results-list" style="max-height:260px;" id="game-feat-panel">${gameBuildFeatPanelList()}</div>
-      </div>`;
-  } else {
-    const maxSl = gameMaxSpellLevel(nivel, classe);
-    const lvlF  = _gameHabState._spellLevelFilter;
-    const lvlBtnStyle = (active) =>
-      `padding:3px 8px;border-radius:3px;border:1px solid ${active?'var(--ink-user)':'var(--page-edge)'};`+
-      `background:${active?'rgba(38,75,130,0.12)':'transparent'};color:${active?'var(--ink-user)':'var(--text-muted)'};`+
-      `cursor:pointer;font-size:10px;font-family:monospace;font-weight:${active?'700':'400'};`;
-    let levelBtns = `<button style="${lvlBtnStyle(lvlF===null)}" onclick="gameSetSpellLvlFilter(null)">Todos</button>`;
-    levelBtns += `<button style="${lvlBtnStyle(lvlF===0)}" onclick="gameSetSpellLvlFilter(0)">C</button>`;
-    for (let n = 1; n <= maxSl; n++) {
-      levelBtns += `<button style="${lvlBtnStyle(lvlF===n)}" onclick="gameSetSpellLvlFilter(${n})">${n}</button>`;
-    }
-    const query = escapeHtml(_gameHabState._spellQuery || '');
-    const _gHabLimit      = getSpellLimit(classe, nivel);
-    const _gHabCantripCnt = (_editCtx?.data?.habilidades||[]).filter(h => typeof h.nivel_magia === 'number' && h.nivel_magia === 0).length;
-    const _gHabLeveledCnt = (_editCtx?.data?.habilidades||[]).filter(h => typeof h.nivel_magia === 'number' && h.nivel_magia > 0).length;
-    tabContent = `
-      <div style="margin-bottom:12px;">
-        <div style="font-size:11px;color:var(--ink-user);margin-bottom:8px;">
-          Magias de <strong>${escapeHtml(classe)}</strong> até Nv.${maxSl} · SRD Open5e${_gHabLimit ? `<span style="font-size:10px;font-family:monospace;color:var(--text-muted);margin-left:8px;">| C: ${_gHabCantripCnt}/${_gHabLimit.maxCantrips} ${_gHabLeveledCnt}/${_gHabLimit.maxSpells}</span>` : ''}
-        </div>
-        <div id="game-lvl-btns" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">${levelBtns}</div>
-        <div style="display:flex;gap:8px;margin-bottom:8px;">
-          <input value="${query}" placeholder="Buscar magia (ex: fireball)..."
-            oninput="_gameHabState._spellQuery=this.value;gameTriggerSpellSearch()" style="flex:1;font-size:13px;">
-          <button class="clean-button" style="width:auto;padding:4px 10px;margin:0;font-size:12px;" onclick="gameDoSpellSearch()">Buscar</button>
-        </div>
-        <div class="ed-search-results-list" style="max-height:260px;" id="game-spell-panel">${gameBuildSpellPanelList()}</div>
-      </div>`;
-  }
-
-  // ── Lista de habilidades já adicionadas ──────────────────────────────
-  const habList = habs.length
-    ? habs.map((h, j) => `
-        <div style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:rgba(0,0,0,0.02);border:1px solid var(--page-edge);border-radius:4px;margin-bottom:4px;">
-          <div style="flex:1;min-width:0;">
-            <span style="font-size:13px;font-weight:600;">${escapeHtml(h.nome||'')}</span>
-            ${h.dado?`<span style="font-family:monospace;font-size:10px;color:var(--text-muted);margin-left:6px;">${escapeHtml(h.dado)}</span>`:''}
-            ${h.custo_mana>0?`<span style="font-size:10px;color:var(--ink-user);margin-left:6px;">${h.custo_mana} mana</span>`:''}
-          </div>
-          <button onclick="gameRemoveAbility(${j})" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:15px;padding:2px 4px;flex-shrink:0;" title="Remover">✕</button>
-        </div>`).join('')
-    : '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:4px 0;">Nenhuma habilidade adicionada.</div>';
-
-  return `
-    <div style="border-top:1px solid var(--page-edge);margin-top:16px;padding-top:16px;">
-      <div style="font-family:'Playfair Display',serif;font-size:14px;font-weight:700;color:var(--text-main);margin-bottom:10px;">HABILIDADES & MAGIAS</div>
-      ${tabBar}
-      ${tabContent}
-      <div style="margin-top:4px;">${habList}</div>
-    </div>`;
+  const naFicha = habs.length
+    ? `<div class="of-tenho">${habs.map((h, j) => gameLinhaDaFicha(h, Oficina.xis(`gameRemoveAbility(${j})`, 'Tirar da ficha'))).join('')}</div>`
+    : Oficina.nota('Nenhuma habilidade na ficha.');
+  return Oficina.painel('varinha', 'Habilidades e magias', `
+    ${Oficina.abas([['feats', 'Habilidades', "gameSetHabTab('feats')"], conjura && ['spells', 'Magias', "gameSetHabTab('spells')"]].filter(Boolean), aba)}
+    ${busca}<h4 class="of-sub of-sub-ficha">Na ficha</h4>${naFicha}`);
 }
 
 // Habilidades e magias de uma ficha em jogo: só a lista, com os atalhos para
@@ -1764,20 +1557,10 @@ function gameBuildHabSection() {
 // sem passar pelo learn_spell.
 function gameHabSomenteLeitura(data, conjura, nomeJs) {
   const habs = data.habilidades || [];
-  const lista = habs.length
-    ? habs.map(h => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--page-edge);border-radius:4px;margin-bottom:4px;">`
-        + `<span style="font-size:13px;font-weight:600;">${escapeHtml(h.nome || '')}</span>`
-        + `<span style="font-size:11px;color:var(--text-muted);">${h.custo_mana > 0 ? `${h.custo_mana} mana` : ''}${h.dado ? ` · ${escapeHtml(h.dado)}` : ''}</span></div>`).join('')
-    : '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:4px 0;">Nenhuma habilidade.</div>';
-  return `
-    <div style="border-top:1px solid var(--page-edge);margin-top:16px;padding-top:16px;">
-      <div style="font-family:'Playfair Display',serif;font-size:14px;font-weight:700;color:var(--text-main);margin-bottom:10px;">HABILIDADES & MAGIAS</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-        ${conjura ? `<button type="button" class="clean-button" style="width:auto;padding:4px 12px;margin:0;font-size:12px;" onclick="gameAbrirTela('grimorio','${nomeJs}')">Abrir Grimório</button>` : ''}
-        <button type="button" class="clean-button" style="width:auto;padding:4px 12px;margin:0;font-size:12px;" onclick="gameAbrirTela('nivel','${nomeJs}')">Abrir tela de nível</button>
-      </div>
-      ${lista}
-    </div>`;
+  return Oficina.painel('varinha', 'Habilidades e magias',
+    habs.length ? `<div class="of-tenho">${habs.map(h => gameLinhaDaFicha(h)).join('')}</div>` : Oficina.nota('Nenhuma habilidade.'),
+    { extra: `<span class="of-acoes">${conjura ? `<button type="button" class="of-mais" onclick="gameAbrirTela('grimorio','${nomeJs}')">Abrir Grimório</button>` : ''}
+        <button type="button" class="of-mais" onclick="gameAbrirTela('nivel','${nomeJs}')">Abrir tela de nível</button></span>` });
 }
 
 // ═══════════════════════════════════════
@@ -1811,24 +1594,7 @@ function gameSearchMonster(query) {
 
 function gameRefreshMonsterSearch() {
   const el = document.getElementById('game-monster-results');
-  if (!el) return;
-  if (_gameMonsterState.loading) {
-    el.innerHTML = '<div style="padding:6px;color:var(--text-muted);font-size:12px;">Buscando…</div>';
-    return;
-  }
-  if (!_gameMonsterState.results?.length) { el.innerHTML = ''; return; }
-  el.innerHTML = _gameMonsterState.results.map(m => {
-    const mJson = JSON.stringify(m).replace(/"/g, '&quot;');
-    return `<div class="ed-search-result" onclick="gameApplyMonster(${mJson})" style="cursor:pointer;padding:6px 8px;">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <strong style="font-size:13px;">${(m.nome||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}</strong>
-        <span style="font-size:10px;color:var(--text-muted);">${(m.tipo||'')} · CR ${m.cr}</span>
-      </div>
-      <div style="font-size:10px;font-family:monospace;color:var(--text-muted);margin-top:2px;">
-        FOR ${m.forca} DES ${m.destreza} CON ${m.constituicao} INT ${m.inteligencia} SAB ${m.sabedoria} CAR ${m.carisma} · CA ${m.ca} · HP ${m.vida}${m.arma_principal ? ` · ${(m.arma_principal).replace(/&/g,'&amp;').replace(/</g,'&lt;')}` : ''}
-      </div>
-    </div>`;
-  }).join('');
+  if (el) el.innerHTML = Oficina.monstros({ _monsterLoading: _gameMonsterState.loading, _monsterResults: _gameMonsterState.results }, m => `gameApplyMonster(${m})`);
 }
 
 function gameApplyMonster(monster) {
@@ -1851,6 +1617,98 @@ function gameApplyMonster(monster) {
   // Limpa busca e re-renderiza o formulário
   _gameMonsterState = { query: '', results: [], loading: false };
   document.getElementById('edit-body').innerHTML = buildEditFields('character', _editCtx.data);
+}
+
+// Como cada registro se apresenta na placa do editor.
+const EDITOR = {
+  character: { tipo: 'Personagem', novo: 'Novo personagem' },
+  party:     { tipo: 'Grupo', novo: 'Alguém novo no grupo' },
+  location:  { tipo: 'Local', novo: 'Novo local' },
+  flag:      { tipo: 'Observação do mestre', novo: 'Nova observação', icone: 'rolo' },
+  event:     { tipo: 'Acontecimento', novo: 'Novo acontecimento', icone: 'rolo' },
+  diary:     { tipo: 'Diário', novo: 'Nova página', icone: 'livro' },
+  world:     { tipo: 'Estado do mundo', titulo: 'Onde a história está agora', icone: 'alfinete' },
+};
+
+// O disco da placa: o rosto de quem se edita, o desenho do lugar ou o ícone do
+// registro. Muda enquanto se digita o nome.
+function edicaoNoDisco(type, nome) {
+  const disco = document.getElementById('edit-disco');
+  const rosto = type === 'character' || type === 'party';
+  const marca = rosto ? `r:${(nome || '').trim().toLowerCase()}` : type === 'location' ? `l:${Mesa.doLugar(nome)}` : type;
+  if (disco.dataset.marca === marca) return;
+  const letra = disco.textContent;
+  disco.dataset.marca = marca;
+  disco.classList.toggle('redondo', !rosto);
+  disco.innerHTML = rosto ? Mesa.rosto(nome || '?') : Oficina.icone(type === 'location' ? Mesa.doLugar(nome) : EDITOR[type].icone, 32);
+  const aberto = !document.getElementById('edit-overlay').classList.contains('hidden');
+  if (aberto && (!rosto || disco.textContent !== letra)) window.Anim?.virarPeca(disco);
+}
+
+// A ficha D&D dentro do editor: as mesmas peças do Editar campanha, com os
+// campos ef-sheet_* que getEditValues lê.
+function gameFichaHtml(data) {
+  const painel = Oficina.painel, campo = Oficina.campo;
+  const s = data.sheet;
+  const classe  = (s.classe || 'guerreiro').toLowerCase().trim();
+  const raca    = (s.raca   || '').toLowerCase().trim();
+  const npc     = classe === 'npc';
+  const travado = gameFichaTravada(data);
+  const conjura = GAME_CASTER_CLASSES.has(classe);
+  const nomeJs  = escapeHtml((data.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+  const tela = (qual, rotulo) => `<button type="button" class="of-elo" onclick="gameAbrirTela('${qual}','${nomeJs}')">${rotulo}</button>`;
+  const campos = (c, classe = '') => `<div class="of-campos ${classe}">${c.join('')}</div>`;
+
+  const aviso = npc || _editCtx?.key === '__novo__' ? '' : `<div class="of-correcao${_editCtx?.correcao ? ' ligada' : ''}">
+    <label class="of-caixa ed-correcao-toggle">
+      <input type="checkbox" class="ed-correcao" ${_editCtx?.correcao ? 'checked' : ''} onchange="gameAlternarCorrecao(this.checked)">
+      <span>Modo de correção (passa por cima das regras)</span></label>
+    ${travado ? `<p class="ed-aviso-regras"><b>Ficha em jogo.</b> Nível, atributos, CA, equipamento, magias e escolhas de classe
+      mudam pelas telas: ${tela('nivel', 'tela de nível')}, ${conjura ? `${tela('grimorio', 'Grimório')}, ` : ''}${tela('mochila', 'Mochila')}.
+      Para corrigir um erro aqui, ative o Modo de correção.</p>` : ''}
+    ${_editCtx?.correcao ? `<p class="ed-aviso-regras ed-aviso-correcao"><b>Modo de correção.</b> O que você mudar é gravado como está, sem passar pelas
+      regras. Vida e mana atuais continuam limitadas ao máximo.</p>` : ''}</div>`;
+
+  const classes = selField('sheet_classe', 'Classe', classe, Object.entries(GAME_CLASS_DATA).map(([k, v]) => ({ value: k, label: v.label })), { onchange: 'gameOnClassChange(this.value)' });
+  const origem = campos(npc ? [
+    classes,
+    campo('Nível de desafio', `<input id="ef-sheet_cr" type="text" value="${escapeHtml((s.cr ?? '').toString())}" placeholder="1/4, 1, 5...">`),
+    `<div class="of-campo inteiro"><input type="hidden" id="ef-sheet_raca" value="${escapeHtml(raca)}">
+      <span class="cwc-label">Criatura do bestiário${raca ? `: <b>${escapeHtml(raca.charAt(0).toUpperCase() + raca.slice(1))}</b>` : ''}</span>
+      <input type="text" placeholder="Buscar (em inglês: goblin, zombie...)" aria-label="Buscar criatura" oninput="gameSearchMonster(this.value)">
+      <div id="game-monster-results" class="ed-search-results-list"></div></div>`,
+  ] : [
+    classes,
+    selField('sheet_raca', 'Raça', raca || 'humano', GAME_RACES),
+    selField('sheet_nivel', 'Nível', String(s.nivel ?? 1), Array.from({ length: 20 }, (_, i) => ({ value: String(i + 1), label: `Nível ${i + 1}` })), { onchange: 'gameOnLevelChange(this.value)' }),
+    selField('sheet_proficiencia', 'Proficiência', String(s.proficiencia ?? 2), [2, 3, 4, 5, 6].map(n => ({ value: String(n), label: `+${n}` }))),
+    numField('sheet_xp', 'Experiência', s.xp ?? 0, 0, 999999),
+  ]);
+
+  const mod = v => { const m = Math.floor(((parseInt(v) || 10) - 10) / 2); return (m >= 0 ? '+' : '') + m; };
+  const atributos = `<div class="stat-grid">${[['forca', 'FOR'], ['destreza', 'DES'], ['constituicao', 'CON'], ['inteligencia', 'INT'], ['sabedoria', 'SAB'], ['carisma', 'CAR']].map(([id, sigla]) => `
+    <div class="stat-cell"><label class="stat-cell-name" for="ef-sheet_${id}">${sigla}</label>
+      <input id="ef-sheet_${id}" type="number" min="1" max="30" value="${parseInt(s[id] ?? 10) || 0}"
+             oninput="const m=Math.floor(((parseInt(this.value)||10)-10)/2);this.nextElementSibling.textContent=(m>=0?'+':'')+m">
+      <span class="stat-cell-mod">${mod(s[id] ?? 10)}</span></div>`).join('')}</div>`;
+
+  const combate = campos([numField('sheet_vida_atual', 'Vida atual', s.vida_atual ?? 0, 0, 999), numField('sheet_mana_atual', 'Mana atual', s.mana_atual ?? 0, 0, 999)])
+    + gameTrava(travado, campos([numField('sheet_vida_max', 'Vida máxima', s.vida_max ?? 0, 1, 999), numField('sheet_mana_max', 'Mana máxima', s.mana_max ?? 0, 0, 999), numField('sheet_ca', 'CA (defesa)', s.ca ?? 10, 1, 30)], 'tres'))
+    + campos([numField('sheet_ds_suc', 'Testes contra a morte: sucessos', s.death_saves_sucessos ?? 0, 0, 3), numField('sheet_ds_fail', 'Testes contra a morte: falhas', s.death_saves_falhas ?? 0, 0, 3)]);
+
+  const riqueza = campos([numField('sheet_ouro', 'Ouro', s.ouro ?? 0, 0, 999999), numField('sheet_prata', 'Prata', s.prata ?? 0, 0, 999999), numField('sheet_cobre', 'Cobre', s.cobre ?? 0, 0, 999999)], 'tres')
+    + gameTrava(travado, campos(SLOTS_DE_EQUIPAMENTO.map(e => field('sheet_eq_' + e.slot, e.rotulo, s.equipamentos?.[e.slot] ?? '', 'input', { classe: '' }))));
+
+  return `<div class="of-dnd">${aviso}
+    <div class="of-col">
+      ${gameTrava(travado, painel(npc ? 'pata' : 'escudo', npc ? 'A criatura' : 'Classe e origem', origem))}
+      ${gameTrava(travado, painel('manobra', 'Atributos', atributos))}
+      ${painel('espada', 'Combate', combate)}
+    </div>
+    <div class="of-col">
+      ${painel('joia', 'Riqueza e equipamento', riqueza, { extra: travado ? `<button type="button" class="of-mais" onclick="gameAbrirTela('mochila','${nomeJs}')">Abrir Mochila</button>` : '' })}
+      ${travado ? gameHabSomenteLeitura(data, conjura, nomeJs) : `<div id="game-hab-section">${gameBuildHabSection()}</div>`}
+    </div></div>`;
 }
 
 async function openEditModal(type, key, data, index = null) {
@@ -1876,64 +1734,58 @@ async function openEditModal(type, key, data, index = null) {
   } else {
     _gameHabState = null;
   }
-  const labels = { character: 'Personagem', party: 'Grupo', location: 'Local', flag: 'Flag', event: 'Evento', diary: 'Diário', world: 'Estado do Mundo' };
-  // Título do registro. O editor de mundo não tem name/title/summary — sem o
-  // caso explícito abaixo ele caía no `key` e mostrava "current_location",
-  // que é o nome do campo no JSON, para o jogador.
-  const titulos = {
-    world: 'Onde a história está agora',
-  };
-  document.getElementById('edit-type').textContent = labels[type] || type;
+  const tela = EDITOR[type];
+  // O que ainda não existe não tem nome nem o que apagar.
+  const novo = key === '__novo__' || type === 'flag' && key === 'nova' || index === -1;
+  document.getElementById('edit-type').textContent = tela.tipo;
+  // O editor de mundo não tem name/title/summary: sem o título dele, caía no
+  // `key` e mostrava "current_location", que é o nome do campo no JSON.
   document.getElementById('edit-name').textContent =
-    titulos[type] || data.name || data.title || data.summary || key || '—';
+    tela.titulo || (novo ? tela.novo : data.name || data.title || data.summary || key || '—');
   document.getElementById('edit-body').innerHTML = buildEditFields(type, data);
-  document.getElementById('edit-del-btn').style.display = type === 'world' ? 'none' : '';
-  document.getElementById('edit-overlay').classList.remove('hidden');
+  document.getElementById('edit-del-btn').classList.toggle('hidden', novo || type === 'world');
+  edicaoNoDisco(type, data.name || '');
+  const overlay = document.getElementById('edit-overlay');
+  overlay.classList.toggle('of-pequena', type !== 'character');
+  overlay.dataset.tipo = type;
+  overlay.classList.remove('hidden');
+  document.getElementById('edit-body').scrollTop = 0;
 }
 
 function closeEditModal() { document.getElementById('edit-overlay').classList.add('hidden'); _editCtx = null; }
 
 function field(id, label, value, type = 'input', opts = {}) {
-  const v = (value || '').toString().replace(/"/g, '&quot;');
+  const comum = `id="ef-${id}"${opts.dica ? ` placeholder="${opts.dica}"` : ''}${opts.aoDigitar ? ` oninput="${opts.aoDigitar}"` : ''}`;
+  const classe = opts.classe ?? 'inteiro';
   if (type === 'select') {
-    const options = (opts.options || []).map(o => `<option value="${o}" ${o === value ? 'selected' : ''}>${o}</option>`).join('');
-    return `<div class="field-group"><label>${label}</label><select id="ef-${id}">${options}</select></div>`;
+    return Oficina.campo(label, `<select ${comum}>${(opts.options || []).map(o => `<option value="${o}" ${o === value ? 'selected' : ''}>${o}</option>`).join('')}</select>`, classe);
   }
-  if (type === 'textarea') return `<div class="field-group"><label>${label}</label><textarea id="ef-${id}" rows="${opts.rows || 3}">${(value || '').replace(/</g, '&lt;')}</textarea></div>`;
-  return `<div class="field-group"><label>${label}</label><input id="ef-${id}" type="text" value="${v}"></div>`;
+  if (type === 'textarea') return Oficina.campo(label, `<textarea ${comum} rows="${opts.rows || 3}">${escapeHtml(value || '')}</textarea>`, classe);
+  return Oficina.campo(label, `<input ${comum} type="text" value="${escapeHtml((value ?? '').toString())}">`, classe);
 }
 
 // Campo de lugar com sugestões dos locais conhecidos. Texto livre: o lugar
 // pode ainda não ter sido salvo (o motor usa o nome gravado quando existe).
 function lugarField(id, label, value, excluir) {
-  const v = (value || '').toString().replace(/"/g, '&quot;');
   const nomes = ((window._lastMem || {}).locations || [])
     .map(l => l.name || '')
     .filter(n => n && n.toLowerCase() !== String(excluir || '').toLowerCase());
-  const opcoes = nomes.map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
-  return `<div class="field-group"><label>${label}</label>`
-    + `<input id="ef-${id}" type="text" list="ef-${id}-lugares" value="${v}" placeholder="(nenhum)">`
-    + `<datalist id="ef-${id}-lugares">${opcoes}</datalist></div>`;
+  return Oficina.campo(label, `<input id="ef-${id}" type="text" list="ef-${id}-lugares" value="${escapeHtml((value || '').toString())}" placeholder="(nenhum)">
+    <datalist id="ef-${id}-lugares">${nomes.map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}</datalist>`, 'inteiro');
 }
 
 // Select com entries {value, label} ou strings simples
 function selField(id, label, value, entries, opts = {}) {
-  const style    = opts.style    || '';
-  const onchange = opts.onchange ? ` onchange="${opts.onchange}"` : '';
-  const options = entries.map(e => {
+  return Oficina.campo(label, `<select id="ef-${id}"${opts.onchange ? ` onchange="${opts.onchange}"` : ''}>${entries.map(e => {
     const v = typeof e === 'string' ? e : e.value;
     const l = typeof e === 'string' ? (e.charAt(0).toUpperCase() + e.slice(1)) : e.label;
     return `<option value="${v}" ${v === String(value) ? 'selected' : ''}>${l}</option>`;
-  }).join('');
-  return `<div class="field-group" ${style ? `style="${style}"` : ''}><label>${label}</label><select id="ef-${id}"${onchange}>${options}</select></div>`;
+  }).join('')}</select>`);
 }
 
 // Input numérico com min/max e estilo compacto
-function numField(id, label, value, min, max, opts = {}) {
-  const style = opts.style || '';
-  return `<div class="field-group" ${style ? `style="${style}"` : ''}><label>${label}</label>`+
-    `<input id="ef-${id}" type="number" min="${min}" max="${max}" value="${parseInt(value)||0}" `+
-    `style="text-align:center;font-size:16px;font-weight:700;"></div>`;
+function numField(id, label, value, min, max) {
+  return Oficina.campo(label, `<input id="ef-${id}" type="number" min="${min}" max="${max}" value="${parseInt(value) || 0}">`);
 }
 
 // Ficha de personagem jogável já salvo, fora do Modo de correção: o que as
@@ -1967,147 +1819,56 @@ function gameAbrirTela(qual, nome) {
 }
 
 function buildEditFields(type, data) {
+  const painel = Oficina.painel;
+  const campos = (...c) => `<div class="of-campos">${c.join('')}</div>`;
+  const lado   = (...p) => `<div class="of-fileira">${p.join('')}</div>`;
   switch (type) {
     case 'character': {
       // O papel no gênero ("Relacionamento" no romance). Com D&D o rótulo do
       // gênero vira "Classe", que é a ficha, não este campo.
       const cfg = window._campaignConfig || {};
       const papel = cfg.role_label && cfg.role_label !== 'Classe' ? cfg.role_label : 'Função no Grupo';
-      let html = field('name', 'Nome', data.name);
-      if (data.role !== undefined) html += field('role', papel, data.role);
-      html += field('description', 'Descrição', data.description, 'textarea')
-        + field('traits', 'Traços', data.traits, 'textarea', { rows: 2 })
-        + field('status', 'Status', data.status, 'select', { options: ['vivo', 'morto', 'ferido', 'desaparecido', 'preso', 'aliado', 'inimigo', 'exilado'] })
-        + field('conhecido', `${window.frase('sabe', 'O que o grupo sabe')} (um fato por linha; aparece na ficha)`,
-            (Array.isArray(data.conhecido) ? data.conhecido : []).join('\n'), 'textarea', { rows: 3 })
-        + field('notes', 'Notas do mestre (segredos; não aparecem na ficha)', data.notes, 'textarea', { rows: 2 });
       // O grupo está sempre no local atual; "onde está" é para os demais.
       const doGrupo = ((window._lastMem || {}).party || [])
         .some(p => (p.name || '').toLowerCase() === (data.name || '').toLowerCase());
-      if (!doGrupo) html += lugarField('local', 'Onde está', data.local);
-      if (data.sheet) {
-        const s = data.sheet;
-        const classeVal = (s.classe || 'guerreiro').toLowerCase().trim();
-        const racaVal   = (s.raca   || '').toLowerCase().trim();
-        const isNpc     = classeVal === 'npc';
-        const travado   = gameFichaTravada(data);
-        const conjura   = GAME_CASTER_CLASSES.has(classeVal);
-        const nomeJs    = (data.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-
-        // ── Classe & Raça / Monstro (selects / inputs) ──────────────────
-        const classeOpts = Object.entries(GAME_CLASS_DATA).map(([k,v]) => ({ value: k, label: v.label }));
-        const racaOpts   = GAME_RACES;
-        const levelOpts  = Array.from({length:20}, (_,i) => ({ value: String(i+1), label: `Nível ${i+1}` }));
-        const profOpts   = [2,3,4,5,6].map(n => ({ value: String(n), label: `+${n}` }));
-
-        // Campo raça: select para PCs, busca Open5e para NPCs/monstros
-        const racaEsc = racaVal.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
-        const racaCapitalized = racaEsc ? racaEsc.charAt(0).toUpperCase()+racaEsc.slice(1) : '';
-        const racaField = isNpc
-          ? `<div class="field-group">
-               <label>Monstro / Criatura <span style="font-size:10px;color:var(--text-muted);font-weight:400;">(Open5e)</span></label>
-               <input type="hidden" id="ef-sheet_raca" value="${racaEsc}">
-               ${racaVal ? `<div style="font-size:11px;color:var(--ink-user);margin-bottom:4px;">✓ ${racaCapitalized}</div>` : ''}
-               <input type="text"
-                 placeholder="Buscar monstro… (ex: goblin, zombie)"
-                 oninput="gameSearchMonster(this.value)"
-                 style="text-align:left;font-size:14px;font-weight:400;width:100%;box-sizing:border-box;background:transparent;border:none;border-bottom:1px solid var(--page-edge);padding:4px 0;">
-               <div id="game-monster-results" style="max-height:200px;overflow-y:auto;border:1px solid var(--page-edge);border-top:none;border-radius:0 0 6px 6px;"></div>
-             </div>`
-          : selField('sheet_raca', 'Raça', racaVal || 'humano', racaOpts);
-
-        html += `<div class="ed-ficha">
-          <div class="ed-ficha-titulo">Ficha D&D</div>
-          ${!isNpc && _editCtx?.key !== '__novo__' ? `
-          <label class="ed-correcao-toggle" style="margin-bottom:8px;">
-            <input type="checkbox" class="ed-correcao" ${_editCtx?.correcao ? 'checked' : ''} onchange="gameAlternarCorrecao(this.checked)">
-            Modo de correção (passa por cima das regras)
-          </label>` : ''}
-          ${travado ? `<div class="ed-aviso-regras">
-            <b>Ficha em jogo.</b> Nível, atributos, CA, equipamento, magias e escolhas de classe
-            mudam pelas telas: <a href="#" onclick="event.preventDefault();gameAbrirTela('nivel','${nomeJs}')">tela de nível</a>,
-            ${conjura ? `<a href="#" onclick="event.preventDefault();gameAbrirTela('grimorio','${nomeJs}')">Grimório</a>,` : ''}
-            <a href="#" onclick="event.preventDefault();gameAbrirTela('mochila','${nomeJs}')">Mochila</a>.
-            Para corrigir um erro aqui, ative o Modo de correção.
-          </div>` : ''}
-          ${_editCtx?.correcao ? `<div class="ed-aviso-regras ed-aviso-correcao">
-            <b>Modo de correção.</b> O que você mudar é gravado como está, sem passar pelas
-            regras. Vida e mana atuais continuam limitadas ao máximo.
-          </div>` : ''}
-
-          ${gameTrava(travado, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
-            ${selField('sheet_classe','Classe', classeVal, classeOpts, { onchange: 'gameOnClassChange(this.value)' })}
-            ${racaField}
-          </div>`)}
-          ${isNpc
-            ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
-                <div class="field-group"><label>Challenge Rating (CR)</label>
-                  <input id="ef-sheet_cr" type="text" value="${(s.cr ?? '').toString().replace(/"/g,'&quot;')}"
-                    placeholder="ex: 1/4, 1, 5…"
-                    style="text-align:left;font-size:14px;font-weight:700;color:var(--ink-user);">
-                </div>
-              </div>`
-            : gameTrava(travado, `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;">
-                ${selField('sheet_nivel','Nível', String(s.nivel??1), levelOpts, { onchange: 'gameOnLevelChange(this.value)' })}
-                ${numField('sheet_xp','XP', s.xp??0, 0, 999999)}
-                ${selField('sheet_proficiencia','Proficiência', String(s.proficiencia??2), profOpts)}
-              </div>`)
-          }
-
-          <div class="ed-dnd-section-title">Pontos de Vida & Defesa</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-            ${numField('sheet_vida_atual','HP Atual', s.vida_atual??0, 0, 999)}
-            ${numField('sheet_mana_atual','Mana Atual', s.mana_atual??0, 0, 999)}
-          </div>
-          ${gameTrava(travado, `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
-            ${numField('sheet_vida_max','HP Máx', s.vida_max??0, 1, 999)}
-            ${numField('sheet_mana_max','Mana Máx', s.mana_max??0, 0, 999)}
-            ${numField('sheet_ca','CA', s.ca??10, 1, 30)}
-          </div>`)}
-          <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:12px;">
-            <div class="field-group"><label>Morte (Suc. / Falh.)</label>
-              <div style="display:flex;gap:6px;">
-                <input id="ef-sheet_ds_suc" type="number" min="0" max="3" value="${s.death_saves_sucessos??0}" style="text-align:center;font-size:16px;font-weight:700;">
-                <input id="ef-sheet_ds_fail" type="number" min="0" max="3" value="${s.death_saves_falhas??0}" style="text-align:center;font-size:16px;font-weight:700;">
-              </div>
-            </div>
-          </div>
-
-          <div class="ed-dnd-section-title">Atributos</div>
-          ${gameTrava(travado, `<div class="ed-atributos-grade">
-            ${numField('sheet_forca','FOR', s.forca??10, 1, 30)}
-            ${numField('sheet_destreza','DES', s.destreza??10, 1, 30)}
-            ${numField('sheet_constituicao','CON', s.constituicao??10, 1, 30)}
-            ${numField('sheet_inteligencia','INT', s.inteligencia??10, 1, 30)}
-            ${numField('sheet_sabedoria','SAB', s.sabedoria??10, 1, 30)}
-            ${numField('sheet_carisma','CAR', s.carisma??10, 1, 30)}
-          </div>`)}
-
-          <div class="ed-dnd-section-title">Moedas</div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">
-            ${numField('sheet_ouro','Ouro', s.ouro??0, 0, 999999)}
-            ${numField('sheet_prata','Prata', s.prata??0, 0, 999999)}
-            ${numField('sheet_cobre','Cobre', s.cobre??0, 0, 999999)}
-          </div>
-
-          <div class="ed-dnd-section-title">Equipamentos</div>
-          ${travado ? `<div style="margin-bottom:6px;"><button type="button" class="clean-button" style="width:auto;padding:4px 12px;margin:0;font-size:12px;" onclick="gameAbrirTela('mochila','${nomeJs}')">Abrir Mochila</button></div>` : ''}
-          ${gameTrava(travado, `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            ${SLOTS_DE_EQUIPAMENTO.map(e => field('sheet_eq_' + e.slot, e.rotulo, s.equipamentos?.[e.slot] ?? '')).join('')}
-          </div>`)}
-        </div>`;
-        html += travado
-          ? gameHabSomenteLeitura(data, conjura, nomeJs)
-          : `<div id="game-hab-section">${gameBuildHabSection()}</div>`;
-      }
-      return html;
+      const texto = lado(
+        painel('peao', 'Identidade', campos(
+          field('name', 'Nome', data.name, 'input', { dica: 'Nome do personagem', aoDigitar: "edicaoNoDisco('character',this.value)" }),
+          data.role !== undefined ? field('role', papel, data.role, 'input', { classe: '' }) : '',
+          field('status', 'Estado', data.status, 'select', { options: GAME_STATUS_OPTS, classe: data.role !== undefined ? '' : 'inteiro' }),
+          doGrupo ? '' : lugarField('local', 'Onde está', data.local))),
+        painel('fala', 'Aparência e jeito', campos(
+          field('description', 'Como é', data.description, 'textarea', { dica: 'Aparência física, voz, forma de se vestir...', rows: 4 }),
+          field('traits', 'Traços de personalidade', data.traits, 'textarea', { rows: 2, dica: 'Motivações, medos, manias...' }))),
+        painel('rolo', 'O que se sabe', campos(
+          field('conhecido', `${window.frase('sabe', 'O que o grupo sabe')} <small>(um fato por linha; aparece na ficha)</small>`,
+            (Array.isArray(data.conhecido) ? data.conhecido : []).join('\n'), 'textarea'),
+          field('notes', 'Notas do mestre <small>(segredos; não aparecem na ficha)</small>', data.notes, 'textarea'))));
+      return `<div class="of-ficha-corpo">${texto}${data.sheet ? gameFichaHtml(data) : ''}</div>`;
     }
-    case 'party': return field('name', 'Nome', data.name) + field('role', 'Função', data.role) + field('notes', 'Notas', data.notes, 'textarea', { rows: 2 });
-    case 'location': return field('name', 'Nome', data.name) + lugarField('dentro_de', 'Fica dentro de', data.dentro_de, data.name) + field('description', 'Descrição', data.description, 'textarea') + field('details', 'Detalhes', data.details, 'textarea', { rows: 2 }) + field('notes', 'Notas', data.notes, 'textarea', { rows: 2 });
-    case 'flag': return field('flag_key', 'Nome da Observação', data.key) + field('flag_value', 'Valor', data.value);
-    case 'event': return field('summary', 'Resumo', data.summary, 'textarea', { rows: 2 }) + field('characters_involved', 'Personagens', data.characters_involved) + field('location', 'Local', data.location) + field('consequence', 'Consequência', data.consequence, 'textarea', { rows: 2 });
-    case 'diary': return field('title', 'Título', data.title) + field('chapter', 'Capítulo', data.chapter) + field('content', 'Conteúdo', data.content, 'textarea', { rows: 5 });
-    case 'world': return field('chapter', 'Capítulo', data.chapter) + field('current_location', 'Local atual', data.current_location) + field('current_scene', 'Cena atual', data.current_scene, 'textarea', { rows: 3 }) + field('story_summary', 'Resumo', data.story_summary, 'textarea', { rows: 8 });
+    case 'party': return painel('peao', 'Quem é', campos(
+      field('name', 'Nome', data.name, 'input', { classe: '', aoDigitar: "edicaoNoDisco('party',this.value)" }), field('role', 'Função', data.role, 'input', { classe: '' }),
+      field('notes', 'Notas', data.notes, 'textarea')));
+    case 'location': return lado(
+      painel('alfinete', 'O lugar', campos(
+        field('name', 'Nome', data.name, 'input', { dica: 'Nome do local', aoDigitar: "edicaoNoDisco('location',this.value)" }), lugarField('dentro_de', 'Fica dentro de', data.dentro_de, data.name),
+        field('description', 'Como é', data.description, 'textarea', { rows: 5, dica: 'O que se vê, ouve e cheira...' }))),
+      painel('livro', 'Só do mestre', campos(
+        field('details', 'Detalhes', data.details, 'textarea', { rows: 4, dica: 'Portões, trilhas, quem fica por ali...' }),
+        field('notes', 'Notas', data.notes, 'textarea', { rows: 4, dica: 'Segredos, história do lugar...' }))));
+    case 'flag': return painel('rolo', 'O que o mestre guarda', campos(
+      field('flag_key', 'Nome da observação', data.key, 'input', { classe: '', dica: 'ponte_caiu' }), field('flag_value', 'Valor', data.value, 'input', { classe: '', dica: 'sim' })));
+    case 'event': return painel('rolo', 'O que aconteceu', campos(
+      field('summary', 'Resumo', data.summary, 'textarea'), field('characters_involved', 'Quem estava', data.characters_involved, 'input', { classe: '' }),
+      field('location', 'Onde', data.location, 'input', { classe: '' }), field('consequence', 'O que mudou', data.consequence, 'textarea', { rows: 2 })));
+    case 'diary': return `<div class="of-pagina"><div class="of-pagina-topo">
+        ${field('chapter', 'Capítulo', data.chapter, 'input', { classe: '' })}${field('title', 'Título', data.title, 'input', { classe: 'of-nome', dica: 'Dê um título' })}</div>
+      ${field('content', 'O que fica escrito', data.content, 'textarea', { rows: 12, classe: 'of-pagina-texto', dica: 'Querido diário...' })}</div>`;
+    case 'world': return lado(
+      painel('alfinete', 'Agora', campos(
+        field('chapter', 'Capítulo', data.chapter), field('current_location', 'Local atual', data.current_location),
+        field('current_scene', 'Cena atual', data.current_scene, 'textarea', { rows: 8 }))),
+      painel('livro', 'A história até aqui', campos(field('story_summary', 'Resumo', data.story_summary, 'textarea', { rows: 16 })), { classe: 'of-largo' }));
     default: return '';
   }
 }
@@ -2190,12 +1951,12 @@ async function deleteCurrentItem() {
   if (!_editCtx) return;
   const { type, key, index } = _editCtx;
   const label = document.getElementById('edit-name').textContent;
-  const ok = await showConfirm('Deletar', `<strong>"${label}"</strong> será removido da memória.`, 'danger', 'Deletar');
+  const ok = await showConfirm('Apagar?', `<strong>${label}</strong> sai da memória da campanha.`, 'danger', 'Apagar', { icone: 'lixeira' });
   if (!ok) return;
   const ep = { character: `/api/memory/characters/${encodeURIComponent(key)}`, party: `/api/memory/party/${encodeURIComponent(key)}`, location: `/api/memory/locations/${encodeURIComponent(key)}`, flag: `/api/memory/flags/${encodeURIComponent(key)}`, event: `/api/memory/events/${index}`, diary: `/api/memory/diary/${index}` };
   const url = API + (ep[type] || ''); if (!url) return;
   const res = await authFetch(url, { method: 'DELETE' });
-  if (res.ok) { closeEditModal(); refreshMemory(); showToast('Deletado.'); }
+  if (res.ok) { closeEditModal(); refreshMemory(); showToast('Apagado.'); }
   else await showAlert('Erro', 'Não foi possível remover.', 'danger');
 }
 

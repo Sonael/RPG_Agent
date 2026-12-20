@@ -72,21 +72,25 @@
           <button class="grm-close" onclick="window.Grimoire._close()"
                   aria-label="Fechar" title="Fechar">✕</button>
           <h1 class="grm-title">O Grimório <span id="grm-quem"></span></h1>
-          <div id="grm-sub" class="grm-sub"></div>
-          <div id="grm-vagas" class="grm-vagas"></div>
         </header>
 
-        <div class="grm-corpo">
+        <div class="grm-corpo tl-corpo tl-tres">
+          <aside class="tl-esq">
+            <div id="grm-quens"></div>
+            <div id="grm-sub" class="grm-sub"></div>
+            <div id="grm-vagas" class="grm-vagas"></div>
+            <h2 class="lcl-secao grm-secao-filtros">Círculo</h2>
+            <div id="grm-filtros" class="grm-filtros"></div>
+          </aside>
           <section class="grm-aprender" aria-label="Aprender magias">
             <div class="grm-busca-linha">
               <input id="grm-busca" type="search" autocomplete="off"
                      placeholder="Buscar magia pelo nome (ex: fireball)"
                      oninput="window.Grimoire._buscar(this.value)">
             </div>
-            <div id="grm-filtros" class="grm-filtros"></div>
             <div id="grm-lista" class="grm-lista"></div>
           </section>
-          <section class="grm-conhecidas" aria-label="Magias conhecidas">
+          <section class="grm-conhecidas tl-painel" aria-label="Magias conhecidas">
             <h2 class="grm-secao">Conhecidas</h2>
             <div id="grm-conhecidas-lista"></div>
           </section>
@@ -105,7 +109,7 @@
       pill.id = 'grm-reopen';
       pill.className = 'hidden';
       pill.onclick = () => window.Grimoire._abrir();
-      document.body.appendChild(pill);
+      (document.getElementById('neste-lugar') || document.body).appendChild(pill);
     }
   }
 
@@ -297,6 +301,7 @@
       return;
     }
     fechar();
+    if (window.Anim) window.Anim.conjurou();
     // O resultado do motor no chat, como a rolagem; a cena, o Mestre narra.
     if (typeof window.appendSystem === 'function') {
       const linhas = String(res.message || '').replace(/\*\*/g, '').split('\n').filter(l => l.trim());
@@ -312,10 +317,10 @@
   // A magia recém-aprendida e até quando ela brilha (aprender, abaixo).
   let _brilho = null;
   function brilharAprendida() {
-    if (!_brilho || Date.now() > _brilho.ate || !window.destacar) return;
+    if (!_brilho || Date.now() > _brilho.ate || !window.Anim) return;
     const el = [...document.querySelectorAll('#grimoire-overlay .grm-conhecida')]
       .find(e => e.dataset.nome === _brilho.nome);
-    if (el && !el.classList.contains('grm-aprendeu')) window.destacar(el, 'grm-aprendeu');
+    if (el) { _brilho = null; window.Anim.aprendeu(el); }
   }
 
   function render(snap) {
@@ -325,6 +330,7 @@
 
     if (!p) {
       q('grm-quem').textContent = '';
+      q('grm-quens').innerHTML = '';
       q('grm-sub').textContent = '';
       q('grm-vagas').innerHTML = '';
       q('grm-filtros').innerHTML = '';
@@ -336,18 +342,14 @@
     }
 
     const grupo = _last.grupo || [];
-    q('grm-quem').textContent = `— ${p.nome}`;
+    q('grm-quem').textContent = p.nome;
+    q('grm-quens').innerHTML = window.Mesa.quens(grupo, p.nome, 'window.Grimoire._trocar', 'grm-quem-sel',
+      n => ((_last.devendo || []).includes(n) ? 'tem magia a aprender' : ''));
+    window.Mesa.mostrarEscolhido(q('grm-quens').querySelector('.tl-quens'));
     q('grm-sub').innerHTML =
-      (grupo.length > 1
-        ? `<select class="grm-quem-sel" aria-label="Personagem"
-                   onchange="window.Grimoire._trocar(this.value)">`
-          + grupo.map(n => `<option value="${esc(n)}" ${n === p.nome ? 'selected' : ''}>`
-                         + `${esc(n)}${(_last.devendo || []).includes(n) ? ' (vagas)' : ''}</option>`).join('')
-          + '</select>'
-        : '')
       // Só a classe é capitalizada: com o capitalize no trecho inteiro saía
       // "Até O 2º Círculo".
-      + `<span><span class="grm-classe">${esc(p.classe)}</span> · nível ${p.nivel}`
+      `<span><span class="grm-classe">${esc(p.classe)}</span> · nível ${p.nivel}`
       + (p.mana_max ? ` · mana ${p.mana_atual}/${p.mana_max}` : '')
       + (p.nivel_max_magia ? ` · até o ${p.nivel_max_magia}º círculo` : ' · ainda sem magias de círculo')
       + '</span>';

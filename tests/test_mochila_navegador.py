@@ -14,6 +14,7 @@ Depende do Playwright, que não está em requirements-dev.txt. Sem ele o arquivo
 """
 import copy
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -92,7 +93,16 @@ def _slot(slot):
     return f".inv-slot[data-slot='{slot}']"
 
 
+def _abrir_item(pg, nome):
+    """Os botões e o texto de um item ficam no painel dele: é preciso escolhê-lo."""
+    if not pg.locator(f"{_item(nome)}.inv-item-on").count():
+        pg.click(f"{_item(nome)} .inv-item-frente")
+
+
 def _clicar(pg, seletor, espera=900):
+    dono = re.match(r"\.inv-item\[data-nome='([^']+)'\] ", seletor)
+    if dono:
+        _abrir_item(pg, dono[1])
     pg.click(seletor)
     pg.wait_for_timeout(espera)
 
@@ -147,6 +157,7 @@ def test_vestir_a_cota_troca_a_armadura_e_sobe_a_ca(pagina):
     armadura = next(e for e in _estado(pg)["personagem"]["equipados"] if e["slot"] == "armadura")
     assert armadura["item"] == "Cota de Malha", "a tela mudou e a ficha não"
     # O camisão voltou para a mochila e ganhou o botão de vestir de novo.
+    _abrir_item(pg, "Camisão de Malha")
     assert pg.is_visible(f"{_item('Camisão de Malha')} .inv-btn-equipar[data-slot='armadura']")
 
 
@@ -204,6 +215,7 @@ def test_identificar_mostra_que_esta_consultando(pagina, monkeypatch):
     _identificar_devagar(monkeypatch, 0.6)
     pg, _ = pagina
     botao = f"{_item('Manto Élfico')} .inv-btn-identificar"
+    _abrir_item(pg, "Manto Élfico")
 
     pg.click(botao)
 
@@ -262,6 +274,7 @@ def _mochila_com_consumiveis():
 
 def test_pocao_tem_beber_e_dar_a_cada_um_do_grupo(navegador):
     pg, _ = navegador(_mochila_com_consumiveis())
+    _abrir_item(pg, "Poção de Cura")
     acoes = pg.inner_text(f"{_item('Poção de Cura')} .inv-item-acoes")
     assert "Beber" in acoes and "Dar a Helena" in acoes and "Dar a Natasha" in acoes
 
@@ -282,8 +295,10 @@ def test_dar_a_pocao_cura_quem_recebe_e_gasta_uma(navegador):
 def test_o_que_nao_da_para_usar_fica_travado_com_o_motivo_escrito(navegador):
     pg, _ = navegador(_mochila_com_consumiveis())
     acido = _item("Frasco de Ácido")
+    _abrir_item(pg, "Frasco de Ácido")
     assert pg.is_disabled(f"{acido} .inv-btn-usar")
     assert "só em combate" in pg.inner_text(f"{acido} .inv-uso-motivo")
+    _abrir_item(pg, "Poção de Força de Gigante")
     assert "mestre" in pg.inner_text(f"{_item('Poção de Força de Gigante')} .inv-uso-motivo")
     # Outra ação na tela reabilita os botões ao terminar; o travado não pode voltar.
     _clicar(pg, f"{_item('Tocha')} .inv-btn-largar")
@@ -296,6 +311,7 @@ def test_em_combate_a_mochila_manda_para_a_tela_tatica(navegador):
                               "current_turn_index": 0, "round": 1}
     pg, _ = navegador(estado)
     pocao = _item("Poção de Cura")
+    _abrir_item(pg, "Poção de Cura")
     assert pg.is_disabled(f"{pocao} .inv-btn-usar")
     assert "tela tática" in pg.inner_text(f"{pocao} .inv-uso-motivo")
 
@@ -334,7 +350,7 @@ def test_sobrecarregada_pinta_a_barra(navegador):
 
 def test_trocar_de_personagem(pagina):
     pg, _ = pagina
-    pg.select_option(".inv-quem-sel", "Helena")
+    pg.click(".inv-quem-sel[data-nome='Helena']")
     pg.wait_for_timeout(900)
     assert "Helena" in pg.inner_text(".inv-title")
 
@@ -348,7 +364,7 @@ def test_com_a_mochila_aberta_o_descanso_espera(pagina):
     pg.wait_for_timeout(1200)
     assert not pg.is_visible("#rest-overlay"), "o descanso abriu por cima da Mochila"
 
-    _clicar(pg, ".inv-fechar", 300)
+    _clicar(pg, ".inv-close", 300)
     pg.wait_for_selector("#rest-overlay:not(.hidden)", timeout=5000)
 
 
@@ -357,7 +373,7 @@ def test_sem_erro_no_console(pagina):
     _clicar(pg, f"{_item('Escudo')} .inv-btn-equipar[data-slot='escudo']")
     _clicar(pg, f"{_slot('escudo')} .inv-btn-tirar")
     _clicar(pg, f"{_item('Tocha')} .inv-btn-largar")
-    pg.select_option(".inv-quem-sel", "Helena")
+    pg.click(".inv-quem-sel[data-nome='Helena']")
     pg.wait_for_timeout(700)
     assert not erros, f"erros no console: {erros[:3]}"
 
@@ -365,8 +381,8 @@ def test_sem_erro_no_console(pagina):
 def test_mobile_fechar_fica_na_tela(navegador):
     import capturar_telas as cap
     pg, _ = navegador(cap.MOCHILA, viewport={"width": 375, "height": 812})
-    caixa = pg.locator(".inv-fechar").bounding_box()
-    assert caixa and caixa["y"] + caixa["height"] <= pg.evaluate("window.innerHeight")
+    caixa = pg.locator(".inv-close").bounding_box()
+    assert caixa and caixa["y"] >= 0 and caixa["y"] + caixa["height"] <= pg.evaluate("window.innerHeight")
 
 
 # ---- sintonia --------------------------------------------------------------
@@ -374,14 +390,16 @@ def test_mobile_fechar_fica_na_tela(navegador):
 def test_sintonizar_marca_o_item_e_conta_a_vaga(pagina):
     pg, _ = pagina
     manto = _item('Manto Élfico')
+    _abrir_item(pg, 'Manto Élfico')
     assert 'pede sintonia' in pg.inner_text(manto)
     # Os doze espaços aparecem, os de item mágico vazios também.
     assert pg.locator(_slot('botas')).count() == 1 and pg.locator(_slot('armadura')).count() == 1
-    assert "vazio" in pg.inner_text(_slot('capa'))
+    assert "cabe aqui" in pg.inner_text(_slot('capa'))     # o espaço do item escolhido
+    assert "vazio" in pg.inner_text(_slot('botas'))
     _clicar(pg, f"{manto} .inv-btn-sintonizar", 1200)
     assert 'sintonizado' in pg.inner_text(manto)
     assert pg.locator(f"{manto} .inv-btn-dessintonizar").count() == 1
-    assert 'Sintonia: 1/3' in pg.inner_text('#inv-slots')
+    assert 'Sintonia: 1/3' in pg.inner_text('#inv-sintonia')
     # Sintonizar identifica: o efeito aparece no cartão.
     assert 'Vantagem em Furtividade.' in pg.inner_text(manto)
 
@@ -392,7 +410,7 @@ def test_desfazer_a_sintonia(pagina):
     _clicar(pg, f"{manto} .inv-btn-sintonizar", 1200)
     _clicar(pg, f"{manto} .inv-btn-dessintonizar", 1000)
     assert 'pede sintonia' in pg.inner_text(manto)
-    assert 'Sintonia:' not in pg.inner_text('#inv-slots')
+    assert 'Sintonia: 0/3' in pg.inner_text('#inv-sintonia')
 
 
 # ---- dar a… ----------------------------------------------------------------
@@ -400,6 +418,7 @@ def test_desfazer_a_sintonia(pagina):
 def test_dar_a_tocha_a_alguem_do_grupo(pagina):
     pg, _ = pagina
     sel = f"{_item('Tocha')} .inv-dar"
+    _abrir_item(pg, 'Tocha')
     quem = pg.eval_on_selector(sel, "s => s.options[1].value")
     pg.select_option(sel, quem)
     pg.wait_for_timeout(1000)
@@ -417,6 +436,7 @@ def test_guardar_na_bolsa_tira_o_peso(navegador):
         {"nome": "Bolsa de Contenção", "qtd": 1, "descricao": ""})
     pg, _ = navegador(estado)
     cota = _item('Cota de Malha')
+    _abrir_item(pg, 'Cota de Malha')
     assert pg.is_visible(f"{cota} .inv-btn-guardar")
     _clicar(pg, f"{cota} .inv-btn-guardar", 1000)
     assert 'deixa de pesar' in pg.inner_text('#inv-msg')

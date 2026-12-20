@@ -171,9 +171,20 @@ def test_ficha_do_heroi_mostra_a_relacao(pagina):
     pg, erros, _ = pagina
     _abrir_ficha_de_heroi(pg, "Helena")
     texto = pg.inner_text("#hro-relacao")
-    assert "Com o grupo" in texto and "+20" in texto
+    assert "Pelo grupo" in texto and "+20" in texto
     assert "Lealdade" in texto and "90" in texto
-    assert "Com Stelar" in texto and "-25" in texto
+    assert "Por Stelar" in texto and "-25" in texto
+    assert pg.inner_text("#hro-relacao-titulo").lower() == "o que helena sente"
+    # Uma linha por pessoa: o número num canto, a barra, e o motivo à parte.
+    linha = pg.evaluate("""() => {
+      const l = [...document.querySelectorAll('.hro-laco')].pop(), c = (s) => l.querySelector(s);
+      const r = (s) => c(s).getBoundingClientRect();
+      return { tom: l.dataset.tom, motivo: c('.hro-laco-motivo').textContent, rosto: !!c('.ms-rosto'),
+               marca: c('.psn-barra-marca').style.left,
+               empilha: r('.hro-laco-quem').bottom <= r('.psn-barra').top + 1 && r('.psn-barra').bottom <= r('.hro-laco-motivo').top + 1 };
+    }""")
+    assert linha == {"tom": "ruim", "motivo": "o controle velado", "rosto": True,
+                     "marca": "37.5%", "empilha": True}, linha
     assert not erros, erros[:3]
 
 

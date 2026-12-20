@@ -45,11 +45,15 @@
         <header class="lcl-header">
           <button class="lcl-close" onclick="window.Relacoes._fechar()" aria-label="Fechar" title="Fechar">✕</button>
           <h1 class="lcl-title" id="rel-titulo">Relações</h1>
-          <p id="rel-sub" class="lcl-desc"></p>
-          <div id="rel-abas" class="elc-filtros" role="tablist" aria-label="Relações"></div>
         </header>
-        <div class="rel-corpo">
-          <div id="rel-lista" class="rel-lista"></div>
+        <div class="tl-corpo">
+          <aside class="tl-esq">
+            <div id="rel-abas" class="elc-filtros" role="tablist" aria-label="Relações"></div>
+            <p id="rel-sub" class="lcl-desc tl-nota"></p>
+          </aside>
+          <div class="rel-corpo">
+            <div id="rel-lista" class="rel-lista"></div>
+          </div>
         </div>
         <div class="lcl-rodape">
           <div id="rel-msg" class="lcl-msg" aria-live="polite"></div>
@@ -107,7 +111,7 @@
     ].join('');
     return `
       <article class="lcl-item rel-cartao" data-nome="${esc(p.nome)}">
-        <div class="lcl-item-cabeca">
+        <div class="lcl-item-cabeca">${window.Mesa.rosto(p.nome)}
           <button class="rel-nome" type="button" onclick="window.Relacoes._ver('${aspas(p.nome)}')"
                   title="Abrir a ficha de ${esc(p.nome)}">${esc(p.nome)}</button>${marcas}
         </div>
@@ -169,7 +173,7 @@
     return `
       <article class="lcl-item rel-tensao${t.intensidade >= 50 ? ' rel-tensao-forte' : ''}"
                data-par="${esc(t.a)} × ${esc(t.b)}">
-        <div class="lcl-item-cabeca"><span class="lcl-item-nome">${esc(t.a)} × ${esc(t.b)}</span>
+        <div class="lcl-item-cabeca"><span class="rel-par">${window.Mesa.rosto(t.a)}${window.Mesa.rosto(t.b)}</span><span class="lcl-item-nome">${esc(t.a)} × ${esc(t.b)}</span>
           <span class="lcl-marca">${esc(t.tipo)}</span></div>
         <div class="rel-medidor-topo"><span class="rel-faixa">${esc(t.faixa)}</span>
           <span class="rel-valor" data-num="${esc(`ten:${t.a}:${t.b}`)}">${t.intensidade}</span></div>

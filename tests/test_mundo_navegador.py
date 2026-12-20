@@ -193,7 +193,7 @@ def test_laco_na_ficha_e_mudanca_no_local_e_no_mapa(jogo):
     pg.wait_for_selector("#lcl-mudancas-bloco:not(.hidden)", timeout=8000)
     assert "A vila prosperou" in pg.text_content("#lcl-mudancas")
     pg.evaluate("() => window.Locais._fechar()")
-    pg.evaluate("() => window.Mapa._abrir('')")
+    pg.evaluate("() => { window.Mapa._abrir(''); window.Mapa._modo('lista'); }")
     pg.wait_for_selector("#map-arvore .map-no[data-nome='Vaelmoor'] .map-marca-mudou", timeout=8000)
     assert pg.locator("#map-arvore .map-no[data-nome='Ponte Velha'] > .map-linha .map-marca-mudou").count() == 0
     assert not erros, erros[:3]

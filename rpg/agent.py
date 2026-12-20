@@ -171,7 +171,7 @@ o jogador: o sistema o recorta antes de mostrar a cena.
 
 [[registro]]
 local: <onde o grupo está AGORA, se mudou nesta cena>
-tempo: <quanto tempo passou — "2h — viagem pela trilha", "30m — a conversa", "1h30 — a subida">
+tempo: <quanto tempo passou — "2h — viagem pela trilha", "30m — a conversa", "1h30 — a subida", "até o amanhecer — a vigília">
 lugar: <lugar novo que você acabou de descrever — "Ponte Quebrada (dentro de: Vale) — tábuas podres">
 gente: <pessoa nova que apareceu — "Aldric — ferreiro da vila">
 sabe: <o que o grupo DESCOBRIU sobre alguém — "Nyx — tem cicatrizes de queimadura química">
@@ -205,6 +205,12 @@ COMO PREENCHER
   é dele.
 • "capítulo:" só quando a história realmente virou de capítulo, e só para o
   número seguinte. O sistema recusa pulo.
+• "tempo:" conta da hora que o bloco de cena mostrou ATÉ o fim da sua
+  narração. Se são 22h e a cena termina ao nascer do sol, passaram 8 horas, e
+  não as 2 da caminhada. Quando a cena chega a uma hora do dia, escreva a
+  chegada e o sistema faz a conta: "até o amanhecer", "até o meio-dia", "até
+  as 18h". Se o jogador marcou a hora ("partimos ao raiar do sol"), a espera
+  também conta.
 • "tempo:" aceita horas, minutos ou os dois ("2h", "30m", "1h30"). Minutos que
   não fecham uma hora ficam guardados e se somam com os do próximo turno — não
   escreva "0h" achando que meia hora não conta.

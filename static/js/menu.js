@@ -2,11 +2,6 @@
 //  menu.js  —  usado em menu.html
 // ═══════════════════════════════════════
 let selectedCampaign = null;
-let isNewCampaign    = false;
-let storyMode        = 'custom';
-// O jogador já tem campanhas salvas? Muda a dica do botão "Iniciar Sessão"
-// entre "escolha uma à esquerda" e "crie uma nova".
-let _temCampanhas    = false;
 
 // ── Init ──
 document.addEventListener('DOMContentLoaded', () => {
@@ -17,26 +12,48 @@ document.addEventListener('DOMContentLoaded', () => {
   // Vale também para a lista de reserva do HTML, caso ela venha a incluir o
   // modelo padrão um dia. Sem a chave salva, não há como saber o ID real.
   const _sel = document.getElementById('model-select');
-  if (_sel) _aplicarModeloPadrao(_sel);
+  if (_sel) {
+    const guardado = _modeloGuardado(_sel);
+    if (guardado) { _sel.value = guardado; _modeloEscolhidoPeloUsuario = true; }
+    else _aplicarModeloPadrao(_sel);
+  }
   loadGeminiModels();
-  mostrarRotuloCompletoDoModelo();
+  atualizarMestre();
 
-  document.getElementById('new-campaign-name')?.addEventListener('input', function() {
-    const val = this.value.trim();
-    if (val) selectCampaign(val, true);
-    else     { selectedCampaign = null; atualizarEstadoInicio(); }
+  document.getElementById('marca-d20').innerHTML      = Pecas.d20();
+  document.getElementById('peca-nova').innerHTML      = Pecas.vazio(_ICONES.mais);
+  document.getElementById('peca-importar').innerHTML  = Pecas.vazio(_ICONES.importar);
+  _recolherAtalhos();
+
+  const mestre = document.getElementById('mestre-overlay');
+  mestre?.addEventListener('mousedown', e => { if (e.target === mestre) fecharMestre(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !mestre || mestre.classList.contains('hidden')) return;
+    // O aviso de "Apagar a chave" abre por cima: o Esc é dele.
+    if (document.getElementById('dialog-overlay')?.classList.contains('hidden')) fecharMestre();
   });
-
-  atualizarEstadoInicio();   // dica correta já no primeiro quadro da página
 
   document.getElementById('import-overlay')?.addEventListener('click', function(e) {
     if (e.target === this) closeImportModal();
   });
 });
 
+// O utils.js põe a engrenagem e o "Como jogar" soltos na tela. No menu eles
+// moram na barra de cima, ao lado de "Sair". Ele os cria no mesmo
+// DOMContentLoaded, por isso a espera.
+function _recolherAtalhos() {
+  setTimeout(() => {
+    const barra = document.getElementById('topo-atalhos');
+    ['settings-fixed-wrapper', 'guide-fixed-wrapper'].forEach(id => {
+      const el = document.getElementById(id);
+      if (barra && el) barra.prepend(el);
+    });
+  }, 0);
+}
+
 // ── Logout ──
 async function logout() {
-  const ok = await showConfirm('Sair da conta', 'Você será desconectado.', 'warning', 'Sair');
+  const ok = await showConfirm('Sair da conta?', 'As suas campanhas ficam guardadas.', 'warning', 'Sair', { icone: 'sair', cancelar: 'Ficar' });
   if (!ok) return;
   try { await authFetch(`${API}/api/session/end`, { method: 'POST' }); } catch (_) {}
   clearTokens();
@@ -45,9 +62,42 @@ async function logout() {
 }
 
 // ═══════════════════════════════════════
-//  Campanhas
+//  Campanhas: a prateleira e o palco
 // ═══════════════════════════════════════
-let _listaJaEntrou = false;
+//
+// Cada campanha é uma peça na prateleira; a escolhida aparece grande no palco,
+// com o grupo em cima, o que aconteceu por último e o botão de continuar. A
+// mais recente já vem escolhida: abrir o menu e continuar é um clique só.
+let _campanhas       = [];
+let _listaJaEntrou   = false;
+
+const _ICONES = {
+  lugar:   '<path d="M12 21c-4-5-6.5-8-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 13 16 16 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  hora:    '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3.5 2"/>',
+  capitulo:'<path d="M6 21V4h12l-3 4 3 4H6"/>',
+  editar:  '<path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM14 6.5l3.5 3.5"/>',
+  apagar:  '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>',
+  mais:    '<path d="M12 5v14M5 12h14"/>',
+  importar:'<path d="M12 4v11M7.5 11l4.5 4.5L16.5 11M4 17v3h16v-3"/>',
+};
+const _icone = nome => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${_ICONES[nome]}</svg>`;
+
+const _txt = s => String(s ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const _GENEROS = {
+  fantasia: 'Fantasia', dark_fantasy: 'Dark fantasy', romance: 'Romance', horror: 'Horror',
+  misterio: 'Mistério', scifi: 'Sci-fi', faroeste: 'Faroeste',
+};
+
+function _romano(n) {
+  let resto = Math.max(1, Math.floor(Number(n) || 1)), saida = '';
+  [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]
+    .forEach(([v, r]) => { while (resto >= v) { saida += r; resto -= v; } });
+  return saida;
+}
+
+const _ehNumero = v => Number.isFinite(v);
 
 async function loadCampaigns() {
   const list = document.getElementById('campaign-list');
@@ -58,159 +108,269 @@ async function loadCampaigns() {
     // renovação, ou quem levou um 401 do próprio endpoint.
     if (res.status === 401) return;
     const data = await res.json();
-
-    _temCampanhas = data.length > 0;
-    atualizarEstadoInicio();
-
-    if (!data.length) {
-      list.innerHTML = '<div style="padding:12px 14px;font-size:12px;color:var(--text-muted);font-style:italic;">Nenhuma campanha salva.</div>';
-      return;
-    }
-
-    // Escapa o nome para uso seguro como argumento de string JS dentro
-    // de um atributo onclick="" (apóstrofo/aspas/<>& quebravam o handler).
-    const jsAttr = s => String(s)
-      .replace(/\\/g, '\\\\').replace(/'/g, "\\'")
-      .replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-      .replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const txt = s => String(s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-    // Na primeira carga as campanhas entram uma a uma (--i dá o atraso);
-    // recarregar a lista depois de salvar ou apagar não repete a entrada.
-    const entra = !_listaJaEntrou;
-    _listaJaEntrou = true;
-    list.innerHTML = data.map((c, i) => {
-      const nA = jsAttr(c.name), nT = txt(c.name);
-      return `
-      <div class="campaign-item${entra ? ' campanha-entra' : ''}"${entra ? ` style="--i:${i}"` : ''}
-           onclick="selectCampaign('${nA}', false)" id="ci-${CSS.escape(c.name)}">
-        <div>
-          <div class="campaign-item-name">${nT}</div>
-          <div class="campaign-item-meta">Cap.${c.chapter||1} · ${c.characters||0} personagens · ${c.events||0} eventos</div>
-        </div>
-        <div style="display:flex;gap:5px;flex-shrink:0;">
-          <button class="campaign-item-edit" onclick="openEditCampaign(event,'${nA}')" title="Editar campanha">✎</button>
-          <button class="campaign-item-del" onclick="deleteCampaign(event,'${nA}')" title="Deletar">✕</button>
-        </div>
-      </div>`;
-    }).join('');
-
+    if (!Array.isArray(data)) throw new Error(data.error || 'resposta inesperada');
+    _campanhas = data;
   } catch (e) {
-    list.innerHTML = '<div style="padding:12px;color:var(--red);font-size:12px;">Erro ao conectar com o servidor.</div>';
-    atualizarEstadoInicio();
-  }
-}
-
-// Onde está a lista de campanhas em relação ao botão? No desktop o livro abre
-// em duas páginas e ela fica À ESQUERDA; no mobile as páginas empilham e ela
-// fica ACIMA. Medimos a posição real em vez de fixar uma largura de corte —
-// assim a frase continua verdadeira se o CSS mudar de breakpoint.
-function _ondeEstaALista() {
-  const lista = document.getElementById('campaign-list');
-  const btn   = document.getElementById('start-btn');
-  if (!lista || !btn) return 'esquerda';
-  const l = lista.getBoundingClientRect();
-  const b = btn.getBoundingClientRect();
-  return (l.right <= b.left + 1) ? 'esquerda' : 'acima';
-}
-
-// Único lugar que liga/desliga o botão "Iniciar Sessão" — e que diz POR QUE,
-// quando ele está travado. Antes o botão só ficava cinza, sem explicação, e
-// parecia defeito para quem ainda não tinha escolhido uma campanha.
-function atualizarEstadoInicio() {
-  const btn  = document.getElementById('start-btn');
-  const hint = document.getElementById('start-hint');
-  if (!btn) return;
-
-  btn.disabled = !selectedCampaign;
-
-  if (!hint) return;
-
-  if (selectedCampaign) {
-    hint.style.color  = 'var(--text-muted)';
-    hint.style.cursor = 'default';
-    hint.removeAttribute('role');
-    hint.textContent  = `Pronto para jogar “${selectedCampaign}”.`;
+    _campanhas = [];
+    list.innerHTML = '';
+    _contarCampanhas('Sem conexão');
+    document.querySelector('.tb-menu').classList.add('sem-campanhas');
+    _palcoVago('Não deu para buscar as suas campanhas',
+      'O servidor não respondeu. As suas histórias continuam guardadas.',
+      '<button type="button" class="tb-botao cheio" onclick="loadCampaigns()">Tentar de novo</button>');
     return;
   }
 
-  // Travado: além de dizer o que falta, a própria frase leva até lá — no
-  // mobile a lista fica longe, fora da tela, e apontar não bastaria.
-  const acima = _ondeEstaALista() === 'acima';
-  const onde  = acima ? 'acima nesta página' : 'na página à esquerda';
-  const seta  = acima ? '↑' : '↞';
+  const n = _campanhas.length;
+  document.querySelector('.tb-menu').classList.toggle('sem-campanhas', n === 0);
+  _contarCampanhas(n === 0 ? 'Nenhuma campanha ainda' : n === 1 ? '1 campanha guardada' : `${n} campanhas guardadas`);
 
-  hint.style.color      = 'var(--ink-user)';
-  hint.style.cursor     = 'pointer';
-  hint.style.textDecoration = 'underline dotted';
-  hint.setAttribute('role', 'button');
-  hint.textContent = _temCampanhas
-    ? `${seta} Escolha uma campanha ${onde} para começar.`
-    : `${seta} Crie uma campanha nova ou importe um arquivo ${onde} para começar.`;
+  // A escolha sobrevive a recarregar a lista; a que sumiu dá lugar à mais
+  // recente (a lista vem da última jogada para a mais antiga).
+  if (!_campanhas.some(c => c.name === selectedCampaign)) selectedCampaign = n ? _campanhas[0].name : null;
+
+  // Na primeira carga as peças entram uma a uma (--i dá o atraso); recarregar
+  // a lista depois de salvar ou apagar não repete a entrada.
+  const entra = !_listaJaEntrou;
+  _listaJaEntrou = true;
+  list.innerHTML = _campanhas.map((c, i) => `
+      <button type="button" class="campaign-item${entra ? ' campanha-entra' : ''}"${entra ? ` style="--i:${i}"` : ''}
+              onclick="selectCampaign(_campanhas[${i}].name)">
+        ${Pecas.svg(c.genero, c.name, { esp: 17, anel: true })}
+        <span class="campaign-item-name">${_txt(c.name)}</span>
+        <span class="campaign-item-meta">cap. ${_romano(c.chapter)}${_ehNumero(c.dia) ? ` · dia ${c.dia}` : ''}</span>
+      </button>`).join('');
+  _marcarEscolhida();
+  desenharPalco(entra);
 }
 
-// Toque/clique na dica rola até o que está faltando.
-function irParaAsCampanhas() {
-  if (selectedCampaign) return;
-  const alvo = _temCampanhas
-    ? document.querySelector('.campaign-item') || document.getElementById('campaign-list')
-    : document.querySelector('.bottom-actions button') || document.getElementById('campaign-list');
-  alvo?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+function _contarCampanhas(texto) {
+  const alvo = document.getElementById('menu-contagem');
+  if (alvo) alvo.textContent = texto;
 }
 
-// O livro troca de layout ao girar o aparelho ou redimensionar a janela:
-// a frase precisa acompanhar ("acima" ⇄ "à esquerda").
-let _reavaliarDica = null;
-window.addEventListener('resize', () => {
-  clearTimeout(_reavaliarDica);
-  _reavaliarDica = setTimeout(atualizarEstadoInicio, 150);
-});
+function _marcarEscolhida() {
+  document.querySelectorAll('#campaign-list .campaign-item').forEach((el, i) => {
+    const sim = _campanhas[i]?.name === selectedCampaign;
+    el.classList.toggle('selected', sim);
+    el.setAttribute('aria-pressed', String(sim));
+  });
+}
 
-function selectCampaign(name, isNew) {
-  selectedCampaign = name;
-  isNewCampaign    = isNew;
-  document.querySelectorAll('.campaign-item').forEach(el => el.classList.remove('selected'));
-  if (!isNew) {
-    document.getElementById(`ci-${CSS.escape(name)}`)?.classList.add('selected');
+function _palcoVago(titulo, texto, botoes) {
+  const palco = document.getElementById('palco');
+  palco.classList.remove('troca');
+  palco.innerHTML = `
+    <div class="tb-painel tb-vago">
+      ${Pecas.svg('fantasia')}
+      <h2>${titulo}</h2>
+      <p>${texto}</p>
+      <div class="tb-acoes">${botoes}</div>
+    </div>`;
+}
+
+function _cartaoDoHeroi(h, i) {
+  const temVida = _ehNumero(h.vida) && h.vida_max > 0;
+  const parte = temVida ? Math.min(1, h.vida / h.vida_max) : 0;
+  const grau = parte <= .25 ? ' class="critica"' : parte <= .5 ? ' class="baixa"' : '';
+  return `
+        <div class="tb-heroi" title="${_txt(h.nome)}${h.papel ? `, ${_txt(h.papel)}` : ''}">
+          <span class="tb-rosto" style="background:${Pecas.rosto(i)}">${_txt(h.nome.charAt(0).toUpperCase())}</span>
+          <span class="tb-heroi-texto">
+            <span class="tb-heroi-nome"><b>${_txt(h.nome)}</b>${h.papel ? ` <i>${_txt(h.papel)}</i>` : ''}</span>
+            ${temVida ? `<span class="tb-vida" aria-label="Vida ${h.vida} de ${h.vida_max}"><span class="tb-vida-fundo"><i${grau} style="width:${Math.round(parte * 100)}%"></i></span>${h.vida}/${h.vida_max}</span>` : ''}
+          </span>
+        </div>`;
+}
+
+// A campanha escolhida, em destaque. `troca` anima a entrada.
+function desenharPalco(troca = false) {
+  const palco = document.getElementById('palco');
+  if (!palco) return;
+  const c = _campanhas.find(x => x.name === selectedCampaign);
+  if (!c) {
+    _palcoVago('A mesa está pronta',
+      'Crie a sua primeira campanha, do zero ou com a ajuda da IA. Se a história começou em outro chat, dá para trazê-la para cá.',
+      `<button type="button" class="tb-botao tb-ouro" onclick="openWizard()">Criar campanha</button>
+       <button type="button" class="tb-botao" onclick="openImportModal()">${_icone('importar')}Importar</button>`);
+    atualizarMestre();
+    return;
   }
-  atualizarEstadoInicio();
+
+  const grupo = Array.isArray(c.grupo) ? c.grupo : [];
+  const dados = [
+    c.location ? `<span class="tb-lugar" title="${_txt(c.location)}">${_icone('lugar')}<b>${_txt(c.location)}</b></span>` : '',
+    _ehNumero(c.dia) ? `<span>${_icone('hora')}Dia ${c.dia}${_ehNumero(c.hora) ? `, ${c.hora}h${String(c.minutos || 0).padStart(2, '0')}` : ''}</span>` : '',
+    `<span>${_icone('capitulo')}Capítulo ${_romano(c.chapter)}</span>`,
+    `<span class="tb-genero">${_GENEROS[c.genero] || 'Fantasia'} · ${c.dnd ? 'regras de D&amp;D' : 'narrativa livre'}</span>`,
+  ].join('');
+  const m = c.missao;
+  const missao = m ? `
+        <div class="tb-missao">
+          <small>Missão em andamento${m.total ? `, ${m.feitos} de ${m.total} objetivos` : ''}${m.outras ? `, e mais ${m.outras}` : ''}</small>
+          <b>${_txt(m.titulo)}</b>
+        </div>` : '';
+
+  palco.innerHTML = `
+    <div class="tb-palco-peca">${Pecas.svg(c.genero, c.name, { esp: 7, grupo })}</div>
+    <section class="tb-painel tb-palco-ficha" aria-label="Campanha escolhida">
+      <header>
+        <span class="tb-rotulo">${c === _campanhas[0] ? 'Última que você jogou' : 'Campanha escolhida'}</span>
+        <h2${c.name.length > 26 ? ' class="longo"' : ''}>${_txt(c.name)}</h2>
+      </header>
+      <div class="tb-dados">${dados}</div>
+      <p class="tb-ultimo">${_txt(c.ultimo || 'Uma história que ainda vai começar.')}</p>
+      ${grupo.length || missao ? `<div class="tb-grupo${grupo.length > 3 ? ' cheio' : ''}">${grupo.map(_cartaoDoHeroi).join('')}${missao}</div>` : ''}
+      <p id="nota-chave" class="tb-nota-chave hidden">O Mestre precisa de uma chave de IA para narrar. <button type="button" onclick="abrirMestre()">Colocar a chave</button></p>
+      <div class="tb-acoes">
+        <button type="button" id="start-btn" class="tb-botao tb-ouro" onclick="startSession()">${_rotuloDeInicio(c)}</button>
+        <button type="button" class="tb-botao" onclick="openEditCampaign(event, selectedCampaign)">${_icone('editar')}Editar</button>
+        <button type="button" class="tb-botao perigo" onclick="deleteCampaign(event, selectedCampaign)">${_icone('apagar')}Apagar</button>
+      </div>
+    </section>`;
+  palco.classList.remove('troca');
+  if (troca) { void palco.offsetWidth; palco.classList.add('troca'); if (window.Anim) window.Anim.palco(palco); }
+  atualizarMestre();
 }
 
-function toggleNewCampaign() {
-  openWizard();
+function _rotuloDeInicio(c) { return c && c.has_history === false ? 'Começar' : 'Continuar'; }
+
+function selectCampaign(name) {
+  if (name === selectedCampaign) return;
+  selectedCampaign = name;
+  _marcarEscolhida();
+  desenharPalco(true);
 }
 
 async function deleteCampaign(e, name) {
   e.stopPropagation();
   const ok = await showConfirm(
-    'Deletar Campanha',
-    `<strong style="color:var(--text)">"${name}"</strong> será permanentemente apagada.`,
-    'danger', 'Deletar'
+    'Apagar campanha?',
+    `<strong>${_txt(name)}</strong> será apagada para sempre, com a história e as fichas.`,
+    'danger', 'Apagar', { icone: 'lixeira' }
   );
   if (!ok) return;
   await authFetch(`${API}/api/campaigns/${encodeURIComponent(name)}`, { method: 'DELETE' });
-  if (selectedCampaign === name) { selectedCampaign = null; atualizarEstadoInicio(); }
+  // A peça cai da mesa.
+  if (window.Anim) {
+    const i = _campanhas.findIndex(c => c.name === name);
+    await window.Anim.tirarPeca(document.querySelectorAll('#campaign-list .campaign-item')[i]);
+  }
+  if (selectedCampaign === name) selectedCampaign = null;
   loadCampaigns();
 }
 
-function setStoryMode(mode) {
-  storyMode = mode;
+// ═══════════════════════════════════════
+//  Ajustes do Mestre: o modelo e as chaves
+// ═══════════════════════════════════════
+let _focoAntesDoMestre = null;
+
+function abrirMestre() {
+  _focoAntesDoMestre = document.activeElement;
+  desenharModelos();
+  document.getElementById('mestre-overlay').classList.remove('hidden');
+  const falta = _chaveQueFalta();
+  (falta ? document.getElementById(`${falta}-api-key-input`)
+         : document.querySelector('#modelos input:checked'))?.focus();
+  document.querySelector('#modelos input:checked')?.closest('label').scrollIntoView({ block: 'nearest' });
+}
+
+function fecharMestre() {
+  document.getElementById('mestre-overlay').classList.add('hidden');
+  // A chave é gravada com um atraso depois da última tecla: fechar logo em
+  // seguida não pode perdê-la.
+  if (typeof salvarChavesNoServidor === 'function') salvarChavesNoServidor();
+  atualizarMestre();
+  if (_focoAntesDoMestre && document.contains(_focoAntesDoMestre)) _focoAntesDoMestre.focus();
+}
+
+// "★ Gemini 3.1 Flash-Lite — 15 RPM / 500 RPD" → nome, cota e se é o sugerido.
+function _lerModelo(op) {
+  const texto = op.textContent.trim();
+  const [nome, cota = ''] = texto.replace(/^★\s*/, '').split(/\s+—\s+/);
+  const n = cota.match(/([\d.,]+K?)\s*RPM\s*\/\s*([\d.,]+K?)\s*RPD/i);
+  const mil = v => v.replace(/([\d.,]+)K/i, (_, x) => `${x.replace('.', ',')} mil`);
+  let nota = n ? `${mil(n[1])} pedidos por minuto, ${mil(n[2])} por dia` : cota;
+  if (!nota && op.value.startsWith('deepseek:')) nota = 'usa a chave da DeepSeek';
+  return { nome, nota, sugerido: texto.startsWith('★') };
+}
+
+// Os cartões espelham o <select>, que continua sendo quem guarda a escolha.
+function desenharModelos() {
+  const sel = document.getElementById('model-select');
+  const alvo = document.getElementById('modelos');
+  if (!sel || !alvo) return;
+  const cartao = op => {
+    const m = _lerModelo(op);
+    return `
+      <label class="tb-modelo">
+        <input type="radio" name="modelo" value="${_txt(op.value)}"${op.value === sel.value ? ' checked' : ''} onchange="escolherModelo(this.value)">
+        <span class="tb-modelo-texto"><b>${_txt(m.nome)}</b>${m.nota ? `<small>${_txt(m.nota)}</small>` : ''}</span>
+        ${m.sugerido ? '<span class="tb-selo ouro">sugerido</span>' : ''}
+      </label>`;
+  };
+  alvo.innerHTML = Array.from(sel.querySelectorAll('optgroup')).map(g => {
+    const ops = Array.from(g.querySelectorAll('option')).filter(o => !o.disabled);
+    return ops.length ? `<h3>${_txt(g.label)}</h3>${ops.map(cartao).join('')}` : '';
+  }).join('');
+}
+
+function escolherModelo(valor) {
+  const sel = document.getElementById('model-select');
+  sel.value = valor;
+  onModelChange();
+  try { localStorage.setItem('rpg_modelo', valor); } catch (_) {}
+  atualizarMestre();
+}
+
+// O modelo que o jogador escolheu da última vez, se ainda existe na lista. Ele
+// saiu da vista (mora nos Ajustes), então não pode voltar ao padrão sozinho.
+function _modeloGuardado(sel) {
+  let id = null;
+  try { id = localStorage.getItem('rpg_modelo'); } catch (_) {}
+  return id && Array.from(sel.options).some(o => o.value === id) ? id : null;
+}
+
+// Qual chave falta para o modelo escolhido; null quando não falta, ou quando o
+// servidor ainda não disse.
+function _chaveQueFalta() {
+  if (!window._chavesConhecidas) return null;
+  const val = document.getElementById('model-select')?.value || '';
+  if (val.startsWith('ollama:')) return null;
+  const qual = val.startsWith('deepseek:') ? 'deepseek' : 'google';
+  return window._chavesDefinidas?.[qual] ? null : qual;
+}
+
+// O botão "Mestre" no alto: quem narra ou, se faltar, o aviso da chave.
+function atualizarMestre() {
+  const btn = document.getElementById('mestre-btn');
+  const sel = document.getElementById('model-select');
+  if (!btn || !sel) return;
+  const falta = _chaveQueFalta();
+  const op = sel.options[sel.selectedIndex];
+  btn.classList.toggle('falta', !!falta);
+  document.getElementById('mestre-nome').textContent = falta
+    ? 'Falta a chave do Mestre'
+    : `Mestre: ${op ? _lerModelo(op).nome : 'escolher'}`;
+  document.getElementById('nota-chave')?.classList.toggle('hidden', !falta);
 }
 
 // ═══════════════════════════════════════
 //  Iniciar sessão → redireciona para game.html
 // ═══════════════════════════════════════
-async function startSession() {
-  if (!selectedCampaign) {
-    // Rede de segurança: o botão fica travado nesse caso, mas se ele for
-    // acionado por outro caminho (teclado, script), o jogador ouve o motivo
-    // em vez de clicar no vazio.
-    atualizarEstadoInicio();
-    if (window.showToast) showToast('Escolha uma campanha na página à esquerda antes de iniciar.');
-    return;
+// A câmera mergulha na peça da campanha, e o jogo abre dali (animacoes.js).
+async function irParaOJogo() {
+  if (window.Anim && animacoesLigadas()) {
+    document.body.classList.add('tb-saindo');
+    await window.Anim.mergulhar(document.querySelector('#palco .peca'), selectedCampaign);
   }
+  window.location.href = '/game.html';
+}
+
+async function startSession() {
+  if (!selectedCampaign) return;
   const btn = document.getElementById('start-btn');
+  const rotulo = btn.textContent;
   btn.disabled    = true;
   btn.textContent = 'Iniciando...';
 
@@ -246,13 +406,11 @@ async function startSession() {
       conversation_history: data.conversation_history || [],
     }));
 
-    // O jogo é a próxima página do livro: vira a folha, em vez de fechar a
-    // capa e abrir de novo.
-    await virarParaOutraPagina('/game.html', 1);
+    await irParaOJogo();
 
   } catch (e) {
     btn.disabled    = false;
-    btn.textContent = 'Iniciar Sessão';
+    btn.textContent = rotulo;
     await showAlert('Erro ao iniciar sessão', e.message, 'danger');
   }
 }
@@ -314,6 +472,15 @@ function _aplicarModeloPadrao(sel) {
   return true;
 }
 
+// A escolha guardada pode não estar na lista de reserva e aparecer só na que
+// vem do Google: por isso ela é lida de novo aqui, sem conferir a lista.
+function _escolhaGuardada() {
+  let id = null;
+  try { id = localStorage.getItem('rpg_modelo'); } catch (_) {}
+  if (id) _modeloEscolhidoPeloUsuario = true;
+  return id;
+}
+
 async function loadGeminiModels() {
   const sel    = document.getElementById('model-select');
   const status = document.getElementById('apikeys-status');
@@ -351,7 +518,7 @@ async function loadGeminiModels() {
     }
 
     // Preserva a escolha atual, se o modelo ainda existir na lista nova.
-    const escolhido = sel.value;
+    const escolhido = _escolhaGuardada() || sel.value;
 
     // As opções não-Google (DeepSeek, Ollama) continuam vindo do HTML.
     Array.from(sel.querySelectorAll('optgroup')).forEach(g => {
@@ -397,7 +564,8 @@ async function loadGeminiModels() {
     }
 
     _modelosCarregados = true;
-    mostrarRotuloCompletoDoModelo();
+    desenharModelos();
+    atualizarMestre();
     if (status) {
       status.style.color = 'var(--green)';
       status.textContent = `${data.models.length} modelos disponíveis para a sua chave.`;
@@ -419,15 +587,15 @@ function onModelChange() {
   const sel    = document.getElementById('model-select');
   const val    = sel.value;
   const status = document.getElementById('ollama-status');
-  mostrarRotuloCompletoDoModelo();
   if (val.startsWith('ollama:')) {
     const name   = val.replace('ollama:','').split(':')[0];
     const good   = ['qwen2.5','llama3.2','mistral','qwen3','deepseek'].some(g => name.toLowerCase().includes(g));
     status.style.color = good ? 'var(--green)' : 'var(--gold-dim)';
     status.textContent = good ? `"${name}" tem bom suporte a tool calling.` : `Aviso: "${name}" pode ter suporte limitado.`;
   } else if (val.startsWith('deepseek:')) {
-    status.style.color = 'var(--blue)';
-    status.textContent = 'Requer DEEPSEEK_API_KEY no servidor.';
+    status.textContent = '';
+  } else {
+    status.textContent = '';
   }
 }
 
@@ -512,20 +680,23 @@ function setImportTheme(theme) {
     document.getElementById('import-regras-dica')?.classList.toggle('hidden', pode);
   }
   document.querySelectorAll('.import-tab').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.theme === theme);
+    btn.setAttribute('aria-pressed', String(btn.dataset.theme === theme));
   });
+  Oficina.placaDoGenero('import-disco', theme);
   document.getElementById('import-prompt-text').textContent = getImportPrompt(theme);
   // Reseta feedback de cópia
   const copyBtn = document.getElementById('copy-prompt-btn');
-  if (copyBtn) { copyBtn.textContent = 'Copiar'; copyBtn.style.color = ''; copyBtn.style.borderColor = ''; }
+  if (copyBtn) { copyBtn.textContent = 'Copiar'; copyBtn.classList.remove('feito'); }
 }
 
 function openImportModal() {
   document.getElementById('import-json-input').value        = '';
   document.getElementById('import-campaign-name').value     = '';
   document.getElementById('import-json-status').textContent = '';
+  importConferido(null);
+  const generos = document.getElementById('import-generos');
+  if (!generos.childElementCount) generos.innerHTML = Oficina.colmeia(g => `setImportTheme('${g}')`, 'import-tab');
   document.getElementById('import-confirm-btn').disabled    = true;
-  document.getElementById('import-confirm-btn').style.opacity = '0.4';
   document.getElementById('import-overlay').classList.remove('hidden');
   // Preenche prompt com o gênero padrão (fantasia, com a caixa de regras de
   // D&D marcada) e reseta abas. Era 'dnd', de quando D&D era uma aba de
@@ -541,19 +712,31 @@ function copyImportPrompt() {
   const text = getImportPrompt(currentImportTheme);
   navigator.clipboard.writeText(text).then(() => {
     const btn = document.getElementById('copy-prompt-btn');
-    const old = btn.textContent;
-    btn.textContent       = 'Copiado!';
-    btn.style.color       = 'var(--green)';
-    btn.style.borderColor = 'var(--green)';
-    setTimeout(() => { btn.textContent = old; btn.style.color = ''; btn.style.borderColor = ''; }, 2000);
+    btn.textContent = 'Copiado!';
+    btn.classList.add('feito');
+    window.Anim?.carimbou(document.querySelector('.of-casa[data-casa="1"] .of-numero'));
+    setTimeout(() => { btn.textContent = 'Copiar'; btn.classList.remove('feito'); }, 2000);
   });
+}
+
+// O que veio no JSON, em três peças: quem, onde e o que aconteceu. Enquanto
+// não há um JSON que sirva, ficam apagadas.
+function importConferido(parsed) {
+  const caixa = document.getElementById('import-conferido');
+  const conta = v => Array.isArray(v) ? v.length : Object.keys(v || {}).length;
+  const antes = caixa.classList.contains('valido');
+  caixa.classList.toggle('valido', !!parsed);
+  document.querySelector('.of-casa[data-casa="2"]').classList.toggle('feita', !!parsed);
+  caixa.innerHTML = [['peao', 'personagens', parsed?.characters], ['alfinete', 'lugares', parsed?.locations], ['rolo', 'eventos', parsed?.events]]
+    .map(([icone, nome, v]) => `<div><span class="of-medalha">${Oficina.icone(icone, 24)}</span><b>${parsed ? conta(v) : '–'}</b><small>${nome}</small></div>`).join('');
+  if (parsed && !antes) window.Anim?.carimbou(document.querySelector('.of-casa[data-casa="2"] .of-numero'));
 }
 
 function onImportJsonChange() {
   const raw    = document.getElementById('import-json-input').value.trim();
   const status = document.getElementById('import-json-status');
   const btn    = document.getElementById('import-confirm-btn');
-  if (!raw) { status.textContent = ''; btn.disabled = true; btn.style.opacity = '0.4'; return; }
+  if (!raw) { status.textContent = ''; btn.disabled = true; importConferido(null); return; }
 
   const cleaned = raw.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/i,'').trim();
   try {
@@ -561,21 +744,23 @@ function onImportJsonChange() {
     const required = ['characters','locations','events','story_summary'];
     const missing  = required.filter(k => !(k in parsed));
     if (missing.length) {
-      status.style.color = 'var(--gold-dim)';
+      status.dataset.tom = '';
       status.textContent = `Atenção: JSON válido, mas faltam campos: ${missing.join(', ')}`;
     } else {
       const chars = Object.keys(parsed.characters||{}).length;
       const locs  = Object.keys(parsed.locations||{}).length;
       const evts  = (parsed.events||[]).length;
-      status.style.color = 'var(--green)';
+      status.dataset.tom = 'bom';
       status.textContent = `✓ JSON válido — ${chars} personagens, ${locs} locais, ${evts} eventos`;
     }
-    btn.disabled = false; btn.style.opacity = '1';
+    btn.disabled = false;
+    importConferido(parsed);
     document.getElementById('import-json-input').dataset.cleaned = cleaned;
   } catch (e) {
-    status.style.color = 'var(--red)';
+    status.dataset.tom = 'ruim';
     status.textContent = `✕ JSON inválido: ${e.message}`;
-    btn.disabled = true; btn.style.opacity = '0.4';
+    btn.disabled = true;
+    importConferido(null);
   }
 }
 
@@ -1074,37 +1259,14 @@ function wzRenderEquipChoices(i) {
   if (!char) return '';
   const def     = CLASS_EQUIP_CHOICES_WZ[char.classe] || CLASS_EQUIP_CHOICES_WZ['npc'];
   const choices = char._equipChoices || {};
-
-  // ── Grupos de escolha ──────────────────────────────────────────────────
-  const groupsHtml = (def.choices || []).map((group, g) => {
-    const sel = choices[g] ?? 0;
-    const btns = group.options.map((opt, o) => {
-      const active = sel === o;
-      return `<button onclick="wzSetEquipChoice(${i},${g},${o})" style="`+
-        `padding:4px 10px;border-radius:4px;border:1px solid ${active?'var(--ink-user)':'var(--page-edge)'};`+
-        `background:${active?'rgba(38,75,130,0.10)':'transparent'};color:${active?'var(--ink-user)':'var(--text-muted)'};`+
-        `cursor:pointer;font-size:11px;font-weight:${active?'700':'400'};white-space:nowrap;`+
-        `">${escHtml(opt.label)}</button>`;
-    }).join('');
-    return `<div style="margin-bottom:8px;">`+
-      `<div style="font-size:10px;color:var(--text-dim);margin-bottom:4px;font-weight:600;letter-spacing:0.05em;">${escHtml(group.label).toUpperCase()}</div>`+
-      `<div style="display:flex;gap:6px;flex-wrap:wrap;">${btns}</div>`+
-      `</div>`;
-  }).join('');
-
-  const fixedNames = (def.fixed || [])
-    .map(it => `${it.nome}${it.qtd > 1 ? ` ×${it.qtd}` : ''}`)
-    .join(', ');
-
-  const equipSection = (def.choices || []).length > 0
-    ? `<div style="border-top:1px solid var(--page-edge);padding-top:14px;margin-top:6px;">`+
-      `<span class="cwc-label" style="margin-bottom:10px;">Equipamentos Iniciais</span>`+
-      groupsHtml+
-      (fixedNames ? `<div style="font-size:10px;color:var(--text-dim);margin-top:2px;">+ fixos: ${fixedNames}</div>` : '')+
-      `</div>`
-    : '';
-
-  return equipSection;
+  if (!(def.choices || []).length) return '';
+  const grupos = def.choices.map((group, g) => `
+    <div class="of-escolha" role="group" aria-label="${escHtml(group.label)}"><span class="cwc-label">${escHtml(group.label)}</span>
+      <div class="of-opcoes">${group.options.map((opt, o) =>
+        `<button type="button" aria-pressed="${(choices[g] ?? 0) === o}" onclick="wzSetEquipChoice(${i},${g},${o})">${escHtml(opt.label)}</button>`).join('')}</div>
+    </div>`).join('');
+  const fixos = (def.fixed || []).map(it => escHtml(`${it.nome}${it.qtd > 1 ? ` ×${it.qtd}` : ''}`)).join(', ');
+  return Oficina.painel('mochila', 'Equipamento inicial', grupos + (fixos ? Oficina.nota(`Também leva: ${fixos}.`) : ''));
 }
 
 // Atualiza escolha de um grupo de equipamento e re-renderiza só esse painel
@@ -1353,114 +1515,30 @@ function wzRefreshSpellPanel(i) {
   if (el) el.innerHTML = wzBuildSpellPanel(i);
 }
 function wzBuildSpellPanel(i) {
-  const char     = wzChars[i];
+  const char = wzChars[i];
   if (!char) return '';
-  const loading   = char._spellLoading;
-  const results   = char._spellResults || [];
-  const query     = escHtml(char._spellQuery || '');
-  const rawQuery  = (char._spellQuery || '').trim();
-  const selected  = char._selectedSpells || [];
-  const lvlF      = char._spellLevelFilter;          // null | 0–9
+  const escolhidas = char._selectedSpells || [];
+  const nivel = char._spellLevelFilter;
   const { classe, maxLevel } = wzSpellQueryParams(char);
-  const scopeMsg  = classe
-    ? `Magias de <strong>${escHtml(classe)}</strong> até Nv.${maxLevel}`
-    : `Modo livre — qualquer magia até Nv.${maxLevel}`;
-
-  // ── Botões de filtro por nível ──────────────────────────────────────────
-  const lvlBtnStyle = (active) =>
-    `padding:3px 8px;border-radius:3px;border:1px solid ${active?'var(--ink-user)':'var(--page-edge)'};`+
-    `background:${active?'rgba(38,75,130,0.12)':'transparent'};color:${active?'var(--ink-user)':'var(--text-muted)'};`+
-    `cursor:pointer;font-size:10px;font-family:monospace;font-weight:${active?'700':'400'};`;
-  const allActive  = lvlF === null;
-  let levelBtns = `<button style="${lvlBtnStyle(allActive)}" `+
-    `onclick="wzChars[${i}]._spellLevelFilter=null;wzChars[${i}]._spellResults=[];wzDoSpellSearch(${i})">Todos</button>`;
-  levelBtns += `<button style="${lvlBtnStyle(lvlF===0)}" `+
-    `onclick="wzChars[${i}]._spellLevelFilter=0;wzChars[${i}]._spellResults=[];wzDoSpellSearch(${i})">C</button>`;
-  for (let n = 1; n <= maxLevel; n++) {
-    levelBtns += `<button style="${lvlBtnStyle(lvlF===n)}" `+
-      `onclick="wzChars[${i}]._spellLevelFilter=${n};wzChars[${i}]._spellResults=[];wzDoSpellSearch(${i})">${n}</button>`;
-  }
-
-  // ── Contagens e limites de magias (modo livre = sem limite) ───────────────
-  const _wzLimit       = char.freeMode ? null : getSpellLimit(char.classe, char.nivel);
-  const _wzCantripCnt  = selected.filter(s => s.nivel_magia === 0).length;
-  const _wzLeveledCnt  = selected.filter(s => s.nivel_magia > 0).length;
-
-  // ── Lista de resultados (agrupada por nível quando sem filtro e sem query) ──
-  const renderSpellRow = (sp) => {
-    const badge   = sp.nivel_magia === 0 ? 'C' : `${sp.nivel_magia}`;
-    const manaTag = sp.custo_mana > 0 ? ` · ${sp.custo_mana} mana` : '';
-    const has     = selected.some(s => s.nome.toLowerCase() === sp.nome.toLowerCase());
-    const isCantrip = sp.nivel_magia === 0;
-    const limitReached = !has && _wzLimit && (isCantrip ? _wzCantripCnt >= _wzLimit.maxCantrips : _wzLeveledCnt >= _wzLimit.maxSpells);
-    const regIdx  = _habInfoRegistry.length;
-    _habInfoRegistry.push((has || limitReached) ? null : () => { wzAddSpell(i, sp); document.getElementById('hab-info-popup')?.remove(); });
-    const spJson  = JSON.stringify(sp).replace(/"/g,'&quot;');
-    return `<div class="ed-search-result ${has?'ed-search-result-added':''}" onclick="showHabInfo(event,${spJson},${regIdx},${has},${limitReached})" style="cursor:pointer;">
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <span class="ed-spell-badge" style="min-width:22px;text-align:center;">${badge}</span>
-        <strong style="font-size:13px;">${escHtml(sp.nome)}</strong>
-        ${sp.dado?`<span style="font-family:monospace;font-size:10px;color:var(--text-muted);">${escHtml(sp.dado)}</span>`:''}
-        ${manaTag?`<span style="font-size:10px;color:var(--ink-user);">${manaTag}</span>`:''}
-        ${sp.concentracao?`<span style="font-size:9px;color:var(--text-muted);border:1px solid var(--page-edge);border-radius:2px;padding:0 3px;">conc.</span>`:''}
-        ${sp.ritual?`<span style="font-size:9px;color:var(--text-muted);border:1px solid var(--page-edge);border-radius:2px;padding:0 3px;">ritual</span>`:''}
-        ${has?`<span style="font-size:10px;color:var(--green);">✓</span>`:''}
-        ${limitReached&&!has?`<span style="font-size:9px;color:var(--ink-sys);border:1px solid currentColor;border-radius:2px;padding:0 3px;opacity:0.7;">limite</span>`:''}
-      </div>
-      <div style="font-size:11px;color:var(--text-dim);margin-top:3px;">${escHtml((sp.descricao||'').slice(0,100))}${(sp.descricao||'').length>100?'…':''}</div>
-    </div>`;
+  const limite  = char.freeMode ? null : getSpellLimit(char.classe, char.nivel);
+  const truques = escolhidas.filter(s => s.nivel_magia === 0).length;
+  const magias  = escolhidas.filter(s => s.nivel_magia > 0).length;
+  const linha = (sp) => {
+    const ja = escolhidas.some(s => s.nome.toLowerCase() === sp.nome.toLowerCase());
+    const noLimite = !ja && limite && (sp.nivel_magia === 0 ? truques >= limite.maxCantrips : magias >= limite.maxSpells);
+    _habInfoRegistry.push(ja || noLimite ? null : () => { wzAddSpell(i, sp); fecharHabInfo(); });
+    return Oficina.linhaDeMagia(sp, { ja, limite: noLimite, ver: _habInfoRegistry.length - 1 });
   };
-
-  let listHtml;
-  if (loading) {
-    listHtml = '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">Carregando magias...</div>';
-  } else if (results.length === 0) {
-    listHtml = `<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">
-      Nenhuma magia encontrada. Tente buscar pelo nome em inglês (ex: "fireball", "shield").
-    </div>`;
-  } else if (!rawQuery && lvlF === null) {
-    // Agrupa por nível quando navegando sem filtro
-    const groups = {};
-    results.forEach(sp => {
-      const k = sp.nivel_magia;
-      if (!groups[k]) groups[k] = [];
-      groups[k].push(sp);
-    });
-    const groupLabels = { 0: 'Cantrips (Nv. 0)' };
-    listHtml = Object.keys(groups).sort((a,b) => a-b).map(lvl => {
-      const label = groupLabels[lvl] || `Nível ${lvl}`;
-      return `<div style="margin-bottom:8px;">
-        <div style="font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;padding:4px 0 4px 2px;border-bottom:1px solid var(--page-edge);margin-bottom:4px;">${label}</div>
-        ${groups[lvl].map(renderSpellRow).join('')}
-      </div>`;
-    }).join('');
-    if (results.length >= 100) {
-      listHtml += `<div style="font-size:11px;color:var(--text-dim);font-style:italic;padding:6px 0;">
-        Mostrando ${results.length} magias — filtre por nível ou pesquise para ver mais.
-      </div>`;
-    }
-  } else {
-    listHtml = results.map(renderSpellRow).join('');
-  }
-
-  return `
-    <div>
-      <div style="font-size:11px;color:var(--ink-user);margin-bottom:8px;">${scopeMsg} · SRD Open5e${_wzLimit ? `<span style="font-size:10px;font-family:monospace;color:var(--text-muted);margin-left:8px;">| C: ${_wzCantripCnt}/${_wzLimit.maxCantrips} ${_wzLeveledCnt}/${_wzLimit.maxSpells}</span>` : ''}</div>
-      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">${levelBtns}</div>
-      <div style="display:flex;gap:8px;margin-bottom:8px;">
-        <input id="wz-spell-q-${i}" value="${query}" placeholder="Buscar magia (ex: fireball)..."
-          oninput="wzChars[${i}]._spellQuery=this.value;wzTriggerSpellSearch(${i})" style="flex:1;font-size:13px;">
-        <button class="clean-button" style="width:auto;padding:4px 10px;margin:0;font-size:12px;" onclick="wzDoSpellSearch(${i})">Buscar</button>
-      </div>
-      <div class="ed-search-results-list" style="max-height:300px;">${listHtml}</div>
-      ${selected.length ? `<div style="font-size:11px;color:var(--text-muted);margin-top:10px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
-        <strong>Selecionadas (${selected.length}):</strong>
-        ${selected.map(s => {
-          const safe = s.nome.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-          return `<span class="ed-spell-badge" style="display:inline-flex;align-items:center;gap:3px;">${escHtml(s.nome)}<button onclick="wzRemoveSpell(${i},'${safe}')" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:11px;padding:0;line-height:1;">✕</button></span>`;
-        }).join('')}
-      </div>` : ''}
-    </div>`;
+  return Oficina.buscaDeMagias({
+    escopo: classe ? `Magias de ${escHtml(classe)} até o ${maxLevel}º círculo` : `Qualquer magia até o ${maxLevel}º círculo`,
+    cota: Oficina.cota(limite, truques, magias),
+    filtros: Oficina.filtrosDeCirculo(nivel, maxLevel, v => `wzChars[${i}]._spellLevelFilter=${v};wzChars[${i}]._spellResults=[];wzDoSpellSearch(${i})`),
+    id: `wz-spell-q-${i}`, consulta: char._spellQuery,
+    digitar: `wzChars[${i}]._spellQuery=this.value;wzTriggerSpellSearch(${i})`, buscar: `wzDoSpellSearch(${i})`,
+    lista: Oficina.listaDeMagias(char._spellResults || [], linha,
+      { carregando: char._spellLoading, agrupar: !(char._spellQuery || '').trim() && nivel === null }),
+    depois: Oficina.escolhidas(escolhidas, nome => `wzRemoveSpell(${i},${nome})`),
+  });
 }
 function wzAddSpell(i, spell) {
   const char = wzChars[i];
@@ -1594,23 +1672,21 @@ function openWizard() {
   wzEvts  = [];
   wzMundo = edMundoDaCampanha({});
   wzMundoAberto = false;
-  // reset fields
-  ['wz-name','wz-summary','wz-scene','wz-location'].forEach(id => {
+  ['wz-name','wz-summary','wz-scene','wz-location','wz-ai-prompt'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
   document.getElementById('wz-type').value = 'fantasia';
   document.getElementById('wz-regras').value = 'dnd';
   ajustarRegrasAoGenero('wz-type', 'wz-regras', 'wz-regras-dica');
-  document.getElementById('wz-ai-toggle').checked = false;
-  document.getElementById('wz-ai-section').classList.add('hidden');
-  document.getElementById('wz-ai-hint').classList.remove('hidden');
-  document.getElementById('wz-locations-list').innerHTML = '';
-  document.getElementById('wz-events-list').innerHTML = '';
-  document.getElementById('wz-chars-list').innerHTML = '';
-  wzAtualizarLugares();
+  document.getElementById('wz-ai-status').textContent = '';
+  const dado = document.getElementById('wz-oraculo-dado');
+  if (!dado.childElementCount) dado.innerHTML = Pecas.d20();
+  wzRenderLocs();
+  wzRenderEvts();
   wzRenderStep();
   document.getElementById('wizard-overlay').classList.remove('hidden');
+  Oficina.trilha(document.querySelector('#wizard-box .wz-steps'));
   document.getElementById('wizard-scroll').scrollTop = 0;
 }
 
@@ -1618,19 +1694,214 @@ function closeWizard() {
   document.getElementById('wizard-overlay').classList.add('hidden');
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('wizard-overlay')?.addEventListener('click', e => {
-    if (e.target === document.getElementById('wizard-overlay')) closeWizard();
+// ═══════════════════════════════════════════════════════════════════
+//  O que a Nova campanha e o Editar campanha têm em comum
+// ═══════════════════════════════════════════════════════════════════
+// São a mesma mesa com dados diferentes: `wz` guarda em wzChars, wzLocs e
+// wzEvts; `ed`, em edChars, edLocs e edEvts. Os desenhos que se repetem são
+// do oficina.js.
+const RACAS_DE_JOGADOR = ['humano','elfo','anão','halfling','draconato','gnomo','meio-elfo','meio-orc','tiferino'];
+const ESTADOS_DO_PERSONAGEM = ['vivo','morto','desaparecido','preso','inconsciente','inimigo'];
+const maiuscula = (t) => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
+const opcoesDeClasse = (atual) => Object.entries(CLASS_DATA_WZ)
+  .map(([k, v]) => `<option value="${k}" ${atual === k ? 'selected' : ''}>${v.label}</option>`).join('');
+const opcoesDeAntecedente = (atual) => Object.keys(BACKGROUND_LIST_WZ)
+  .map(b => `<option value="${b}" ${atual === b ? 'selected' : ''}>${maiuscula(b)}</option>`).join('');
+const medalha = (rotulo, valor, id = '') => `<div class="of-numero-medalha"><b${id ? ` id="${id}"` : ''}>${valor}</b><small>${rotulo}</small></div>`;
+const pontosGastos = (rotulo, usados, total) =>
+  `${rotulo} <b class="${usados > total ? 'passou' : usados === total ? 'completo' : ''}">${usados}/${total}</b>`;
+
+function passosRender(ctx, passos, atual) {
+  passos.forEach(n => {
+    const dot = document.getElementById(`${ctx}-dot-${n}`);
+    if (!dot) return;
+    dot.classList.toggle('active', n === atual);
+    dot.classList.toggle('done', n < atual);
+    if (n === atual) dot.setAttribute('aria-current', 'step'); else dot.removeAttribute('aria-current');
   });
-});
+  Oficina.trilha(document.getElementById(`${ctx}-dot-1`).parentElement);
+}
+
+// ── O elenco e a ficha ─────────────────────────────────────────────
+// À esquerda uma peça por personagem; à direita a ficha de um. As outras
+// fichas ficam montadas e escondidas: trocar de pessoa não perde nada.
+const FICHA_CTX = {
+  wz: { lista: 'wzChars', todos: () => wzChars, genero: () => wzGenero(), tema: () => wzTema(), dnd: () => wzIsDnd(),
+        cartao: 'cwc-', corpo: 'cwc-body-', marcar: 'wzMarcarProtagonista', tirar: 'removeWzChar', novo: 'addWzChar()',
+        classeDe: p => p.classe, nivelDe: p => p.nivel, atual: null,
+        dndHtml: i => `<div id="wz-dnd-${i}" class="of-dnd">${wzBuildDndSectionHtml(i)}</div>`,
+        generoHtml: (i, p) => wzRenderCampos(i, THEME_CHAR_FIELDS[wzTema()], p.extras, 'extras') },
+  ed: { lista: 'edChars', todos: () => edChars, genero: () => edGenero(), tema: () => edTema(), dnd: () => edIsDnd(),
+        cartao: 'ed-cc-', corpo: 'ed-cb-', marcar: 'edMarcarProtagonista', tirar: 'removeEditChar', novo: 'addEditChar()',
+        classeDe: p => p.sheet?.classe, nivelDe: p => p.sheet?.nivel, atual: null,
+        dndHtml: i => `<div id="ed-dnd-sections-${i}" class="of-dnd">${edBuildDndSections(i)}</div>`,
+        generoHtml: () => '' },
+};
+
+// Uma linha sobre a pessoa: a classe e o nível, com D&D; sem, o que ela é.
+function fichaSobre(c, p) {
+  if (c.dnd()) {
+    const classe = c.classeDe(p);
+    if (!classe) return p.role || '';
+    const nome = CLASS_DATA_WZ[classe]?.label || maiuscula(classe);
+    return classe === 'npc' ? (p.role || nome) : `${nome}, nível ${c.nivelDe(p) || 1}`;
+  }
+  return p.role || p.extras?.[THEME_CHAR_FIELDS[c.tema()]?.primary] || '';
+}
+
+function fichasRender(ctx) {
+  const c = FICHA_CTX[ctx], todos = c.todos();
+  c.atual = Oficina.umAberto(todos, c.atual);
+  document.getElementById(`${ctx}-chars-list`).innerHTML = todos.map((p, i) => fichaHtml(ctx, p, i)).join('');
+  const vazio = document.getElementById(`${ctx}-chars-empty`);
+  vazio.classList.toggle('hidden', todos.length > 0);
+  if (!todos.length && !vazio.childElementCount) {
+    vazio.innerHTML = Oficina.vaga('peao', 'A primeira peça da mesa', 'Comece por quem você vai jogar', c.novo);
+  }
+  elencoRender(ctx);
+}
+
+function elencoRender(ctx) {
+  const c = FICHA_CTX[ctx], todos = c.todos(), meta = partyMeta(c.tema());
+  document.getElementById(`${ctx}-elenco`).innerHTML = Oficina.elenco(todos.map(p => ({
+    nome: p.name, sobre: fichaSobre(c, p), voce: p.protagonista,
+    selo: p.protagonista ? 'você' : p.isParty ? meta.badge.toLowerCase() : '',
+  })), todos.indexOf(c.atual), i => `fichaEscolher('${ctx}',${i})`);
+}
+
+function fichaEscolher(ctx, i) {
+  const c = FICHA_CTX[ctx], todos = c.todos();
+  if (!todos[i]) return;
+  const antes = todos.indexOf(c.atual);
+  todos.forEach((p, j) => {
+    p._open = j === i;
+    document.getElementById(c.cartao + j).classList.toggle('hidden', j !== i);
+  });
+  c.atual = todos[i];
+  elencoRender(ctx);
+  if (antes !== i) window.Anim?.fichaChega(document.getElementById(c.cartao + i), i > antes ? 1 : -1);
+}
+
+// Alguém novo na mesa: a peça cai no elenco, a ficha abre ao lado e o nome já
+// pode ser escrito.
+function fichaNovaChegou(ctx) {
+  const c = FICHA_CTX[ctx], i = c.todos().indexOf(c.atual);
+  const peca = document.querySelector(`#${ctx}-elenco .of-quem[data-i="${i}"]`);
+  peca?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  window.Anim?.pecaNova(peca);
+  window.Anim?.fichaChega(document.getElementById(c.cartao + i), 1);
+  document.querySelector(`#${c.corpo}${i} input`)?.focus({ preventScroll: true });
+}
+
+function fichaNome(ctx, i, nome) {
+  const c = FICHA_CTX[ctx];
+  c.todos()[i].name = nome;
+  const cabeca = document.querySelector(`#${c.cartao}${i} .cwc-header`);
+  cabeca.querySelector('.cwc-nome').textContent = nome || `Personagem ${i + 1}`;
+  cabeca.querySelector('.ms-rosto').outerHTML = Mesa.rosto(nome || '?');
+  elencoRender(ctx);
+}
+
+function fichaHtml(ctx, p, i) {
+  const c = FICHA_CTX[ctx], campo = Oficina.campo, meta = partyMeta(c.tema()), genero = c.genero();
+  const eu = `${c.lista}[${i}]`, sobre = fichaSobre(c, p);
+  const texto = (rotulo, id, dica, extra = '') => campo(rotulo,
+    `<textarea ${extra} rows="3" onchange="${eu}.${id}=this.value" placeholder="${dica}">${escHtml(p[id] || '')}</textarea>`, 'inteiro');
+  const identidade = `<div class="of-campos">
+    ${campo('Nome', `<input value="${escHtml(p.name)}" placeholder="Nome do personagem" onchange="fichaNome('${ctx}',${i},this.value)">`, 'inteiro')}
+    ${campo(meta.role, `<input value="${escHtml(p.role)}" onchange="${eu}.role=this.value;elencoRender('${ctx}')" placeholder="${meta.hint}">`)}
+    ${campo('Estado', `<select onchange="${eu}.status=this.value">${ESTADOS_DO_PERSONAGEM.map(s => `<option ${p.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
+    ${campo('Onde está', `<input class="${ctx}-onde-esta" value="${escHtml(p.local || '')}" list="${ctx}-lugares" onchange="${eu}.local=this.value"
+      placeholder="${p.isParty ? fraseDoMenu(genero, 'fica_no_local', 'o grupo fica no Local Atual') : 'Ex: Forja de Cliviate'}">`, 'inteiro')}
+    <label class="of-caixa"><input type="radio" name="${ctx}-protagonista" class="${ctx}-protagonista" ${p.protagonista ? 'checked' : ''} onchange="${c.marcar}(${i})">
+      <span>É você (protagonista)</span></label>
+    <label class="of-caixa"><input type="checkbox" class="${ctx}-no-grupo" ${p.isParty ? 'checked' : ''} ${p.protagonista ? 'disabled' : ''}
+      onchange="${eu}.isParty=this.checked;fichasRender('${ctx}')"><span>${meta.member}</span></label>
+  </div>`;
+  return `
+    <article class="cwc of-ficha${p._open ? '' : ' hidden'}" id="${c.cartao}${i}">
+      <header class="cwc-header">
+        ${Mesa.rosto(p.name || '?')}
+        <div><h3 class="cwc-nome"${ctx === 'ed' ? ` id="ed-cname-${i}"` : ''}>${escHtml(p.name) || `Personagem ${i + 1}`}</h3>
+          <p>${p.protagonista ? '<span class="cwc-selo cwc-voce">VOCÊ</span>' : (p.isParty ? `<span class="cwc-selo">${meta.badge}</span>` : '')}
+             ${sobre ? `<span class="cwc-classe">${escHtml(sobre)}</span>` : ''}</p></div>
+        <button type="button" class="of-tirar" onclick="${c.tirar}(${i})">Tirar da mesa</button>
+      </header>
+      <div class="cwc-body of-ficha-corpo" id="${c.corpo}${i}">
+        <div class="of-fileira">
+          ${Oficina.painel('peao', 'Identidade', identidade)}
+          ${Oficina.painel('fala', 'Aparência e jeito', `<div class="of-campos">
+            ${texto('Como é', 'description', 'Aparência física, voz, forma de se vestir...')}
+            ${texto('Traços de personalidade', 'traits', 'Motivações, medos, manias...')}</div>`)}
+          ${Oficina.painel('rolo', 'O que se sabe', `<div class="of-campos">
+            ${texto(`${fraseDoMenu(genero, 'sabe', 'O que o grupo sabe')} <small>(um fato por linha; aparece na ficha do personagem)</small>`, 'conhecido', 'Ex: Perdeu o filho para os bandidos da estrada', `class="${ctx}-conhecido"`)}
+            ${texto('Notas do mestre <small>(segredos; não aparecem na ficha)</small>', 'notes', 'Planos, segredos, o que ainda não se descobriu...', `class="${ctx}-notas"`)}</div>`)}
+          ${c.generoHtml(i, p)}
+          ${wzRenderCampos(i, wzMecanicasDoChar(p, genero), p.mec, 'mec', c.lista)}
+        </div>
+        ${c.dnd() ? c.dndHtml(i) : ''}
+      </div>
+    </article>`;
+}
+
+// ── Lugares e acontecimentos ───────────────────────────────────────
+const LISTA_CTX = {
+  wz: { locs: 'wzLocs', evts: 'wzEvts', tirarLoc: 'removeWzLocation', tirarEvt: 'removeWzEvent', novoLoc: 'addWzLocation()', novoEvt: 'addWzEvent()', sugestoes: 'wzAtualizarLugares()' },
+  ed: { locs: 'edLocs', evts: 'edEvts', tirarLoc: 'removeEditLoc', tirarEvt: 'removeEditEvt', novoLoc: 'addEditLoc()', novoEvt: 'addEditEvt()', sugestoes: 'edAtualizarLugares()' },
+};
+
+function lugaresRender(ctx, locs, id) {
+  const c = LISTA_CTX[ctx], campo = Oficina.campo;
+  document.getElementById(id).innerHTML = locs.length ? locs.map((loc, i) => {
+    const eu = `${c.locs}[${i}]`;
+    return `<article class="wz-loc-card">
+      ${Oficina.seloDoLugar(loc.name)}
+      <input class="of-titulo" value="${escHtml(loc.name)}" placeholder="Nome do local" aria-label="Nome do local"
+             oninput="Oficina.lugarMudou(this)" onchange="${eu}.name=this.value;${c.sugestoes}">
+      ${Oficina.xis(`${c.tirarLoc}(${i})`, 'Tirar o local')}
+      <div class="of-campos">
+        ${campo('Fica dentro de', `<input class="${ctx}-dentro-de" value="${escHtml(loc.dentro_de || '')}" list="${ctx}-lugares" onchange="${eu}.dentro_de=this.value" placeholder="Outro local, se houver">`, 'inteiro')}
+        ${campo('Detalhes', `<textarea rows="1" onchange="${eu}.details=this.value" placeholder="Portões, trilhas...">${escHtml(loc.details)}</textarea>`, 'inteiro')}
+        ${campo('Notas do mestre', `<textarea rows="1" class="${ctx}-loc-notas" onchange="${eu}.notes=this.value" placeholder="Segredos, história do lugar">${escHtml(loc.notes || '')}</textarea>`, 'inteiro')}
+        ${campo('Como é', `<textarea rows="2" onchange="${eu}.description=this.value" placeholder="O que se vê, ouve e cheira...">${escHtml(loc.description)}</textarea>`, 'inteiro')}
+      </div></article>`;
+  }).join('') : Oficina.vaga('alfinete', 'Nenhum lugar ainda', 'Ponha o primeiro no mapa', c.novoLoc);
+}
+
+function eventosRender(ctx, evts, id) {
+  const c = LISTA_CTX[ctx], campo = Oficina.campo;
+  document.getElementById(id).innerHTML = evts.length ? evts.map((ev, i) => {
+    const eu = `${c.evts}[${i}]`;
+    return `<article class="wz-evt-card"><span class="of-numero" aria-hidden="true">${i + 1}</span>
+      ${Oficina.xis(`${c.tirarEvt}(${i})`, 'Tirar o evento')}
+      <div class="of-campos">
+        ${campo('O que aconteceu', `<textarea rows="2" onchange="${eu}.summary=this.value" placeholder="Em uma ou duas frases">${escHtml(ev.summary)}</textarea>`, 'inteiro')}
+        ${campo('Onde', `<input value="${escHtml(ev.location)}" list="${ctx}-lugares" onchange="${eu}.location=this.value" placeholder="O lugar">`, 'inteiro')}
+        ${campo('Quem estava', `<textarea rows="1" class="${ctx}-evt-envolvidos" onchange="${eu}.characters_involved=this.value" placeholder="${ctx === 'wz' ? 'Vazio: o grupo' : 'Os envolvidos'}">${escHtml(ev.characters_involved || '')}</textarea>`, 'inteiro')}
+        ${campo('O que mudou', `<textarea rows="1" onchange="${eu}.consequence=this.value" placeholder="A consequência">${escHtml(ev.consequence)}</textarea>`, 'inteiro')}
+      </div></article>`;
+  }).join('') : Oficina.vaga('rolo', 'Nenhum acontecimento ainda', 'Conte o que veio antes', c.novoEvt);
+}
+
+// O cartão que acabou de entrar chega na mesa e vem para a vista.
+function cartaoNovoChegou(id) {
+  const novo = document.getElementById(id).lastElementChild;
+  novo?.scrollIntoView({ block: 'nearest' });
+  window.Anim?.pecaNova(novo);
+  novo?.querySelector('input, textarea')?.focus({ preventScroll: true });
+}
+
+function edMostrarRelogio() {
+  Oficina.relogio(document.getElementById('ed-relogio-dia').value, document.getElementById('ed-relogio-hora').value);
+}
 
 // ── Navegação ─────────────────────────────────────────────
-// Mudar de passo folheia: para a frente ou para trás (utils.js, virarPagina).
+// Mudar de passo desliza: para a frente ou para trás (animacoes.js).
 function wzPassoVirando(novo) {
   const antes = wzStep;
   const aplicar = () => { wzStep = novo; wzRenderStep(); };
-  if (novo === antes || typeof virarPagina !== 'function') { aplicar(); return; }
-  virarPagina(document.getElementById('wizard-scroll'), novo > antes ? 1 : -1, aplicar);
+  if (novo === antes || !window.Anim) { aplicar(); return; }
+  window.Anim.deslizar(document.getElementById('wizard-scroll'), novo > antes ? 1 : -1, aplicar);
 }
 
 function wizardGoTo(step) {
@@ -1664,22 +1935,13 @@ function wzRenderStep() {
   document.getElementById('wz-next-btn').classList.toggle('hidden', wzStep === ultimo);
   document.getElementById('wz-create-btn').classList.toggle('hidden', wzStep !== ultimo);
   document.getElementById('wz-err').textContent = '';
+  document.getElementById('wz-sub').textContent = document.getElementById('wz-name').value.trim() || 'Monte o mundo antes de sentar à mesa';
   if (wzStep === 3) wzRenderMundo();
-
-  // Step dots
-  ['1','2','3'].forEach(n => {
-    const dot = document.getElementById(`wz-dot-${n}`);
-    if (!dot) return;
-    dot.classList.remove('active','done');
-    const s = parseInt(n);
-    if (s === wzStep) dot.classList.add('active');
-    else if (s < wzStep) dot.classList.add('done');
-  });
+  passosRender('wz', [1, 2, 3], wzStep);
 
   if (wzStep === 2) {
-    const isDnd = wzIsDnd();
-    document.getElementById('wz-char-mode-hint').textContent =
-      isDnd ? 'Modo D&D: campos de ficha completa disponíveis.' : 'Modo narrativo: campos básicos.';
+    document.getElementById('wz-char-mode-hint').textContent = wzIsDnd()
+      ? 'Modo D&D: cada um tem ficha completa.' : 'Modo narrativo: cada um tem uma história, sem números.';
     wzRenderChars();
   }
   document.getElementById('wizard-scroll').scrollTop = 0;
@@ -1695,13 +1957,9 @@ function wzValidateStep1() {
 function wizardValidate() { wzValidateStep1(); }
 
 // ── IA: gerar lore ─────────────────────────────────────────
-function toggleAiCreate(on) {
-  document.getElementById('wz-ai-section').classList.toggle('hidden', !on);
-  document.getElementById('wz-ai-hint').classList.toggle('hidden', on);
-}
 
-// O que a IA preencheu aparece um campo depois do outro, como tinta
-// chegando ao papel (style.css, campoPreenchido; --i dá o atraso).
+// O que a IA preencheu aparece um campo depois do outro (animacoes.css,
+// campoPreenchido; --i dá o atraso).
 function wzCamposChegam(ids) {
   if (typeof animacoesLigadas === 'function' && !animacoesLigadas()) return;
   ids.forEach((id, i) => {
@@ -1725,14 +1983,13 @@ async function generateLore() {
   const btn = document.getElementById('wz-ai-btn');
   const status = document.getElementById('wz-ai-status');
   btn.disabled = true;
-  // A pena do chat (style.css, penaEscreve): escreve enquanto a IA pensa.
-  btn.innerHTML = `<span class="pena-gerando"><svg class="pena-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/>
-    <line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>Gerando…</span>`;
+  btn.closest('.of-oraculo').classList.add('pensando');
+  // O dado gira enquanto a IA pensa.
+  btn.innerHTML = `<span class="dado-gerando">${Pecas.d20()}Gerando…</span>`;
   // A caixa "usar um modelo melhor": pode levar até um minuto, e um botão
   // escrevendo em silêncio esse tempo todo parece travado.
   const modeloMelhor = !!document.getElementById('wz-ai-melhor')?.checked;
-  status.style.color = 'var(--text-muted)';
+  status.dataset.tom = '';
   status.textContent = modeloMelhor
     ? 'Criando com o modelo melhor; pode levar até cerca de um minuto.'
     : '';
@@ -1876,10 +2133,10 @@ async function generateLore() {
       }
 
       const n = wzChars.length;
-      status.style.color = 'var(--green)';
+      status.dataset.tom = 'bom';
       status.textContent = `✓ Lore gerado com ${n} ${n > 1 ? 'personagens' : 'personagem'}! Revise os campos.`;
     } else {
-      status.style.color = 'var(--green)';
+      status.dataset.tom = 'bom';
       status.textContent = '✓ Lore gerado! Revise os campos.';
     }
     // Só a contagem: um segredo que o protagonista não sabe e a verdade das
@@ -1890,10 +2147,11 @@ async function generateLore() {
     // a caixa e precisa saber que não foi ela que valeu.
     if (data.aviso) status.textContent += ` ${data.aviso}`;
   } catch (e) {
-    status.style.color = 'var(--red)';
+    status.dataset.tom = 'ruim';
     status.textContent = `✕ ${e.message}`;
   } finally {
     btn.disabled = false;
+    btn.closest('.of-oraculo').classList.remove('pensando');
     btn.textContent = 'Gerar com IA';
   }
 }
@@ -2027,6 +2285,7 @@ function wzMarcarProtagonista(i) {
 function addWzLocation() {
   wzLocs.push({ name:'', dentro_de:'', description:'', details:'', notes:'' });
   wzRenderLocs();
+  cartaoNovoChegou('wz-locations-list');
 }
 function removeWzLocation(i) {
   wzLocs.splice(i, 1);
@@ -2042,74 +2301,21 @@ function wzAtualizarLugares() {
   dl.innerHTML = nomes.map(n => `<option value="${escHtml(n)}"></option>`).join('');
 }
 function wzRenderLocs() {
-  const container = document.getElementById('wz-locations-list');
   wzAtualizarLugares();
-  if (!wzLocs.length) { container.innerHTML = ''; return; }
-  container.innerHTML = wzLocs.map((loc, i) => `
-    <div class="wz-loc-card">
-      <button onclick="removeWzLocation(${i})" style="position:absolute;top:8px;right:8px;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:14px;">✕</button>
-      <div class="cwc-row2" style="margin-bottom:8px;">
-        <div>
-          <span class="cwc-label">Nome</span>
-          <input value="${escHtml(loc.name)}" onchange="wzLocs[${i}].name=this.value;wzAtualizarLugares()" placeholder="Nome do local">
-        </div>
-        <div>
-          <span class="cwc-label">Fica dentro de</span>
-          <input class="wz-dentro-de" value="${escHtml(loc.dentro_de || '')}" list="wz-lugares"
-            onchange="wzLocs[${i}].dentro_de=this.value" placeholder="Ex: Cliviate (vazio se não fica em outro lugar)">
-        </div>
-      </div>
-      <div class="cwc-row2" style="margin-bottom:8px;">
-        <div>
-          <span class="cwc-label">Detalhes geográficos</span>
-          <input value="${escHtml(loc.details)}" onchange="wzLocs[${i}].details=this.value" placeholder="Pontos específicos...">
-        </div>
-        <div>
-          <span class="cwc-label">Notas</span>
-          <!-- A IA gera notas (segredos, história do lugar) e elas iam para a
-               campanha sem aparecer em lugar nenhum para revisar. -->
-          <input class="wz-loc-notas" value="${escHtml(loc.notes || '')}" onchange="wzLocs[${i}].notes=this.value" placeholder="Segredos, história do lugar...">
-        </div>
-      </div>
-      <span class="cwc-label">Descrição</span>
-      <textarea rows="2" onchange="wzLocs[${i}].description=this.value" placeholder="Descrição sensorial...">${escHtml(loc.description)}</textarea>
-    </div>`).join('');
+  lugaresRender('wz', wzLocs, 'wz-locations-list');
 }
 
 // ── Eventos ────────────────────────────────────────────────
 function addWzEvent() {
   wzEvts.push({ summary:'', location:'', characters_involved:'', consequence:'' });
   wzRenderEvts();
+  cartaoNovoChegou('wz-events-list');
 }
 function removeWzEvent(i) {
   wzEvts.splice(i, 1);
   wzRenderEvts();
 }
-function wzRenderEvts() {
-  const container = document.getElementById('wz-events-list');
-  if (!wzEvts.length) { container.innerHTML = ''; return; }
-  container.innerHTML = wzEvts.map((ev, i) => `
-    <div class="wz-evt-card">
-      <button onclick="removeWzEvent(${i})" style="position:absolute;top:8px;right:8px;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:14px;">✕</button>
-      <span class="cwc-label">Resumo do evento</span>
-      <textarea rows="2" onchange="wzEvts[${i}].summary=this.value" placeholder="O que aconteceu?">${escHtml(ev.summary)}</textarea>
-      <div class="cwc-row2" style="margin-top:8px;">
-        <div>
-          <span class="cwc-label">Local</span>
-          <input value="${escHtml(ev.location)}" list="wz-lugares" onchange="wzEvts[${i}].location=this.value" placeholder="Onde ocorreu?">
-        </div>
-        <div>
-          <span class="cwc-label">Personagens envolvidos</span>
-          <input class="wz-evt-envolvidos" value="${escHtml(ev.characters_involved || '')}"
-            onchange="wzEvts[${i}].characters_involved=this.value" placeholder="Vazio: o grupo">
-        </div>
-      </div>
-      <div style="margin-top:8px;">
-        <span class="cwc-label">Consequência</span>
-        <input value="${escHtml(ev.consequence)}" onchange="wzEvts[${i}].consequence=this.value" placeholder="O que mudou?">
-      </div>
-    </div>`).join('');
-}
+function wzRenderEvts() { eventosRender('wz', wzEvts, 'wz-events-list'); }
 
 // ── Personagens ────────────────────────────────────────────
 // Gênero e regras são dois seletores. O que muda os CAMPOS de um personagem
@@ -2128,6 +2334,7 @@ function ajustarRegrasAoGenero(idGenero, idRegras, idDica) {
   if (!pode) sel.value = 'livre';
   sel.disabled = !pode;
   document.getElementById(idDica)?.classList.toggle('hidden', pode);
+  Oficina.mostrarEscolhas(idGenero.split('-')[0]);
 }
 
 function wzGenero() { return document.getElementById('wz-type')?.value || 'fantasia'; }
@@ -2167,11 +2374,7 @@ function addWzChar() {
     _open: true,
   });
   wzRenderChars();
-  // Scroll to new card
-  setTimeout(() => {
-    const cards = document.querySelectorAll('.cwc');
-    if (cards.length) cards[cards.length-1].scrollIntoView({ behavior:'smooth', block:'nearest' });
-  }, 50);
+  fichaNovaChegou('wz');
 }
 
 function removeWzChar(i) {
@@ -2180,13 +2383,6 @@ function removeWzChar(i) {
   wzRenderChars();
 }
 
-function toggleWzChar(i) {
-  wzChars[i]._open = !wzChars[i]._open;
-  const body = document.getElementById(`cwc-body-${i}`);
-  if (body) body.classList.toggle('hidden', !wzChars[i]._open);
-  const arrow = document.getElementById(`cwc-arrow-${i}`);
-  if (arrow) arrow.textContent = wzChars[i]._open ? '▾' : '▸';
-}
 
 function wzStatMod(v) {
   const m = Math.floor((parseInt(v) - 10) / 2);
@@ -2256,7 +2452,7 @@ function wzOnRaceChange(i, newRace) {
   if (calc) {
     const hp = document.getElementById(`wz-hp-${i}`);
     const ca = document.getElementById(`wz-ca-${i}`);
-    const mn = document.getElementById(`wz-mana-${i}`);
+    const mn = document.getElementById(`wz-mn-${i}`);
     if (hp) hp.textContent = calc.hp;
     if (ca) ca.textContent = calc.ca;
     if (mn) mn.textContent = calc.mana;
@@ -2291,22 +2487,7 @@ function wzSearchMonster(i, query) {
 
 function wzRefreshMonsterSearch(i) {
   const el = document.getElementById(`wz-monster-results-${i}`);
-  if (!el) return;
-  const char = wzChars[i];
-  if (char._monsterLoading) { el.innerHTML = '<div style="padding:6px;color:var(--text-muted);font-size:12px;">Buscando…</div>'; return; }
-  if (!char._monsterResults?.length) { el.innerHTML = ''; return; }
-  el.innerHTML = char._monsterResults.map((m, idx) => {
-    const mJson = JSON.stringify(m).replace(/"/g, '&quot;');
-    return `<div class="ed-search-result" onclick="wzApplyMonster(${i}, ${mJson})" style="cursor:pointer;padding:6px 8px;">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <strong style="font-size:13px;">${escHtml(m.nome)}</strong>
-        <span style="font-size:10px;color:var(--text-muted);">${escHtml(m.tipo)} · CR ${escHtml(m.cr)}</span>
-      </div>
-      <div style="font-size:10px;font-family:monospace;color:var(--text-muted);margin-top:2px;">
-        FOR ${m.forca} DES ${m.destreza} CON ${m.constituicao} INT ${m.inteligencia} SAB ${m.sabedoria} CAR ${m.carisma} · CA ${m.ca} · HP ${m.vida}${m.arma_principal ? ` · ${escHtml(m.arma_principal)}` : ''}
-      </div>
-    </div>`;
-  }).join('');
+  if (el) el.innerHTML = Oficina.monstros(wzChars[i], m => `wzApplyMonster(${i}, ${m})`);
 }
 
 function wzApplyMonster(i, monster) {
@@ -2364,25 +2545,7 @@ function edSearchMonster(i, query) {
 
 function edRefreshMonsterSearch(i) {
   const el = document.getElementById(`ed-monster-results-${i}`);
-  if (!el) return;
-  const ch = edChars[i];
-  if (ch._monsterLoading) {
-    el.innerHTML = '<div style="padding:6px;color:var(--text-muted);font-size:12px;">Buscando…</div>';
-    return;
-  }
-  if (!ch._monsterResults?.length) { el.innerHTML = ''; return; }
-  el.innerHTML = ch._monsterResults.map(m => {
-    const mJson = JSON.stringify(m).replace(/"/g, '&quot;');
-    return `<div class="ed-search-result" onclick="edApplyMonster(${i}, ${mJson})" style="cursor:pointer;padding:6px 8px;">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <strong style="font-size:13px;">${escHtml(m.nome)}</strong>
-        <span style="font-size:10px;color:var(--text-muted);">${escHtml(m.tipo)} · CR ${escHtml(m.cr)}</span>
-      </div>
-      <div style="font-size:10px;font-family:monospace;color:var(--text-muted);margin-top:2px;">
-        FOR ${m.forca} DES ${m.destreza} CON ${m.constituicao} INT ${m.inteligencia} SAB ${m.sabedoria} CAR ${m.carisma} · CA ${m.ca} · HP ${m.vida}${m.arma_principal ? ` · ${escHtml(m.arma_principal)}` : ''}
-      </div>
-    </div>`;
-  }).join('');
+  if (el) el.innerHTML = Oficina.monstros(edChars[i], m => `edApplyMonster(${i}, ${m})`);
 }
 
 function edApplyMonster(i, monster) {
@@ -2454,6 +2617,7 @@ function wzOnClassChange(i, val) {
   wzApplyClassDefaults(wzChars[i]);  // atributos + magias da nova classe
   wzOnStatChange(i, 'forca', wzChars[i].stats.forca);
   wzRefreshDndSection(i);
+  elencoRender('wz');
 }
 
 function wzOnFreeMode(i, checked) {
@@ -2574,17 +2738,10 @@ function wzRefreshPbDisplay(i) {
   const char = wzChars[i];
   if (!char || char.freeMode) return;
   const bud   = wzStatBudgetFull(i);
-  const nivel = parseInt(char.nivel) || 1;
   const pbEl  = document.getElementById(`wz-pb-${i}`);
   const asiEl = document.getElementById(`wz-asi-${i}`);
-  if (pbEl) {
-    pbEl.textContent = `Point Buy: ${bud.pbUsed}/${bud.pbBudget}`;
-    pbEl.style.color = bud.pbUsed > bud.pbBudget ? 'var(--red)' : 'var(--text-muted)';
-  }
-  if (asiEl) {
-    asiEl.textContent = `ASI (Nv.${nivel}): ${bud.asiUsed}/${bud.asiTotal}`;
-    asiEl.style.color = bud.asiRemain <= 0 ? 'var(--text-muted)' : 'var(--ink-user)';
-  }
+  if (pbEl)  pbEl.innerHTML  = pontosGastos('Pontos de compra', bud.pbUsed, bud.pbBudget);
+  if (asiEl) asiEl.innerHTML = pontosGastos('Incrementos', bud.asiUsed, bud.asiTotal);
 }
 
 function wzOnLevelChange(i, val) {
@@ -2593,6 +2750,7 @@ function wzOnLevelChange(i, val) {
   char.nivel = Math.min(20, Math.max(1, parseInt(val) || 1));
   const profEl = document.getElementById(`wz-prof-${i}`);
   if (profEl) profEl.textContent = `+${edProfForLevel(char.nivel)}`;
+  elencoRender('wz');
   wzRefreshPbDisplay(i);
   const gridEl = document.getElementById(`wz-stat-grid-${i}`);
   if (gridEl) gridEl.innerHTML = wzRenderStatGrid(i);
@@ -2651,39 +2809,18 @@ function wzRefreshFeatPanel(i) {
 function wzBuildFeatPanel(i) {
   const char = wzChars[i];
   if (!char) return '';
-  if (char._featLoading) return '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">Carregando habilidades de classe...</div>';
-  const feats    = char._classFeatures || [];
-  const selected = char._selectedFeats || [];
-  const listHtml = feats.length === 0
-    ? `<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">Nenhuma habilidade encontrada para ${escHtml(char.classe||'esta classe')} nível ${char.nivel||1}.</div>`
-    : feats.map(feat => {
-        const has    = selected.some(f => f.nome.toLowerCase() === feat.nome.toLowerCase());
-        const regIdx = _habInfoRegistry.length;
-        _habInfoRegistry.push(has ? null : () => { wzAddClassFeature(i, feat); document.getElementById('hab-info-popup')?.remove(); });
-        const featJson = JSON.stringify(feat).replace(/"/g,'&quot;');
-        return `<div class="ed-search-result ${has?'ed-search-result-added':''}" onclick="showHabInfo(event,${featJson},${regIdx})" style="cursor:pointer;">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="ed-spell-badge" style="min-width:28px;text-align:center;">Nv.${feat.nivel}</span>
-            <strong style="font-size:13px;">${escHtml(feat.nome)}</strong>
-            ${has?`<span style="font-size:10px;color:var(--green);">✓</span>`:''}
-          </div>
-          <div style="font-size:11px;color:var(--text-dim);margin-top:4px;">${escHtml((feat.descricao||'').slice(0,120))}${(feat.descricao||'').length>120?'…':''}</div>
-        </div>`;
-      }).join('');
-  return `
-    <div>
-      <div style="font-size:11px;color:var(--ink-user);margin-bottom:8px;">
-        Habilidades de <strong>${escHtml(char.classe||'')}</strong> disponíveis até nível ${char.nivel||1}
-      </div>
-      <div class="ed-search-results-list" style="max-height:300px;">${listHtml}</div>
-      ${selected.length ? `<div style="font-size:11px;color:var(--text-muted);margin-top:10px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
-        <strong>Selecionadas (${selected.length}):</strong>
-        ${selected.map(f => {
-          const safe = f.nome.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-          return `<span class="ed-spell-badge" style="display:inline-flex;align-items:center;gap:3px;">${escHtml(f.nome)}<button onclick="wzRemoveFeat(${i},'${safe}')" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:11px;padding:0;line-height:1;">✕</button></span>`;
-        }).join('')}
-      </div>` : ''}
-    </div>`;
+  if (char._featLoading) return Oficina.nota('Carregando habilidades de classe...');
+  const escolhidas = char._selectedFeats || [];
+  const linha = (f) => {
+    const ja = escolhidas.some(x => x.nome.toLowerCase() === f.nome.toLowerCase());
+    _habInfoRegistry.push(ja ? null : () => { wzAddClassFeature(i, f); fecharHabInfo(); });
+    return Oficina.linhaDeHabilidade(f, { ja, ver: _habInfoRegistry.length - 1 });
+  };
+  const lista = char._classFeatures || [];
+  return `<p class="of-escopo">Habilidades de ${escHtml(char.classe || '')} até o nível ${char.nivel || 1}</p>
+    <div class="ed-search-results-list">${lista.length ? lista.map(linha).join('')
+      : Oficina.nota(`Nenhuma habilidade encontrada para ${escHtml(char.classe || 'esta classe')} no nível ${char.nivel || 1}.`)}</div>
+    ${Oficina.escolhidas(escolhidas, nome => `wzRemoveFeat(${i},${nome})`)}`;
 }
 function wzAddClassFeature(i, feat) {
   const char = wzChars[i];
@@ -2708,193 +2845,85 @@ function wzRemoveFeat(i, nome) {
 
 // ── Wizard: seção D&D completa (refrescável parcialmente) ────────────────────
 function wzBuildDndSectionHtml(i) {
-  const isDnd = wzIsDnd();
-  const char  = wzChars[i];
-  if (!isDnd || !char) return '';
+  const char = wzChars[i];
+  if (!wzIsDnd() || !char) return '';
+  const campo  = Oficina.campo;
+  const npc    = char.classe === 'npc';
   const nivel  = Math.max(1, parseInt(char.nivel) || 1);
   const calc   = wzCalcSheet(char);
   const bud    = char.freeMode ? null : wzStatBudgetFull(i);
-  const asiCnt = edAsiCount(nivel, char.classe);
+  const classes = campo('Classe', `<select onchange="wzOnClassChange(${i},this.value)">${opcoesDeClasse(char.classe)}</select>`);
 
-  const basicHtml = `
-    <div class="cwc-row2">
-      <div><span class="cwc-label">Classe</span>
-        <select onchange="wzOnClassChange(${i},this.value)">
-          ${Object.entries(CLASS_DATA_WZ).map(([k,v])=>`<option value="${k}" ${char.classe===k?'selected':''}>${v.label}</option>`).join('')}
-        </select>
-      </div>
-      <div>
-        ${char.classe === 'npc' ? `
-          <span class="cwc-label">Monstro / Criatura <span style="color:var(--text-muted);font-size:9px;">(Open5e)</span></span>
-          ${char.raca ? `<div style="font-size:11px;color:var(--ink-user);margin-bottom:4px;">✓ ${char.raca.charAt(0).toUpperCase()+char.raca.slice(1)}</div>` : ''}
-          <input
-            type="text"
-            placeholder="Buscar monstro… (ex: goblin, zombie)"
-            value="${escHtml(char._monsterQuery||'')}"
-            oninput="wzSearchMonster(${i},this.value)"
-            style="width:100%;box-sizing:border-box;"
-          >
-          <div id="wz-monster-results-${i}" style="max-height:200px;overflow-y:auto;border:1px solid var(--page-edge);border-top:none;border-radius:0 0 6px 6px;"></div>
-        ` : `
-          <span class="cwc-label">Raça</span>
-          <select onchange="wzOnRaceChange(${i},this.value)">
-            ${['humano','elfo','anão','halfling','draconato','gnomo','meio-elfo','meio-orc','tiferino'].map(r => {
-              const bon = RACE_BONUSES_WZ[r] || {};
-              const str = Object.entries(bon).map(([k,v])=>`${k.slice(0,3).toUpperCase()} +${v}`).join(', ');
-              return `<option value="${r}" ${char.raca===r?'selected':''}>${r.charAt(0).toUpperCase()+r.slice(1)}${str?` (${str})`:''}</option>`;
-            }).join('')}
-          </select>
-        `}
-      </div>
-    </div>
-    ${char.classe !== 'npc' ? `
-    <div><span class="cwc-label">Antecedente <span style="color:var(--text-muted);font-size:9px;">(opcional)</span></span>
-      <select onchange="wzOnBackgroundChange(${i},this.value)">
-        <option value="" ${!char.background?'selected':''}>— Nenhum —</option>
-        ${Object.keys(BACKGROUND_LIST_WZ).map(b=>`<option value="${b}" ${char.background===b?'selected':''}>${b.charAt(0).toUpperCase()+b.slice(1)}</option>`).join('')}
-      </select>
-      ${char.background?`<div style="font-family:monospace;font-size:9px;color:var(--text-muted);margin-top:4px;">${wzBgInfo(char.background)}</div>`:''}
-    </div>` : ''}
-    ${char.classe === 'npc' ? `
-    <div class="cwc-row2">
-      <div><span class="cwc-label">Challenge Rating (CR)</span>
-        <div style="font-size:22px;font-weight:700;color:var(--ink-user);padding:4px 0;">
-          ${char._cr != null ? `CR ${char._cr}` : '<span style="color:var(--text-muted);font-size:14px;">— busque um monstro —</span>'}
-        </div>
-      </div>
-      <div><span class="cwc-label">HP / CA do monstro</span>
-        <div style="font-size:13px;color:var(--text-muted);padding:6px 0;">
-          ${char._monsterHp != null ? `PV ${char._monsterHp} · CA ${char._monsterCa}` : '—'}
-        </div>
-      </div>
-    </div>` : `
-    <div class="cwc-row2">
-      <div><span class="cwc-label">Nível Inicial</span>
-        <input type="number" min="1" max="20" value="${nivel}"
-          onchange="wzOnLevelChange(${i},this.value)"
-          style="font-size:20px;font-weight:700;text-align:center;">
-      </div>
-      <div><span class="cwc-label">Bônus de Proficiência</span>
-        <div id="wz-prof-${i}" style="font-size:22px;font-weight:700;color:var(--ink-user);padding:4px 0;">
-          +${edProfForLevel(nivel)}
-        </div>
-      </div>
-    </div>`}`;
+  const origem = npc ? `
+    ${classes}
+    <div class="of-campo inteiro"><span class="cwc-label">Criatura do bestiário${char.raca ? `: <b>${escHtml(maiuscula(char.raca))}</b>` : ''}</span>
+      <input type="text" placeholder="Buscar (em inglês: goblin, zombie...)" value="${escHtml(char._monsterQuery || '')}" aria-label="Buscar criatura"
+             oninput="wzSearchMonster(${i},this.value)">
+      <div id="wz-monster-results-${i}" class="ed-search-results-list"></div>
+      ${char._cr == null ? Oficina.nota('Busque uma criatura para trazer os números dela.') : ''}</div>` : `
+    ${classes}
+    ${campo('Raça', `<select onchange="wzOnRaceChange(${i},this.value)">${RACAS_DE_JOGADOR.map(r => {
+      const bonus = Object.entries(RACE_BONUSES_WZ[r] || {}).map(([k, v]) => `${k.slice(0, 3).toUpperCase()} +${v}`).join(', ');
+      return `<option value="${r}" ${char.raca === r ? 'selected' : ''}>${maiuscula(r)}${bonus ? ` (${bonus})` : ''}</option>`;
+    }).join('')}</select>`)}
+    ${campo('Antecedente <small>(opcional)</small>', `<select onchange="wzOnBackgroundChange(${i},this.value)">
+      <option value="" ${!char.background ? 'selected' : ''}>Nenhum</option>${opcoesDeAntecedente(char.background)}</select>
+      ${char.background ? `<small class="of-dica">${wzBgInfo(char.background)}</small>` : ''}`)}
+    ${campo('Nível inicial', `<input type="number" min="1" max="20" value="${nivel}" onchange="wzOnLevelChange(${i},this.value)">`)}`;
 
-  const budgetRow = (char.freeMode || char.classe === 'npc') ? '' : `
-    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;">
-      <div style="padding:6px 10px;border-radius:4px;background:rgba(0,0,0,0.03);">
-        <span id="wz-pb-${i}" style="color:var(--text-muted);">Point Buy: ${bud.pbUsed}/${bud.pbBudget}</span>
-        <span style="color:var(--text-dim);"> · min 8, max 15</span>
-      </div>
-      ${bud.asiTotal > 0 ? `<div style="padding:6px 10px;border-radius:4px;background:rgba(38,75,130,0.06);">
-        <span id="wz-asi-${i}" style="color:${bud.asiRemain<=0?'var(--text-muted)':'var(--ink-user)'};">ASI (Nv.${nivel}): ${bud.asiUsed}/${bud.asiTotal}</span>
-        <span style="color:var(--text-dim);"> · ${asiCnt} ASI${asiCnt!==1?'s':''} · qualquer atributo, até 20</span>
-      </div>` : ''}
-    </div>`;
-
-  const statsHtml = `
-    <div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-        <span class="cwc-label" style="margin:0;">Atributos</span>
-        ${char.classe !== 'npc' ? `
-        <div style="display:flex;gap:6px;align-items:center;">
-          <button onclick="wzApplyStdArray(${i})" style="background:none;border:1px solid var(--page-edge);border-radius:3px;color:var(--text-muted);font-size:9px;padding:3px 8px;cursor:pointer;letter-spacing:0.06em;">ARRAY PADRÃO</button>
-          <label style="display:flex;align-items:center;gap:4px;cursor:pointer;font-size:10px;color:var(--text-muted);">
-            <input type="checkbox" ${char.freeMode?'checked':''} onchange="wzOnFreeMode(${i},this.checked)">
-            Modo Livre
-          </label>
-        </div>` : `<span style="font-size:10px;color:var(--text-muted);">Do bloco do monstro · editável</span>`}
-      </div>
-      ${budgetRow}
-      <div class="stat-grid" id="wz-stat-grid-${i}">${wzRenderStatGrid(i)}</div>
-    </div>
-    ${calc ? `
-    <div class="dnd-calc-row">
-      <div class="dnd-calc-item">HP <span id="wz-hp-${i}">${char._monsterHp ?? calc.hp}</span></div>
-      <div class="dnd-calc-item">CA <span id="wz-ca-${i}">${char._monsterCa ?? calc.ca}</span></div>
-      ${calc.mana > 0 ? `<div class="dnd-calc-item">Mana <span id="wz-mn-${i}">${calc.mana}</span></div>` : ''}
-      <div class="dnd-calc-item">d${calc.hit_die} hit die${char.classe !== 'npc' ? ` · Prof +${edProfForLevel(nivel)}` : ''}</div>
+  const atributos = `
+    ${npc ? Oficina.nota('Do bloco da criatura. Dá para mudar.') : `<div class="of-pontos">
+      ${char.freeMode ? '<span>Sem limite de pontos</span>' : `<span id="wz-pb-${i}">${pontosGastos('Pontos de compra', bud.pbUsed, bud.pbBudget)}</span>
+        ${bud.asiTotal > 0 ? `<span id="wz-asi-${i}">${pontosGastos('Incrementos', bud.asiUsed, bud.asiTotal)}</span>` : ''}`}
+      <button type="button" class="of-mais" onclick="wzApplyStdArray(${i})" title="15, 14, 13, 12, 10 e 8">Valores padrão</button>
+      <label class="of-caixa"><input type="checkbox" ${char.freeMode ? 'checked' : ''} onchange="wzOnFreeMode(${i},this.checked)"><span>Modo livre</span></label>
+    </div>`}
+    <div class="stat-grid" id="wz-stat-grid-${i}">${wzRenderStatGrid(i)}</div>
+    ${calc ? `<div class="of-medalhas">
+      ${medalha('Vida', char._monsterHp ?? calc.hp, `wz-hp-${i}`)}
+      ${medalha('Defesa', char._monsterCa ?? calc.ca, `wz-ca-${i}`)}
+      ${calc.mana > 0 ? medalha('Mana', calc.mana, `wz-mn-${i}`) : ''}
+      ${medalha('Dado de vida', `d${calc.hit_die}`)}
+      ${npc ? medalha('Desafio', char._cr != null ? escHtml(char._cr) : '?') : medalha('Proficiência', `+${edProfForLevel(nivel)}`, `wz-prof-${i}`)}
     </div>` : ''}`;
 
-  // ── Habilidades & Magias (interface com abas) ──────────────────────────────
-  const isCaster   = CASTER_CLASSES_WZ.has(char.classe);
-
-  // Pré-popula _selectedSpells com o kit inicial na primeira renderização.
-  // Infere nivel_magia (ausente em INITIAL_SPELLS_WZ) a partir do custo_mana:
-  //   0 mana → truque (nivel 0) | 4 mana → nivel 1 | 8 → 2 | 12 → 3 …
-  if (isCaster && !char._spellsInitialized) {
+  // ── Habilidades e magias, em abas ──────────────────────────────────────
+  const conjura = CASTER_CLASSES_WZ.has(char.classe);
+  // O kit inicial entra nas escolhidas na primeira vez. O círculo da magia não
+  // está em INITIAL_SPELLS_WZ: sai do custo (0 é truque, 4 é 1º círculo...).
+  if (conjura && !char._spellsInitialized) {
     char._selectedSpells = (INITIAL_SPELLS_WZ[char.classe] || []).map(s => ({
-      ...s,
-      nivel_magia: s.nivel_magia ?? Regras.nivelPorCusto(s.custo_mana),
+      ...s, nivel_magia: s.nivel_magia ?? Regras.nivelPorCusto(s.custo_mana),
     }));
     char._spellsInitialized = true;
   }
-
-  const selFeats   = char._selectedFeats  || [];
-  const selSpells  = char._selectedSpells || [];
-  const showFeatTab  = !char.freeMode;                  // habilidades de classe (Open5e)
-  const showSpellTab = char.freeMode || isCaster;       // magias (qualquer classe em modo livre)
-
-  let habHtml = '';
-  if (showFeatTab || showSpellTab) {
-    // Aba ativa — garante valor válido
-    let habTab = char._habTab || 'feats';
-    if (habTab === 'feats'  && !showFeatTab)  habTab = 'spells';
-    if (habTab === 'spells' && !showSpellTab) habTab = 'feats';
-
-    // Auto-carrega o conteúdo da aba ativa na primeira renderização
-    if (habTab === 'feats' && showFeatTab && !char._classFeatures?.length && !char._featLoading) {
-      char._featLoading = true;
-      setTimeout(() => wzLoadClassFeatures(i), 20);
-    }
-    if (habTab === 'spells' && showSpellTab && !char._spellResults?.length && !char._spellLoading) {
-      char._spellLoading = true;
-      setTimeout(() => wzDoSpellSearch(i), 20);
-    }
-
-    // ── Estilo das abas ────────────────────────────────────────────────────
-    const tabStyle = (active) =>
-      `padding:7px 16px;border:none;border-bottom:2px solid ${active?'var(--ink-user)':'transparent'};`+
-      `background:none;cursor:pointer;font-family:'Lora',serif;font-size:12px;margin-bottom:-1px;`+
-      `color:${active?'var(--ink-user)':'var(--text-muted)'};font-weight:${active?'700':'400'};`+
-      `transition:color 0.15s,border-color 0.15s;`;
-
-    const featLabel  = selFeats.length  ? `Habilidades (${selFeats.length})`  : 'Habilidades';
-    const spellLabel = selSpells.length ? `Magias (${selSpells.length})` : 'Magias';
-
-    const tabBar = `<div style="display:flex;border-bottom:1px solid var(--page-edge);margin-bottom:12px;">
-      ${showFeatTab  ? `<button id="wz-hab-tab-feats-${i}"  style="${tabStyle(habTab==='feats')}"  onclick="wzSetHabTab(${i},'feats')">${featLabel}</button>`  : ''}
-      ${showSpellTab ? `<button id="wz-hab-tab-spells-${i}" style="${tabStyle(habTab==='spells')}" onclick="wzSetHabTab(${i},'spells')">${spellLabel}</button>` : ''}
-    </div>`;
-
-    // ── Conteúdo da aba ativa ──────────────────────────────────────────────
-    let tabContent = '';
-    if (habTab === 'feats' && showFeatTab) {
-      tabContent = `<div id="wz-feat-panel-${i}">${wzBuildFeatPanel(i)}</div>`;
-    } else if (habTab === 'spells' && showSpellTab) {
-      tabContent = `<div id="wz-spell-panel-${i}">${wzBuildSpellPanel(i)}</div>`;
-    }
-
-    // Dica quando nada foi selecionado ainda
-    const emptyHint = (!selFeats.length && !selSpells.length)
-      ? `<div style="font-size:11px;color:var(--text-dim);font-style:italic;margin-top:10px;">
-           Nenhuma selecionada — o kit inicial da classe será aplicado automaticamente.
-         </div>`
-      : '';
-
-    habHtml = `
-      <div style="border-top:1px solid var(--page-edge);padding-top:14px;margin-top:6px;">
-        <span class="cwc-label" style="margin-bottom:10px;">Habilidades & Magias</span>
-        ${tabBar}
-        ${tabContent}
-        ${emptyHint}
-      </div>`;
+  const feats = char._selectedFeats || [], magias = char._selectedSpells || [];
+  const temFeats = !char.freeMode, temMagias = char.freeMode || conjura;
+  let aba = char._habTab || 'feats';
+  if (aba === 'feats'  && !temFeats)  aba = 'spells';
+  if (aba === 'spells' && !temMagias) aba = 'feats';
+  if (aba === 'feats' && !char._classFeatures?.length && !char._featLoading) {
+    char._featLoading = true;
+    setTimeout(() => wzLoadClassFeatures(i), 20);
   }
+  if (aba === 'spells' && !char._spellResults?.length && !char._spellLoading) {
+    char._spellLoading = true;
+    setTimeout(() => wzDoSpellSearch(i), 20);
+  }
+  const habilidades = Oficina.abas([
+      temFeats  && ['feats',  feats.length  ? `Habilidades (${feats.length})` : 'Habilidades', `wzSetHabTab(${i},'feats')`,  `wz-hab-tab-feats-${i}`],
+      temMagias && ['spells', magias.length ? `Magias (${magias.length})`     : 'Magias',      `wzSetHabTab(${i},'spells')`, `wz-hab-tab-spells-${i}`],
+    ].filter(Boolean), aba)
+    + (aba === 'feats' ? `<div id="wz-feat-panel-${i}">${wzBuildFeatPanel(i)}</div>` : `<div id="wz-spell-panel-${i}">${wzBuildSpellPanel(i)}</div>`)
+    + (!feats.length && !magias.length ? Oficina.nota('Sem escolher nenhuma, vale o kit inicial da classe.') : '');
 
-  const equipHtml = `<div id="wz-equip-choices-${i}">${wzRenderEquipChoices(i)}</div>`;
-
-  return basicHtml + statsHtml + equipHtml + habHtml;
+  return `<div class="of-col">
+      ${Oficina.painel(npc ? 'pata' : 'escudo', npc ? 'A criatura' : 'Classe e origem', `<div class="of-campos">${origem}</div>`)}
+      ${Oficina.painel('manobra', 'Atributos', atributos)}
+    </div><div class="of-col">
+      <div id="wz-equip-choices-${i}">${wzRenderEquipChoices(i)}</div>
+      ${Oficina.painel('varinha', 'Habilidades e magias', habilidades)}
+    </div>`;
 }
 
 // ── Renderiza o grid de atributos de um personagem ────────────────────────
@@ -2945,8 +2974,7 @@ function wzRenderStatGrid(i) {
 // ── Campos específicos por tema narrativo ────────────────────────────────
 const THEME_CHAR_FIELDS = {
   fantasia: {
-    label: 'Fantasia — Arquétipo & Poderes',
-    color: 'rgba(200,168,75,0.08)', border: 'rgba(200,168,75,0.22)',
+    label: 'Arquétipo e poderes', icone: 'espada',
     primary: 'arquetipo',
     fields: [
       {id:'arquetipo', label:'Arquétipo Heroico', type:'select', options:['Guerreiro','Mago','Ladino','Arqueiro','Curandeiro','Bardo','Patrulheiro','Nobre','Paladino','Druida','Outro']},
@@ -2956,8 +2984,7 @@ const THEME_CHAR_FIELDS = {
     ],
   },
   romance: {
-    label: 'Romance — Emoções & Segredos',
-    color: 'rgba(200,80,120,0.08)', border: 'rgba(200,80,120,0.22)',
+    label: 'Emoções e segredos', icone: 'amuleto',
     primary: 'papel',
     fields: [
       {id:'papel', label:'Papel na Dinâmica', type:'select', options:['Protagonista','Interesse Romântico','Melhor Amigo/a','Rival Amoroso','Ex-parceiro/a','Mentor/a','Obstáculo','Apoio Emocional']},
@@ -2968,8 +2995,7 @@ const THEME_CHAR_FIELDS = {
     ],
   },
   horror: {
-    label: 'Horror — Psique & Sobrevivência',
-    color: 'rgba(180,40,40,0.08)', border: 'rgba(180,40,40,0.25)',
+    label: 'Mente e sobrevivência', icone: 'caveira',
     primary: 'tipo',
     fields: [
       {id:'tipo', label:'Papel na História', type:'select', options:['Sobrevivente','Investigador','Cético','Crente','Vítima Designada','Entidade','Protetor','Sacrifício']},
@@ -2980,8 +3006,7 @@ const THEME_CHAR_FIELDS = {
     ],
   },
   misterio: {
-    label: 'Mistério — Posição & Informações',
-    color: 'rgba(60,120,180,0.08)', border: 'rgba(60,120,180,0.22)',
+    label: 'Posição e informações', icone: 'lupa',
     primary: 'papel',
     fields: [
       {id:'papel', label:'Papel na Investigação', type:'select', options:['Detetive','Suspeito Principal','Suspeito Secundário','Testemunha Chave','Informante','Vítima','Cúmplice','Inocente Inconveniente']},
@@ -2991,8 +3016,7 @@ const THEME_CHAR_FIELDS = {
     ],
   },
   scifi: {
-    label: 'Sci-Fi — Especialidade & Facção',
-    color: 'rgba(40,140,200,0.08)', border: 'rgba(40,140,200,0.22)',
+    label: 'Especialidade e facção', icone: 'nave',
     primary: 'especialidade',
     fields: [
       {id:'especialidade', label:'Especialidade', type:'select', options:['Hacker','Soldado','Piloto','Engenheiro','Médico de Campo','Político','Mercenário','Agente Infiltrado','IA Sintética','Contrabandista','Cientista']},
@@ -3003,8 +3027,7 @@ const THEME_CHAR_FIELDS = {
     ],
   },
   faroeste: {
-    label: 'Faroeste — Reputação & Lei',
-    color: 'rgba(160,100,40,0.08)', border: 'rgba(160,100,40,0.25)',
+    label: 'Reputação e lei', icone: 'alfinete',
     primary: 'arquetipo',
     fields: [
       {id:'arquetipo', label:'Arquétipo', type:'select', options:['Pistoleiro','Xerife','Foragido','Pistoleiro de Aluguel','Comerciante','Curandeiro','Pastor','Nativo','Estrangeiro','Mineiro','Ladrão de Bancos']},
@@ -3023,8 +3046,7 @@ const THEME_CHAR_FIELDS = {
 // nome: o que muda é o tom, e o tom é do mestre.
 THEME_CHAR_FIELDS.dark_fantasy = {
   ...THEME_CHAR_FIELDS.fantasia,
-  label: 'Dark Fantasy — Arquétipo & Juramento',
-  color: 'rgba(120,40,40,0.08)', border: 'rgba(120,40,40,0.25)',
+  label: 'Arquétipo e juramento', icone: 'caveira',
 };
 
 // As mecânicas do gênero que nascem em cada personagem. No romance, a relação
@@ -3034,8 +3056,7 @@ THEME_CHAR_FIELDS.dark_fantasy = {
 // viram texto nas notas.
 const MECANICAS_DO_PERSONAGEM = {
   romance: {
-    label: 'Relação com você',
-    color: 'rgba(200,80,120,0.08)', border: 'rgba(200,80,120,0.22)',
+    label: 'Relação com você', icone: 'amuleto',
     fields: [
       {id:'afeto', label:'Afeto (-100 a 100)', type:'number', min:-100, max:100, semPadrao:true, hint:'0 se mal se conhecem'},
       {id:'confianca', label:'Confiança (-100 a 100)', type:'number', min:-100, max:100, semPadrao:true, hint:'0 se mal se conhecem'},
@@ -3043,8 +3064,7 @@ const MECANICAS_DO_PERSONAGEM = {
     ],
   },
   fantasia: {
-    label: 'Laço com o grupo',
-    color: 'rgba(200,168,75,0.08)', border: 'rgba(200,168,75,0.22)',
+    label: 'Laço com o grupo', icone: 'passos',
     fields: [
       {id:'lealdade', label:'Lealdade (-100 a 100)', type:'number', min:-100, max:100, semPadrao:true, hint:'Fica quando custar caro?'},
       {id:'objetivo', label:'Objetivo', type:'text', hint:'O que quer da vida'},
@@ -3114,17 +3134,7 @@ const THEME_PARTY_META = {
 };
 function partyMeta(theme) { return THEME_PARTY_META[theme] || THEME_PARTY_META.fantasia; }
 
-function wzExtraBadge(char, theme) {
-  const cfg = THEME_CHAR_FIELDS[theme];
-  if (!cfg || !char.extras) return '';
-  const val = char.extras[cfg.primary];
-  if (!val) return '';
-  return `<span style="font-family:'JetBrains Mono',monospace;font-size:9px;background:${cfg.color};border:1px solid ${cfg.border};border-radius:3px;padding:2px 6px;color:var(--text-dim);">${val}</span>`;
-}
 
-function wzRenderThemeExtras(i, theme, char) {
-  return wzRenderCampos(i, THEME_CHAR_FIELDS[theme], char.extras, 'extras');
-}
 
 // Os campos de um grupo (os do gênero em "extras", as mecânicas em "mec"),
 // com o valor de char[bolsa]. Lista sem valor mostra "—": antes mostrava a
@@ -3133,122 +3143,32 @@ function wzRenderThemeExtras(i, theme, char) {
 function wzRenderCampos(i, cfg, valores, bolsa, lista = 'wzChars') {
   if (!cfg) return '';
   const extras = valores || {};
-
-  let html = `<div class="wz-campos-${bolsa}" style="border-top:1px solid var(--border);margin-top:4px;padding-top:14px;">
-    <div style="font-family:'Cinzel',serif;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;gap:6px;">
-      <span style="color:var(--gold-dim);">${cfg.label}</span>
-    </div>`;
-
-  cfg.fields.forEach(f => {
+  const campos = cfg.fields.map(f => {
     const val = extras[f.id];
     const onChange = `${lista}[${i}].${bolsa}=${lista}[${i}].${bolsa}||{};${lista}[${i}].${bolsa}['${f.id}']=this.${f.type === 'number' ? 'valueAsNumber||0' : 'value'}`;
-    html += `<div style="margin-bottom:10px;" data-campo="${f.id}"><span class="cwc-label">${f.label}</span>`;
-
+    const dica = escHtml(f.hint || '');
+    let campo;
     if (f.type === 'select') {
-      html += `<select onchange="${onChange}"><option value=""${val ? '' : ' selected'}>—</option>`;
-      f.options.forEach(opt => {
-        html += `<option${val === opt ? ' selected' : ''}>${escHtml(opt)}</option>`;
-      });
-      html += `</select>`;
+      campo = `<select onchange="${onChange}"><option value=""${val ? '' : ' selected'}>—</option>${
+        f.options.map(opt => `<option${val === opt ? ' selected' : ''}>${escHtml(opt)}</option>`).join('')}</select>`;
     } else if (f.type === 'textarea') {
-      html += `<textarea rows="2" placeholder="${escHtml(f.hint||'')}" onchange="${onChange}">${escHtml(val||'')}</textarea>`;
+      campo = `<textarea rows="2" placeholder="${dica}" onchange="${onChange}">${escHtml(val || '')}</textarea>`;
     } else if (f.type === 'number') {
-      html += `<input type="number" min="${f.min||0}"${f.max!==undefined?` max="${f.max}"`:''}
-        value="${val !== undefined ? val : (f.semPadrao ? '' : (f.min||0))}"
-        placeholder="${escHtml(f.hint||'')}" onchange="${onChange}">`;
+      campo = `<input type="number" min="${f.min || 0}"${f.max !== undefined ? ` max="${f.max}"` : ''}
+        value="${val !== undefined ? val : (f.semPadrao ? '' : (f.min || 0))}" placeholder="${dica}" onchange="${onChange}">`;
     } else {
-      html += `<input type="text" value="${escHtml(val||'')}" placeholder="${escHtml(f.hint||'')}" onchange="${onChange}">`;
+      campo = `<input type="text" value="${escHtml(val || '')}" placeholder="${dica}" onchange="${onChange}">`;
     }
-    html += `</div>`;
-  });
-
-  html += `</div>`;
-  return html;
+    return `<label class="of-campo${['textarea', 'text'].includes(f.type) ? ' inteiro' : ''}" data-campo="${f.id}"><span class="cwc-label">${f.label}</span>${campo}</label>`;
+  }).join('');
+  return Oficina.painel(cfg.icone, cfg.label, `<div class="of-campos">${campos}</div>`, { classe: `wz-campos-${bolsa}` });
 }
 
 function wzRenderChars() {
   if (!Regras.pronto()) {
     Regras.carregar().then(() => { if (Regras.pronto()) wzRenderChars(); });
   }
-  const theme   = wzTema();
-  const isDnd   = wzIsDnd();
-  const meta    = partyMeta(theme);
-  const list    = document.getElementById('wz-chars-list');
-  const empty   = document.getElementById('wz-chars-empty');
-  empty.classList.toggle('hidden', wzChars.length > 0);
-
-  list.innerHTML = wzChars.map((char, i) => {
-    const open = char._open !== false;
-    return `
-    <div class="cwc" id="cwc-${i}">
-      <div class="cwc-header" onclick="toggleWzChar(${i})">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <span id="cwc-arrow-${i}" class="cwc-seta">${open?'▾':'▸'}</span>
-          <span class="cwc-nome">
-            ${char.name || `Personagem ${i+1}`}
-          </span>
-          ${char.protagonista ? `<span class="cwc-selo cwc-voce">VOCÊ</span>` : (char.isParty ? `<span class="cwc-selo">${meta.badge}</span>` : '')}
-          ${isDnd && char.classe ? `<span class="cwc-classe">${CLASS_DATA_WZ[char.classe]?.label||''}${char.nivel>1?` Nv.${char.nivel}`:''}</span>` : wzExtraBadge(char, wzTema())}
-        </div>
-        <button onclick="event.stopPropagation();removeWzChar(${i})" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;padding:2px 6px;">✕</button>
-      </div>
-      <div class="cwc-body ${open?'':'hidden'}" id="cwc-body-${i}">
-        <div class="cwc-row2">
-          <div>
-            <span class="cwc-label">Nome *</span>
-            <input value="${escHtml(char.name)}" onchange="wzChars[${i}].name=this.value;document.querySelector('#cwc-${i} .cwc-header span:nth-child(2)').textContent=this.value||'Personagem ${i+1}'" placeholder="Nome do personagem">
-          </div>
-          <div>
-            <span class="cwc-label">Status</span>
-            <select onchange="wzChars[${i}].status=this.value">
-              ${['vivo','morto','desaparecido','preso','inconsciente','inimigo'].map(s =>`<option ${char.status===s?'selected':''}>${s}</option>`).join('')}
-            </select>
-          </div>
-        </div>
-        <div class="cwc-row2">
-          <div>
-            <span class="cwc-label">${meta.role}</span>
-            <input value="${escHtml(char.role)}" onchange="wzChars[${i}].role=this.value" placeholder="${meta.hint}">
-          </div>
-          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-top:20px;">
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--text-dim);">
-              <input type="radio" name="wz-protagonista" class="wz-protagonista" ${char.protagonista?'checked':''} onchange="wzMarcarProtagonista(${i})" style="accent-color:var(--gold);">
-              É você (protagonista)
-            </label>
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--text-dim);">
-              <input type="checkbox" class="wz-no-grupo" ${char.isParty?'checked':''} ${char.protagonista?'disabled':''} onchange="wzChars[${i}].isParty=this.checked;wzRenderChars()" style="accent-color:var(--gold);">
-              ${meta.member}
-            </label>
-          </div>
-        </div>
-        <div>
-          <span class="cwc-label">Onde está</span>
-          <input class="wz-onde-esta" value="${escHtml(char.local || '')}" list="wz-lugares"
-            onchange="wzChars[${i}].local=this.value"
-            placeholder="${char.isParty ? fraseDoMenu(wzGenero(), 'fica_no_local', 'o grupo fica no Local Atual') : 'Ex: Forja de Cliviate (um dos locais do passo 1)'}">
-        </div>
-        <div>
-          <span class="cwc-label">Descrição</span>
-          <textarea rows="2" onchange="wzChars[${i}].description=this.value" placeholder="Aparência física, voz, forma de se vestir...">${escHtml(char.description)}</textarea>
-        </div>
-        <div>
-          <span class="cwc-label">Traços de Personalidade</span>
-          <textarea rows="2" onchange="wzChars[${i}].traits=this.value" placeholder="Motivações, medos, maneirismo...">${escHtml(char.traits)}</textarea>
-        </div>
-        <div>
-          <span class="cwc-label">${fraseDoMenu(wzGenero(), 'sabe', 'O que o grupo sabe')} <small>(um fato por linha; aparece na ficha do personagem)</small></span>
-          <textarea class="wz-conhecido" rows="2" onchange="wzChars[${i}].conhecido=this.value" placeholder="Ex: Perdeu o filho para os bandidos da estrada">${escHtml(char.conhecido || '')}</textarea>
-        </div>
-        <div>
-          <span class="cwc-label">Notas do mestre <small>(segredos; não aparecem na ficha)</small></span>
-          <textarea rows="2" onchange="wzChars[${i}].notes=this.value" placeholder="Planos, segredos, o que ainda não se descobriu...">${escHtml(char.notes)}</textarea>
-        </div>
-        ${wzRenderThemeExtras(i, wzTema(), char)}
-        ${wzRenderCampos(i, wzMecanicasDoChar(char, wzGenero()), char.mec, 'mec')}
-        <div id="wz-dnd-${i}">${wzBuildDndSectionHtml(i)}</div>
-      </div>
-    </div>`;
-  }).join('');
+  fichasRender('wz');
 }
 
 function escHtml(s) {
@@ -3260,86 +3180,6 @@ function escHtml(s) {
 // Limite de truques e magias conhecidas: o do motor (_limite_de_magias).
 function getSpellLimit(classe, nivel) {
   return Regras.limiteDeMagias(classe, nivel);
-}
-
-// ── Popup de detalhes de magia / habilidade ───────────────────────────────────
-// Registry: cada row registra seu callback de "Adicionar" aqui.
-// O popup lê pelo índice para evitar serializar closures em atributos HTML.
-const _habInfoRegistry = [];
-
-function showHabInfo(event, sp, regIdx, alreadyHas, limitReached) {
-  event.stopPropagation();
-  document.getElementById('hab-info-popup')?.remove();
-
-  const addFn = (typeof regIdx === 'number') ? _habInfoRegistry[regIdx] : null;
-  if (alreadyHas === undefined) alreadyHas = !addFn;
-  if (limitReached === undefined) limitReached = false;
-
-  const nivel = sp.nivel_magia === 0 ? 'Cantrip'
-              : sp.nivel_magia > 0   ? `Nível ${sp.nivel_magia}`
-              : sp.nivel > 0         ? `Nível ${sp.nivel}` : '';
-
-  const popup = document.createElement('div');
-  popup.id = 'hab-info-popup';
-
-  // Posicionamento próximo ao clique mas dentro do viewport
-  let left = event.clientX + 10;
-  let top  = event.clientY + 10;
-  if (left + 348 > window.innerWidth)   left = event.clientX - 358;
-  if (top  + 340 > window.innerHeight)  top  = event.clientY - 350;
-  left = Math.max(8, left);
-  top  = Math.max(8, top);
-
-  popup.style.cssText =
-    `position:fixed;z-index:10000;left:${left}px;top:${top}px;` +
-    `background:var(--page-bg,#fff);border:1px solid var(--page-edge,#ccc);border-radius:10px;` +
-    `box-shadow:0 12px 40px rgba(0,0,0,0.22);padding:18px;` +
-    `max-width:340px;width:min(340px,calc(100vw - 16px));font-family:'Lora',serif;`;
-
-  const badges = [
-    nivel       ? `<span style="font-size:11px;background:rgba(38,75,130,0.1);color:var(--ink-user);padding:2px 8px;border-radius:10px;">${escHtml(nivel)}</span>` : '',
-    sp.escola   ? `<span style="font-size:11px;color:var(--text-muted);">${escHtml(sp.escola)}</span>` : '',
-    sp.ritual   ? `<span style="font-size:10px;border:1px solid var(--page-edge);border-radius:3px;padding:1px 5px;color:var(--text-muted);">ritual</span>` : '',
-    sp.concentracao ? `<span style="font-size:10px;border:1px solid var(--page-edge);border-radius:3px;padding:1px 5px;color:var(--text-muted);">conc.</span>` : '',
-  ].filter(Boolean).join(' ');
-
-  popup.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
-      <div style="flex:1;min-width:0;">
-        <div style="font-size:15px;font-weight:700;color:var(--text-main);margin-bottom:5px;">${escHtml(sp.nome||'')}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">${badges}</div>
-      </div>
-      <button onclick="document.getElementById('hab-info-popup').remove()"
-        style="background:none;border:none;cursor:pointer;font-size:18px;color:var(--text-muted);padding:0 0 0 10px;line-height:1;flex-shrink:0;">✕</button>
-    </div>
-    ${(sp.dado || sp.custo_mana > 0) ? `
-    <div style="display:flex;gap:20px;margin-bottom:10px;padding:8px 10px;background:rgba(0,0,0,0.03);border-radius:6px;">
-      ${sp.dado       ? `<div><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:2px;">Dado</div><div style="font-family:monospace;font-size:16px;font-weight:700;">${escHtml(sp.dado)}</div></div>` : ''}
-      ${sp.custo_mana > 0 ? `<div><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:2px;">Mana</div><div style="font-size:16px;font-weight:700;color:var(--ink-user);">${sp.custo_mana}</div></div>` : ''}
-    </div>` : ''}
-    ${sp.descricao ? `<div style="font-size:12px;line-height:1.65;color:var(--text-dim);max-height:160px;overflow-y:auto;border-top:1px solid var(--page-edge);padding-top:8px;margin-bottom:14px;">${escHtml(sp.descricao)}</div>` : ''}
-    ${alreadyHas
-      ? `<div style="text-align:center;font-size:12px;color:var(--green,#2d8a4e);padding:6px 0;">✓ Já adicionada</div>`
-      : limitReached
-        ? `<div style="text-align:center;font-size:12px;color:var(--ink-sys,#8b3a3a);padding:6px 0;">Limite de cantrips/magias atingido (use a aba de habilidades)</div>`
-        : `<button onclick="_habInfoRegistry[${regIdx}]()"
-             style="width:100%;padding:9px;background:var(--ink-user,#264b82);color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-family:'Lora',serif;font-weight:600;letter-spacing:0.02em;">
-             + Adicionar
-           </button>`
-    }`;
-
-  document.body.appendChild(popup);
-
-  // Fecha ao clicar fora
-  setTimeout(() => {
-    function outsideClick(e) {
-      if (!popup.contains(e.target)) {
-        popup.remove();
-        document.removeEventListener('click', outsideClick);
-      }
-    }
-    document.addEventListener('click', outsideClick);
-  }, 50);
 }
 
 // ── Montar payload e criar campanha ────────────────────────
@@ -3624,7 +3464,6 @@ async function createCampaignFromWizard() {
     // 2. Fecha wizard e inicia sessão diretamente
     closeWizard();
     selectedCampaign = name;
-    isNewCampaign    = false; // campanha já criada, trata como existente
 
     // Inicia sessão com o modelo selecionado
     const sessionPayload = {
@@ -3657,7 +3496,7 @@ async function createCampaignFromWizard() {
       model_limits:    sesData.model_limits,
       conversation_history: sesData.conversation_history || [],
     }));
-    await virarParaOutraPagina('/game.html', 1);
+    await irParaOJogo();
 
   } catch (e) {
     document.getElementById('wz-err').textContent = e.message;
@@ -3876,60 +3715,33 @@ function edRenderVariantPicker(i, j, ctxKey) {
   if (!ch || !ch.habilidades || !ch.habilidades[j]) return '';
   const h = ch.habilidades[j];
   const meta = variants[h.nome];
-  if (!meta || !meta.options) return '';
+  const entries = Object.entries(meta?.options || {});
+  if (!entries.length) return '';
 
   const sheet  = ch.sheet || (ch.sheet = {});
   const fc     = sheet.feature_choices || (sheet.feature_choices = {});
   const pick   = parseInt(meta.pick, 10) || 1;
   const cur    = fc[h.nome];
-  const label  = meta.pick_label || 'opção';
-
-  // Lista de opções como pares [nome, descricao]
-  const entries = Object.entries(meta.options || {});
-  if (!entries.length) return '';
+  const label  = escHtml(meta.pick_label || 'opção');
 
   if (pick === 1) {
-    // Dropdown único
     const selected = (typeof cur === 'string') ? cur : '';
-    const opts = ['<option value="">— escolha o ' + escHtml(label) + ' —</option>']
-      .concat(entries.map(([key, val]) =>
-        `<option value="${escHtml(key)}"${selected===key?' selected':''}>${escHtml(key)}</option>`
-      )).join('');
-    const desc = selected && meta.options[selected]
-      ? `<div style="font-size:11px;color:var(--ink-user);margin-top:4px;font-style:italic;">${escHtml(meta.options[selected].descricao || '')}</div>`
-      : '';
-    return `
-      <div style="margin-bottom:8px;padding:8px 10px;background:rgba(38,75,130,0.06);border-left:3px solid var(--ink-user);border-radius:3px;">
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span class="cwc-label" style="margin:0;flex-shrink:0;">Escolha do ${escHtml(label)}:</span>
-          <select onchange="onFeatureChoiceChange('${ctxKey}',${i},${j},this.value)" style="flex:1;">${opts}</select>
-        </div>
-        ${desc}
-      </div>`;
+    const desc = selected && meta.options[selected] ? escHtml(meta.options[selected].descricao || '') : '';
+    return `<div class="of-variante">${Oficina.campo(`Escolha: ${label}`, `<select onchange="onFeatureChoiceChange('${ctxKey}',${i},${j},this.value)">
+      <option value="">Ainda sem escolha</option>${entries.map(([key]) => `<option value="${escHtml(key)}"${selected === key ? ' selected' : ''}>${escHtml(key)}</option>`).join('')}</select>`)}
+      ${desc ? Oficina.nota(desc) : ''}</div>`;
   }
 
-  // Multi-pick (Metamagia, Invocações…) — checkboxes com limite
+  // Várias escolhas (Metamagia, Invocações): caixas, até o limite.
   const curArr = Array.isArray(cur) ? cur.slice() : [];
-  const remaining = Math.max(0, pick - curArr.length);
-  const boxes = entries.map(([key, val]) => {
-    const checked = curArr.includes(key);
-    const disabled = !checked && remaining <= 0;
-    return `<label style="display:flex;align-items:flex-start;gap:6px;padding:4px;border-radius:3px;${disabled?'opacity:0.5;':''}cursor:${disabled?'not-allowed':'pointer'};">
-      <input type="checkbox" ${checked?'checked':''} ${disabled?'disabled':''}
+  const cheio = curArr.length >= pick;
+  return `<div class="of-variante"><span class="cwc-label">Escolha ${pick}: ${label} (${curArr.length}/${pick})</span>
+    <div class="of-variante-opcoes">${entries.map(([key, val]) => {
+      const marcada = curArr.includes(key);
+      return `<label class="of-caixa"><input type="checkbox" ${marcada ? 'checked' : ''} ${!marcada && cheio ? 'disabled' : ''}
         onchange="onFeatureChoiceMultiToggle('${ctxKey}',${i},${j},'${key.replace(/'/g,"\\'")}',this.checked)">
-      <div style="flex:1;">
-        <strong style="font-size:12px;">${escHtml(key)}</strong>
-        <div style="font-size:10px;color:var(--text-muted);">${escHtml(val.descricao||'')}</div>
-      </div>
-    </label>`;
-  }).join('');
-  return `
-    <div style="margin-bottom:8px;padding:8px 10px;background:rgba(38,75,130,0.06);border-left:3px solid var(--ink-user);border-radius:3px;">
-      <div style="font-size:11px;color:var(--ink-user);margin-bottom:6px;font-weight:600;">
-        Escolha ${pick} ${escHtml(label)} (${curArr.length}/${pick})
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">${boxes}</div>
-    </div>`;
+        <span><b>${escHtml(key)}</b><small>${escHtml(val.descricao || '')}</small></span></label>`;
+    }).join('')}</div></div>`;
 }
 
 function onFeatureChoiceChange(ctxKey, i, j, value) {
@@ -4055,7 +3867,10 @@ async function openEditCampaign(e, name) {
   });
   document.getElementById('ed-err').textContent = '';
   edMundo = {};
-  document.getElementById('ed-chars-list').innerHTML = '<div style="padding:10px;font-style:italic;color:var(--text-muted);">Carregando...</div>';
+  document.getElementById('ed-chars-list').innerHTML = Oficina.nota('Carregando...');
+  document.getElementById('ed-elenco').innerHTML = '';
+  document.getElementById('ed-chars-empty').classList.add('hidden');
+  edMostrarRelogio();
   document.getElementById('ed-locs-list').innerHTML = '';
   document.getElementById('ed-evts-list').innerHTML = '';
   edFlags = [];
@@ -4081,6 +3896,7 @@ async function openEditCampaign(e, name) {
     const rel = c.relogio || {};
     document.getElementById('ed-relogio-dia').value  = rel.dia  ?? '';
     document.getElementById('ed-relogio-hora').value = rel.hora ?? '';
+    edMostrarRelogio();
     // Quem é você: marcado no cartão (edChars[].protagonista), como no wizard.
     // Era um campo de texto livre, que aceitava um nome que não existe.
     edProtagonistaGravado = c.protagonist || '';
@@ -4163,18 +3979,12 @@ function closeEditOverlay() {
   document.getElementById('edit-overlay').classList.add('hidden');
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('edit-overlay')?.addEventListener('click', e => {
-    if (e.target === document.getElementById('edit-overlay')) closeEditOverlay();
-  });
-});
-
 // ── Navegação entre passos ─────────────────────────────────────────
 function edPassoVirando(novo) {
   const antes = edStep;
   const aplicar = () => { edStep = novo; edRenderStep(); };
-  if (novo === antes || typeof virarPagina !== 'function') { aplicar(); return; }
-  virarPagina(document.getElementById('edit-scroll'), novo > antes ? 1 : -1, aplicar);
+  if (novo === antes || !window.Anim) { aplicar(); return; }
+  window.Anim.deslizar(document.getElementById('edit-scroll'), novo > antes ? 1 : -1, aplicar);
 }
 
 function editGoTo(step) {
@@ -4203,19 +4013,14 @@ function edRenderStep() {
   document.getElementById('ed-line-4')?.classList.toggle('hidden', !mundo);
   const nome = document.getElementById('ed-dot-4-nome');
   if (nome && mundo) nome.textContent = mundo.titulo;
-  [1,2,3,4].forEach(n => {
-    document.getElementById(`ed-panel-${n}`)?.classList.toggle('hidden', edStep !== n);
-    const dot = document.getElementById(`ed-dot-${n}`);
-    if (!dot) return;
-    dot.classList.remove('active','done');
-    if (n === edStep) dot.classList.add('active');
-    else if (n < edStep) dot.classList.add('done');
-  });
+  [1,2,3,4].forEach(n => document.getElementById(`ed-panel-${n}`)?.classList.toggle('hidden', edStep !== n));
   if (edStep === 4) edRenderMundo();
   document.getElementById('ed-back-btn').classList.toggle('hidden', edStep === 1);
   document.getElementById('ed-next-btn').classList.toggle('hidden', edStep === ultimo);
   document.getElementById('ed-save-btn').classList.toggle('hidden', edStep !== ultimo);
   document.getElementById('ed-err').textContent = '';
+  document.getElementById('ed-sub').textContent = document.getElementById('ed-name').value.trim() || edOriginalName || '';
+  passosRender('ed', [1, 2, 3, 4], edStep);
   document.getElementById('edit-scroll').scrollTop = 0;
 }
 
@@ -4239,10 +4044,7 @@ function addEditChar() {
     _open: true,
   });
   edRenderChars();
-  setTimeout(() => {
-    const cards = document.querySelectorAll('#ed-chars-list .cwc');
-    if (cards.length) cards[cards.length-1].scrollIntoView({ behavior:'smooth', block:'nearest' });
-  }, 50);
+  fichaNovaChegou('ed');
 }
 
 function removeEditChar(i) { edChars.splice(i, 1); edRenderChars(); }
@@ -4254,13 +4056,6 @@ function edMarcarProtagonista(i) {
   edRenderChars();
 }
 
-function toggleEditChar(i) {
-  edChars[i]._open = !edChars[i]._open;
-  const body  = document.getElementById(`ed-cb-${i}`);
-  const arrow = document.getElementById(`ed-ca-${i}`);
-  if (body)  body.classList.toggle('hidden', !edChars[i]._open);
-  if (arrow) arrow.textContent = edChars[i]._open ? '▾' : '▸';
-}
 
 // ── D&D: atributos ─────────────────────────────────────────────────
 function edSheetChange(i, field, value) {
@@ -4330,171 +4125,63 @@ function edSetHabTab(i, tab) {
 //  Painéis de busca (spell / item / feat) — renderizados inline
 // ═══════════════════════════════════════════════════════════════════
 function edBuildSpellPanel(i) {
-  const ch       = edChars[i];
+  const ch = edChars[i];
   if (!ch) return '';
-  const freeMode = ch.freeMode === true;
-  const loading  = ch._spellLoading;
-  const results  = ch._spellResults || [];
-  const query    = escHtml(ch._spellQuery || '');
-  const rawQuery = (ch._spellQuery || '').trim();
-  const nivel    = ch.sheet?.nivel || 1;
-  const classe   = ch.sheet?.classe || '';
-  const maxSl    = freeMode ? 9 : edMaxSpellLevel(nivel, classe);
-  const lvlF     = ch._spellLevelFilter;   // null | 0–9
-  const scopeMsg = freeMode
-    ? `Modo livre — qualquer magia até Nv.${maxSl}`
-    : `Magias de <strong>${escHtml(classe)}</strong> até Nv.${maxSl}`;
-
-  // ── Botões de filtro por nível ──────────────────────────────────────
-  const lvlBtnStyle = (active) =>
-    `padding:3px 8px;border-radius:3px;border:1px solid ${active?'var(--ink-user)':'var(--page-edge)'};`+
-    `background:${active?'rgba(38,75,130,0.12)':'transparent'};color:${active?'var(--ink-user)':'var(--text-muted)'};`+
-    `cursor:pointer;font-size:10px;font-family:monospace;font-weight:${active?'700':'400'};`;
-  let levelBtns = `<button style="${lvlBtnStyle(lvlF===null)}" `+
-    `onclick="edChars[${i}]._spellLevelFilter=null;edChars[${i}]._spellResults=[];edDoSpellSearch(${i})">Todos</button>`;
-  levelBtns += `<button style="${lvlBtnStyle(lvlF===0)}" `+
-    `onclick="edChars[${i}]._spellLevelFilter=0;edChars[${i}]._spellResults=[];edDoSpellSearch(${i})">C</button>`;
-  for (let n = 1; n <= maxSl; n++) {
-    levelBtns += `<button style="${lvlBtnStyle(lvlF===n)}" `+
-      `onclick="edChars[${i}]._spellLevelFilter=${n};edChars[${i}]._spellResults=[];edDoSpellSearch(${i})">${n}</button>`;
-  }
-
-  // ── Contagens e limites de magias (modo livre = sem limite) ───────────────
-  const _edLimit      = freeMode ? null : getSpellLimit(classe, nivel);
-  const _edCantripCnt = ch.habilidades.filter(h => typeof h.nivel_magia === 'number' && h.nivel_magia === 0).length;
-  const _edLeveledCnt = ch.habilidades.filter(h => typeof h.nivel_magia === 'number' && h.nivel_magia > 0).length;
-
-  // ── Linha de resultado ──────────────────────────────────────────────
-  const renderRow = (sp) => {
-    const badge      = sp.nivel_magia === 0 ? 'C' : `${sp.nivel_magia}`;
-    const manaTag    = sp.custo_mana > 0 ? ` · ${sp.custo_mana} mana` : '';
-    const alreadyHas = ch.habilidades.some(h => h.nome.toLowerCase() === sp.nome.toLowerCase());
-    const isCantrip  = sp.nivel_magia === 0;
-    const limitReached = !alreadyHas && _edLimit && (isCantrip ? _edCantripCnt >= _edLimit.maxCantrips : _edLeveledCnt >= _edLimit.maxSpells);
-    const regIdx     = _habInfoRegistry.length;
-    _habInfoRegistry.push((alreadyHas || limitReached) ? null : () => { edAddSpell(i, sp); document.getElementById('hab-info-popup')?.remove(); });
-    const spJson     = JSON.stringify(sp).replace(/"/g,'&quot;');
-    return `<div class="ed-search-result ${alreadyHas?'ed-search-result-added':''}" onclick="showHabInfo(event,${spJson},${regIdx},${alreadyHas},${limitReached})" style="cursor:pointer;">
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <span class="ed-spell-badge" style="min-width:22px;text-align:center;">${badge}</span>
-        <strong style="font-size:13px;">${escHtml(sp.nome)}</strong>
-        ${sp.dado?`<span style="font-family:monospace;font-size:10px;color:var(--text-muted);">${escHtml(sp.dado)}</span>`:''}
-        ${manaTag?`<span style="font-size:10px;color:var(--ink-user);">${manaTag}</span>`:''}
-        ${sp.concentracao?`<span style="font-size:9px;color:var(--text-muted);border:1px solid var(--page-edge);border-radius:2px;padding:0 3px;">conc.</span>`:''}
-        ${sp.ritual?`<span style="font-size:9px;color:var(--text-muted);border:1px solid var(--page-edge);border-radius:2px;padding:0 3px;">ritual</span>`:''}
-        ${alreadyHas?`<span style="font-size:10px;color:var(--green);">✓ já tem</span>`:''}
-        ${limitReached&&!alreadyHas?`<span style="font-size:9px;color:var(--ink-sys);border:1px solid currentColor;border-radius:2px;padding:0 3px;opacity:0.7;">limite</span>`:''}
-      </div>
-      <div style="font-size:11px;color:var(--text-dim);margin-top:3px;line-height:1.4;">${escHtml((sp.descricao||'').slice(0,100))}${(sp.descricao||'').length>100?'…':''}</div>
-    </div>`;
+  const livre  = ch.freeMode === true;
+  const nv     = ch.sheet?.nivel || 1;
+  const classe = ch.sheet?.classe || '';
+  const maximo = livre ? 9 : edMaxSpellLevel(nv, classe);
+  const nivel  = ch._spellLevelFilter ?? null;
+  const limite = livre ? null : getSpellLimit(classe, nv);
+  const conta  = (f) => ch.habilidades.filter(h => typeof h.nivel_magia === 'number' && f(h.nivel_magia)).length;
+  const truques = conta(n => n === 0), magias = conta(n => n > 0);
+  const linha = (sp) => {
+    const ja = ch.habilidades.some(h => h.nome.toLowerCase() === sp.nome.toLowerCase());
+    const noLimite = !ja && limite && (sp.nivel_magia === 0 ? truques >= limite.maxCantrips : magias >= limite.maxSpells);
+    _habInfoRegistry.push(ja || noLimite ? null : () => { edAddSpell(i, sp); fecharHabInfo(); });
+    return Oficina.linhaDeMagia(sp, { ja, limite: noLimite, ver: _habInfoRegistry.length - 1 });
   };
-
-  // ── Conteúdo da lista ───────────────────────────────────────────────
-  let listHtml;
-  if (loading) {
-    listHtml = '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">Carregando magias...</div>';
-  } else if (results.length === 0) {
-    listHtml = `<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">
-      Nenhuma magia encontrada. Tente buscar pelo nome em inglês (ex: "fireball", "shield").
-    </div>`;
-  } else if (!rawQuery && lvlF === null) {
-    // Agrupa por nível quando navegando sem filtro
-    const groups = {};
-    results.forEach(sp => { const k = sp.nivel_magia; if (!groups[k]) groups[k] = []; groups[k].push(sp); });
-    const groupLabels = { 0: 'Cantrips (Nv. 0)' };
-    listHtml = Object.keys(groups).sort((a,b) => a-b).map(lvl => {
-      const label = groupLabels[lvl] || `Nível ${lvl}`;
-      return `<div style="margin-bottom:8px;">
-        <div style="font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;padding:4px 0 4px 2px;border-bottom:1px solid var(--page-edge);margin-bottom:4px;">${label}</div>
-        ${groups[lvl].map(renderRow).join('')}
-      </div>`;
-    }).join('');
-    if (results.length >= 100) {
-      listHtml += `<div style="font-size:11px;color:var(--text-dim);font-style:italic;padding:6px 0;">Mostrando ${results.length} magias — filtre por nível ou pesquise para ver mais.</div>`;
-    }
-  } else {
-    listHtml = results.map(renderRow).join('');
-  }
-
-  return `
-    <div>
-      <div style="font-size:11px;color:var(--ink-user);margin-bottom:8px;">${scopeMsg} · SRD Open5e${_edLimit ? `<span style="font-size:10px;font-family:monospace;color:var(--text-muted);margin-left:8px;">| C: ${_edCantripCnt}/${_edLimit.maxCantrips} ${_edLeveledCnt}/${_edLimit.maxSpells}</span>` : ''}</div>
-      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">${levelBtns}</div>
-      <div style="display:flex;gap:8px;margin-bottom:8px;">
-        <input id="ed-spell-q-${i}" value="${query}" placeholder="Buscar magia (ex: fireball)..."
-          oninput="edChars[${i}]._spellQuery=this.value;edTriggerSpellSearch(${i})" style="flex:1;font-size:13px;">
-        <button class="clean-button" style="width:auto;padding:4px 10px;margin:0;font-size:12px;"
-          onclick="edDoSpellSearch(${i})">Buscar</button>
-      </div>
-      <div class="ed-search-results-list" style="max-height:300px;" id="ed-spell-results-${i}">${listHtml}</div>
-    </div>`;
+  return Oficina.buscaDeMagias({
+    escopo: livre ? `Qualquer magia até o ${maximo}º círculo` : `Magias de ${escHtml(classe)} até o ${maximo}º círculo`,
+    cota: Oficina.cota(limite, truques, magias),
+    filtros: Oficina.filtrosDeCirculo(nivel, maximo, v => `edChars[${i}]._spellLevelFilter=${v};edChars[${i}]._spellResults=[];edDoSpellSearch(${i})`),
+    id: `ed-spell-q-${i}`, consulta: ch._spellQuery, idLista: `ed-spell-results-${i}`,
+    digitar: `edChars[${i}]._spellQuery=this.value;edTriggerSpellSearch(${i})`, buscar: `edDoSpellSearch(${i})`,
+    lista: Oficina.listaDeMagias(ch._spellResults || [], linha,
+      { carregando: ch._spellLoading, agrupar: !(ch._spellQuery || '').trim() && nivel === null }),
+  });
 }
 
 function edBuildFeatPanel(i) {
-  const ch      = edChars[i];
+  const ch = edChars[i];
   if (!ch) return '';
-  const feats   = ch._classFeatures || [];
-  const loading = ch._featLoading;
-
-  if (loading) return '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">Carregando habilidades de classe...</div>';
-
-  const listHtml = feats.length === 0
-    ? `<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:8px 0;">Nenhuma habilidade de classe encontrada para ${escHtml(ch.sheet?.classe||'esta classe')} nível ${ch.sheet?.nivel||1}.</div>`
-    : feats.map(feat => {
-        const alreadyHas = ch.habilidades.some(h => h.nome.toLowerCase() === feat.nome.toLowerCase());
-        const regIdx     = _habInfoRegistry.length;
-        _habInfoRegistry.push(alreadyHas ? null : () => { edAddClassFeature(i, feat); document.getElementById('hab-info-popup')?.remove(); });
-        const featJson   = JSON.stringify(feat).replace(/"/g,'&quot;');
-        return `<div class="ed-search-result ${alreadyHas?'ed-search-result-added':''}" onclick="showHabInfo(event,${featJson},${regIdx})" style="cursor:pointer;">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="ed-spell-badge" style="min-width:28px;text-align:center;">Nv.${feat.nivel}</span>
-            <strong style="font-size:13px;">${escHtml(feat.nome)}</strong>
-            ${alreadyHas?`<span style="font-size:10px;color:var(--green);">✓ já tem</span>`:''}
-          </div>
-          <div style="font-size:11px;color:var(--text-dim);margin-top:4px;line-height:1.4;">${escHtml((feat.descricao||'').slice(0,120))}${(feat.descricao||'').length>120?'…':''}</div>
-        </div>`;
-      }).join('');
-
-  return `
-    <div>
-      <div style="font-size:11px;color:var(--ink-user);margin-bottom:8px;">
-        Habilidades de <strong>${escHtml(ch.sheet?.classe||'')}</strong> desbloqueadas até nível ${ch.sheet?.nivel||1}
-      </div>
-      <div class="ed-search-results-list" style="max-height:300px;">${listHtml}</div>
-    </div>`;
+  if (ch._featLoading) return Oficina.nota('Carregando habilidades de classe...');
+  const linha = (f) => {
+    const ja = ch.habilidades.some(h => h.nome.toLowerCase() === f.nome.toLowerCase());
+    _habInfoRegistry.push(ja ? null : () => { edAddClassFeature(i, f); fecharHabInfo(); });
+    return Oficina.linhaDeHabilidade(f, { ja, ver: _habInfoRegistry.length - 1 });
+  };
+  const lista = ch._classFeatures || [], nv = ch.sheet?.nivel || 1, classe = escHtml(ch.sheet?.classe || 'esta classe');
+  return `<p class="of-escopo">Habilidades de ${classe} até o nível ${nv}</p>
+    <div class="ed-search-results-list">${lista.length ? lista.map(linha).join('')
+      : Oficina.nota(`Nenhuma habilidade de classe encontrada para ${classe} no nível ${nv}.`)}</div>`;
 }
 
 function edBuildItemPanel(i) {
   const ch = edChars[i];
   if (!ch) return '';
-  const loading = ch._itemLoading;
-  const results = ch._itemResults || [];
-  const query   = escHtml(ch._itemQuery || '');
-  const TYPE_COLOR = { arma:'var(--ink-sys)', armadura:'var(--ink-user)', 'mágico':'var(--green)' };
-
-  return `
-    <div style="border:1px solid rgba(38,75,130,0.3);border-radius:6px;padding:12px;background:rgba(38,75,130,0.04);">
-      <div style="display:flex;gap:8px;margin-bottom:10px;">
-        <input id="ed-item-q-${i}" value="${query}" placeholder="Buscar item... (nome em inglês ou português)"
-          oninput="edChars[${i}]._itemQuery=this.value;edTriggerItemSearch(${i})"
-          style="flex:1;">
-        <button style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;padding:0 4px;"
-          onclick="edChars[${i}]._showItemSearch=false;edRefreshDndSections(${i})">✕</button>
-      </div>
-      <div class="ed-search-results-list">
-        ${loading ? '<div style="font-size:12px;color:var(--text-muted);font-style:italic;">A procurar...</div>' :
-          results.length === 0 && query.length >= 2 ? '<div style="font-size:12px;color:var(--text-muted);font-style:italic;">Nenhum item encontrado.</div>' :
-          results.length === 0 ? '<div style="font-size:12px;color:var(--text-muted);font-style:italic;">Digite pelo menos 2 caracteres para pesquisar.</div>' :
-          results.map(it => `
-            <div class="ed-search-result" onclick="edAddItem(${i},${JSON.stringify(it).replace(/"/g,'&quot;')})">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span style="font-family:monospace;font-size:10px;font-weight:700;color:${TYPE_COLOR[it.tipo]||'var(--text-muted)'};">${(it.tipo||'').toUpperCase()}</span>
-                <strong style="font-size:13px;">${escHtml(it.nome)}</strong>
-              </div>
-              ${it.descricao ? `<div style="font-size:11px;color:var(--text-dim);margin-top:4px;">${escHtml(it.descricao.slice(0,160))}</div>` : ''}
-            </div>`).join('')}
-      </div>
-    </div>`;
+  const achados = ch._itemResults || [];
+  const lista = ch._itemLoading ? Oficina.nota('Procurando...')
+    : achados.length ? achados.map(it => `
+        <button type="button" class="ed-search-result of-achado" onclick="edAddItem(${i},${JSON.stringify(it).replace(/&/g,'&amp;').replace(/"/g,'&quot;')})">
+          <span class="of-nivel">${Oficina.icone(Mesa.doItem(it.nome, it.tipo), 18)}</span><span class="of-achado-texto"><span class="of-achado-nome"><b>${escHtml(it.nome)}</b>${it.tipo ? Oficina.marca(escHtml(it.tipo)) : ''}</span>
+          ${it.descricao ? `<small>${escHtml(it.descricao.slice(0, 160))}</small>` : ''}</span></button>`).join('')
+    : Oficina.nota((ch._itemQuery || '').trim().length >= 2 ? 'Nenhum item encontrado.' : 'Digite pelo menos 2 letras, em inglês ou em português.');
+  return `<div class="of-busca">
+      <input type="search" id="ed-item-q-${i}" value="${escHtml(ch._itemQuery || '')}" placeholder="Buscar um item" aria-label="Buscar um item"
+             oninput="edChars[${i}]._itemQuery=this.value;edTriggerItemSearch(${i})">
+      ${Oficina.xis(`edChars[${i}]._showItemSearch=false;edRefreshDndSections(${i})`, 'Fechar a busca')}
+    </div><div class="ed-search-results-list">${lista}</div>`;
 }
 
 // ── Gera HTML das seções D&D de um personagem ─────────────────────
@@ -4517,313 +4204,147 @@ function edTrava(ch, html) {
 function edBuildDndSections(i) {
   const ch = edChars[i];
   if (!ch || !ch.sheet) return '';
+  const campo    = Oficina.campo;
   const s        = ch.sheet;
   const eq       = s.equipamentos || {};
-  const freeMode = ch.freeMode === true;
+  const livre    = ch.freeMode === true;
   const travado  = edTravado(ch);
+  const npc      = s.classe === 'npc';
+  const nivel    = parseInt(s.nivel) || 1;
+  const statMod  = v => { const m = Math.floor((parseInt(v)-10)/2); return (m>=0?'+':'')+m; };
+  const numero   = (rotulo, id, padrao, min, max) => campo(rotulo,
+    `<input type="number" min="${min}"${max ? ` max="${max}"` : ''} value="${s[id] ?? padrao}" onchange="edSheetChange(${i},'${id}',this.value)">`);
 
-  const statMod = v => { const m = Math.floor((parseInt(v)-10)/2); return (m>=0?'+':'')+m; };
-
-  // ─── Toggle Modo Livre ───────────────────────────────────────────
-  const modeToggle = `
-    <div style="display:flex;align-items:center;justify-content:flex-end;padding:10px 0 6px 0;border-bottom:1px solid var(--page-edge);margin-bottom:14px;">
-      <label class="ed-correcao-toggle">
-        <input type="checkbox" class="ed-correcao" ${freeMode?'checked':''} onchange="edChars[${i}].freeMode=this.checked;edRefreshDndSections(${i})">
-        Modo de correção (passa por cima das regras)
-      </label>
-    </div>
-    ${travado ? `<div class="ed-aviso-regras">
+  // ─── O aviso e o Modo de correção ────────────────────────────────
+  const topo = `<div class="of-correcao${ch._salvo && livre && !npc ? ' ligada' : ''}">
+    <label class="of-caixa ed-correcao-toggle">
+      <input type="checkbox" class="ed-correcao" ${livre ? 'checked' : ''} onchange="edChars[${i}].freeMode=this.checked;edRefreshDndSections(${i})">
+      <span>Modo de correção (passa por cima das regras)</span>
+    </label>
+    ${travado ? `<p class="ed-aviso-regras">
       <b>Ficha em jogo.</b> Nível, atributos, CA, equipamento, magias e escolhas de
       classe mudam pelas telas da sessão: a de nível, o Grimório e a Mochila.
       Aqui ficam só para leitura; para corrigir um erro, ative o Modo de correção.
-    </div>` : ''}
-    ${ch._salvo && freeMode && s.classe !== 'npc' ? `<div class="ed-aviso-regras ed-aviso-correcao">
+    </p>` : ''}
+    ${ch._salvo && livre && !npc ? `<p class="ed-aviso-regras ed-aviso-correcao">
       <b>Modo de correção.</b> O que você mudar aqui é gravado como está, sem passar
       pelas regras. Vida e mana atuais continuam limitadas ao máximo, e a reserva
       de dados de vida ao nível.
-    </div>` : ''}`;
+    </p>` : ''}</div>`;
 
-  // ─── Ficha Principal (sempre livre) ─────────────────────────────
-  const fichaHtml = `
-    <div class="ed-dnd-section">
-      <div class="ed-dnd-section-title">Ficha D&D</div>
-      <div class="cwc-row2">
-        <div><span class="cwc-label">Classe</span>
-          <select onchange="edSheetChange(${i},'classe',this.value);edChars[${i}]._classFeatures=[];edChars[${i}]._spellResults=[];edChars[${i}]._spellLevelFilter=null;edChars[${i}]._habTab=CASTER_CLASSES_WZ.has(this.value)?'spells':'feats';if(!edChars[${i}].freeMode){edChars[${i}]._featLoading=true;edLoadClassFeatures(${i});}edRefreshDndSections(${i})">
-            ${Object.entries(CLASS_DATA_WZ).map(([k,v])=>`<option value="${k}" ${s.classe===k?'selected':''}>${v.label}</option>`).join('')}
-          </select>
-        </div>
-        ${s.classe === 'npc' ? `
-        <div>
-          <span class="cwc-label">Monstro / Criatura <span style="color:var(--text-muted);font-size:9px;">(Open5e)</span></span>
-          ${s.raca ? `<div style="font-size:11px;color:var(--ink-user);margin-bottom:4px;">✓ ${escHtml(s.raca.charAt(0).toUpperCase()+s.raca.slice(1))}</div>` : ''}
-          <input type="text"
-            value="${escHtml(ch._monsterQuery||'')}"
-            placeholder="Buscar monstro… (ex: goblin, zombie)"
-            oninput="edSearchMonster(${i},this.value)"
-            style="width:100%;box-sizing:border-box;">
-          <div id="ed-monster-results-${i}" style="max-height:200px;overflow-y:auto;border:1px solid var(--page-edge);border-top:none;border-radius:0 0 6px 6px;"></div>
-        </div>
-        ` : `
-        <div><span class="cwc-label">Raça</span>
-          <select onchange="edSheetChange(${i},'raca',this.value)">
-            ${['humano','elfo','anão','halfling','draconato','gnomo','meio-elfo','meio-orc','tiferino'].map(r=>
-              `<option value="${r}" ${s.raca===r?'selected':''}>${r.charAt(0).toUpperCase()+r.slice(1)}</option>`).join('')}
-          </select>
-        </div>
-        `}
-      </div>
-      ${s.classe === 'npc' ? `
-      <div class="cwc-row2" style="margin-top:10px;">
-        <div>
-          <span class="cwc-label">Challenge Rating (CR)</span>
-          <input type="text" value="${escHtml((s.cr ?? '').toString())}"
-            placeholder="ex: 1/4, 1/2, 1, 5…"
-            onchange="edSheetChange(${i},'cr',this.value.trim()||null)"
-            style="font-size:20px;font-weight:700;color:var(--ink-user);text-align:center;">
-        </div>
-        <div>
-          <span class="cwc-label">HP / CA do bloco</span>
-          <div style="display:flex;gap:8px;">
-            <div><span class="cwc-label" style="font-size:9px;">HP Máx</span>
-              <input type="number" min="1" value="${s.vida_max||1}" onchange="edSheetChange(${i},'vida_max',this.value)" style="font-size:16px;font-weight:700;text-align:center;">
-            </div>
-            <div><span class="cwc-label" style="font-size:9px;">CA</span>
-              <input type="number" min="1" value="${s.ca||10}" onchange="edSheetChange(${i},'ca',this.value)" style="font-size:16px;font-weight:700;text-align:center;">
-            </div>
-          </div>
-        </div>
-      </div>
-      ` : ''}
-      ${s.classe !== 'npc' ? `
-      <div class="cwc-row2" style="margin-top:10px;">
-        <div><span class="cwc-label">Antecedente</span>
-          <select onchange="edSheetChange(${i},'background',this.value)">
-            <option value="" ${!s.background?'selected':''}>— Nenhum —</option>
-            ${Object.keys(BACKGROUND_LIST_WZ).map(b=>
-              `<option value="${b}" ${s.background===b?'selected':''}>${b.charAt(0).toUpperCase()+b.slice(1)}</option>`).join('')}
-          </select>
-        </div>
-        <div class="cwc-row2" style="gap:8px;">
-          <div><span class="cwc-label">Nível</span>
-            <input type="number" min="1" max="20" value="${s.nivel||1}"
-              onchange="
-                const _nv=parseInt(this.value)||1;
-                edChars[${i}].sheet.nivel=_nv;
-                edChars[${i}].sheet.xp_proximo=edXpForNextLevel(_nv);
-                edChars[${i}].sheet.proficiencia=edProfForLevel(_nv);
-                edChars[${i}]._spellResults=[];
-                edChars[${i}]._classFeatures=[];
-                edRefreshDndSections(${i})">
-          </div>
-          <div><span class="cwc-label">Prof.</span>
-            <input type="number" min="2" max="6" value="${s.proficiencia||edProfForLevel(s.nivel||1)}" onchange="edSheetChange(${i},'proficiencia',this.value)">
-          </div>
-        </div>
-      </div>
-      <div class="cwc-row2" style="margin-top:10px;">
-        <div><span class="cwc-label">XP Atual</span>
-          <input type="number" min="0" value="${s.xp||0}" onchange="edSheetChange(${i},'xp',this.value)">
-        </div>
-        <div><span class="cwc-label">XP Próximo Nível</span>
-          <input type="number" min="0" value="${s.xp_proximo||300}" onchange="edSheetChange(${i},'xp_proximo',this.value)">
-        </div>
-      </div>
-      ` : ''}
-    </div>`;
+  // ─── Classe e origem ─────────────────────────────────────────────
+  const aoTrocarClasse = `edSheetChange(${i},'classe',this.value);edChars[${i}]._classFeatures=[];edChars[${i}]._spellResults=[];edChars[${i}]._spellLevelFilter=null;edChars[${i}]._habTab=CASTER_CLASSES_WZ.has(this.value)?'spells':'feats';if(!edChars[${i}].freeMode){edChars[${i}]._featLoading=true;edLoadClassFeatures(${i});}edRefreshDndSections(${i});elencoRender('ed')`;
+  const aoTrocarNivel = `const _nv=parseInt(this.value)||1;edChars[${i}].sheet.nivel=_nv;edChars[${i}].sheet.xp_proximo=edXpForNextLevel(_nv);edChars[${i}].sheet.proficiencia=edProfForLevel(_nv);edChars[${i}]._spellResults=[];edChars[${i}]._classFeatures=[];edRefreshDndSections(${i});elencoRender('ed')`;
+  const classe = campo('Classe', `<select onchange="${aoTrocarClasse}">${opcoesDeClasse(s.classe)}</select>`);
+  const origem = npc ? `
+    ${classe}
+    ${campo('Nível de desafio', `<input type="text" value="${escHtml((s.cr ?? '').toString())}" placeholder="1/4, 1/2, 1, 5..." onchange="edSheetChange(${i},'cr',this.value.trim()||null)">`)}
+    <div class="of-campo inteiro"><span class="cwc-label">Criatura do bestiário${s.raca ? `: <b>${escHtml(maiuscula(s.raca))}</b>` : ''}</span>
+      <input type="text" value="${escHtml(ch._monsterQuery || '')}" placeholder="Buscar (em inglês: goblin, zombie...)" aria-label="Buscar criatura"
+             oninput="edSearchMonster(${i},this.value)">
+      <div id="ed-monster-results-${i}" class="ed-search-results-list"></div></div>` : `
+    ${classe}
+    ${campo('Raça', `<select onchange="edSheetChange(${i},'raca',this.value)">${RACAS_DE_JOGADOR.map(r =>
+      `<option value="${r}" ${s.raca === r ? 'selected' : ''}>${maiuscula(r)}</option>`).join('')}</select>`)}
+    ${campo('Antecedente', `<select onchange="edSheetChange(${i},'background',this.value)">
+      <option value="" ${!s.background ? 'selected' : ''}>Nenhum</option>${opcoesDeAntecedente(s.background)}</select>`)}
+    ${campo('Nível', `<input type="number" min="1" max="20" value="${nivel}" onchange="${aoTrocarNivel}">`)}
+    ${numero('Experiência', 'xp', 0, 0)}
+    ${numero('Para o próximo nível', 'xp_proximo', 300, 0)}
+    ${numero('Proficiência', 'proficiencia', edProfForLevel(nivel), 2, 6)}`;
 
   // ─── Atributos ───────────────────────────────────────────────────
-  let statsHtml;
-  if (travado) {
-    // Ficha em jogo: o Point Buy é da criação, e os incrementos são gastos na
-    // tela de nível. Contador e botões aqui só pareceriam um erro a corrigir.
-    const nivel  = parseInt(s.nivel) || 1;
-    const asiCnt = edAsiCount(nivel, s.classe);
-    statsHtml = `
-      <div class="ed-dnd-section">
-        <div class="ed-dnd-section-title">Atributos</div>
-        <p class="ed-aviso-inline">${asiCnt
-          ? `${asiCnt} incremento${asiCnt !== 1 ? 's' : ''} de atributo até o nível ${nivel}, escolhidos na tela de nível.`
-          : `Nenhum incremento de atributo até o nível ${nivel}; quando vier, é escolhido na tela de nível.`}</p>
-        <div class="stat-grid">
-          ${ED_STATS.map(stat => `
-            <div class="stat-cell">
-              <span class="stat-cell-name">${ED_STAT_ABBR[stat]}</span>
-              <span class="stat-val">${s[stat]||10}</span>
-              <span class="stat-cell-mod">${statMod(s[stat]||10)}</span>
-            </div>`).join('')}
-        </div>
-      </div>`;
-  } else if (freeMode) {
-    statsHtml = `
-      <div class="ed-dnd-section">
-        <div class="ed-dnd-section-title">Atributos — Modo Livre</div>
-        <div class="stat-grid">
-          ${ED_STATS.map(stat => `
-            <div class="stat-cell">
-              <span class="stat-cell-name">${ED_STAT_ABBR[stat]}</span>
-              <input type="number" min="1" max="30" value="${s[stat]||10}"
-                oninput="edChars[${i}].sheet['${stat}']=parseInt(this.value)||8;document.getElementById('ed-mod-${i}-${stat}').textContent='${statMod(s[stat]||10)}'"
-                onchange="edSheetChange(${i},'${stat}',this.value)"
-                style="width:100%;text-align:center;font-size:18px;font-weight:700;padding:4px;border:1px solid var(--page-edge);border-radius:3px;background:transparent;">
-              <span class="stat-cell-mod" id="ed-mod-${i}-${stat}">${statMod(s[stat]||10)}</span>
-            </div>`).join('')}
-        </div>
-      </div>`;
+  let atributos;
+  if (travado || livre) {
+    const incrementos = edAsiCount(nivel, s.classe);
+    atributos = (travado ? `<p class="ed-aviso-inline">${incrementos
+        ? `${incrementos} incremento${incrementos !== 1 ? 's' : ''} de atributo até o nível ${nivel}, escolhidos na tela de nível.`
+        : `Nenhum incremento de atributo até o nível ${nivel}; quando vier, é escolhido na tela de nível.`}</p>` : '')
+      + `<div class="stat-grid">${ED_STATS.map(stat => `
+        <div class="stat-cell"><span class="stat-cell-name">${ED_STAT_ABBR[stat]}</span>
+          ${travado ? `<span class="stat-val">${s[stat] || 10}</span>` : `<input type="number" min="1" max="30" value="${s[stat] || 10}" aria-label="${ED_STAT_ABBR[stat]}"
+            oninput="const v=parseInt(this.value)||8;edChars[${i}].sheet['${stat}']=v;const m=Math.floor((v-10)/2);document.getElementById('ed-mod-${i}-${stat}').textContent=(m>=0?'+':'')+m"
+            onchange="edSheetChange(${i},'${stat}',this.value)">`}
+          <span class="stat-cell-mod" id="ed-mod-${i}-${stat}">${statMod(s[stat] || 10)}</span></div>`).join('')}</div>`;
   } else {
-    // Modo estruturado: Point Buy (8-15) + ASI (qualquer atributo, até 20)
-    const bud    = edStatBudget(i);
-    const nivel  = parseInt(s.nivel) || 1;
-    const asiCnt = edAsiCount(nivel, s.classe);
-    statsHtml = `
-      <div class="ed-dnd-section">
-        <div class="ed-dnd-section-title">Atributos — Point Buy + ASI</div>
-        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;">
-          <div class="pb-budget" style="padding:6px 10px;border-radius:4px;background:rgba(0,0,0,0.03);">
-            <span style="color:var(--text-muted);">Point Buy: ${bud.pbUsed}/${bud.pbBudget}</span>
-            <span style="color:var(--text-dim);"> · min 8, max 15</span>
-          </div>
-          <div class="pb-budget" style="padding:6px 10px;border-radius:4px;background:${bud.asiRemain<0?'rgba(180,40,40,0.08)':'rgba(38,75,130,0.06)'};">
-            <span style="color:${bud.asiRemain<0?'var(--red)':bud.asiRemain===0?'var(--text-muted)':'var(--ink-user)'};">ASI (Nv.${nivel}): ${bud.asiUsed}/${bud.asiTotal}</span>
-            <span style="color:var(--text-dim);"> · ${asiCnt} ASI${asiCnt!==1?'s':''} · qualquer atributo, até 20</span>
-          </div>
-        </div>
-        <div class="stat-grid" id="ed-stat-grid-${i}">
-          ${edRenderStatGridEdit(i)}
-        </div>
-      </div>`;
+    // Pontos de compra (8 a 15) e incrementos (qualquer atributo, até 20)
+    const bud = edStatBudget(i);
+    atributos = `<div class="of-pontos"><span>${pontosGastos('Pontos de compra', bud.pbUsed, bud.pbBudget)}</span>
+        <span>${pontosGastos('Incrementos', bud.asiUsed, bud.asiTotal)}</span></div>
+      <div class="stat-grid" id="ed-stat-grid-${i}">${edRenderStatGridEdit(i)}</div>`;
   }
 
-  // ─── Combate (sempre livre) ───────────────────────────────────────
-  const combateHtml = `
-    <div class="ed-dnd-section">
-      <div class="ed-dnd-section-title">Combate & Recursos</div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
-        <div><span class="cwc-label">Vida Atual</span><input type="number" min="0" value="${s.vida_atual??10}" onchange="edSheetChange(${i},'vida_atual',this.value)"></div>
-        <div><span class="cwc-label">Mana Atual</span><input type="number" min="0" value="${s.mana_atual??0}" onchange="edSheetChange(${i},'mana_atual',this.value)"></div>
-        <div></div>
-      </div>
-      ${edTrava(ch, `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px;">
-        <div><span class="cwc-label">Vida Máxima</span><input type="number" min="1" value="${s.vida_max??10}" onchange="edSheetChange(${i},'vida_max',this.value)"></div>
-        <div><span class="cwc-label">CA</span><input type="number" min="1" value="${s.ca??10}" onchange="edSheetChange(${i},'ca',this.value)"></div>
-        <div><span class="cwc-label">Mana Máxima</span><input type="number" min="0" value="${s.mana_max??0}" onchange="edSheetChange(${i},'mana_max',this.value)"></div>
-        <div><span class="cwc-label">Hit Die</span><input type="number" min="4" max="12" value="${s.hit_die??8}" onchange="edSheetChange(${i},'hit_die',this.value)"></div>
-      </div>`)}
-      <div class="cwc-row2" style="margin-top:10px;">
-        <div><span class="cwc-label">Death Saves ✓</span><input type="number" min="0" max="3" value="${s.death_saves_sucessos??0}" onchange="edSheetChange(${i},'death_saves_sucessos',this.value)"></div>
-        <div><span class="cwc-label">Death Saves ✗</span><input type="number" min="0" max="3" value="${s.death_saves_falhas??0}" onchange="edSheetChange(${i},'death_saves_falhas',this.value)"></div>
-      </div>
-    </div>`;
+  // ─── Combate e recursos ──────────────────────────────────────────
+  const combate = `<div class="of-campos tres">
+      ${numero('Vida atual', 'vida_atual', 10, 0)}${numero('Mana atual', 'mana_atual', 0, 0)}
+    </div>
+    ${edTrava(ch, `<div class="of-campos tres">
+      ${numero('Vida máxima', 'vida_max', 10, 1)}${numero('Mana máxima', 'mana_max', 0, 0)}${numero('CA (defesa)', 'ca', 10, 1)}
+      ${numero('Dado de vida', 'hit_die', 8, 4, 12)}</div>`)}
+    <div class="of-campos">${numero('Testes contra a morte: sucessos', 'death_saves_sucessos', 0, 0, 3)}${numero('Testes contra a morte: falhas', 'death_saves_falhas', 0, 0, 3)}</div>`;
 
-  // ─── Riqueza & Equipamento ────────────────────────────────────────
-  const equipHtml = `
-    <div class="ed-dnd-section">
-      <div class="ed-dnd-section-title">Riqueza & Equipamentos</div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px;">
-        <div><span class="cwc-label">Ouro</span><input type="number" min="0" value="${s.ouro??0}" onchange="edSheetChange(${i},'ouro',this.value)"></div>
-        <div><span class="cwc-label">Prata</span><input type="number" min="0" value="${s.prata??0}" onchange="edSheetChange(${i},'prata',this.value)"></div>
-        <div><span class="cwc-label">Cobre</span><input type="number" min="0" value="${s.cobre??0}" onchange="edSheetChange(${i},'cobre',this.value)"></div>
-      </div>
-      ${travado ? `<div class="ed-aviso-inline">Equipamento se veste e se tira na Mochila, durante a sessão.</div>` : ''}
-      ${edTrava(ch, `<div class="cwc-row2 ed-equip-slots">
-        ${SLOTS_DE_EQUIPAMENTO.map(e => `<div><span class="cwc-label">${e.rotulo}</span><input data-slot="${e.slot}" value="${escHtml(eq[e.slot]||'')}" onchange="edEquipChange(${i},'${e.slot}',this.value)" placeholder="${escHtml(e.exemplo)}"></div>`).join('')}
-      </div>`)}
-    </div>`;
+  // ─── Riqueza e equipamento ───────────────────────────────────────
+  const equipamento = `<div class="of-campos tres">${numero('Ouro', 'ouro', 0, 0)}${numero('Prata', 'prata', 0, 0)}${numero('Cobre', 'cobre', 0, 0)}</div>
+    ${travado ? '<p class="ed-aviso-inline">Equipamento se veste e se tira na Mochila, durante a sessão.</p>' : ''}
+    ${edTrava(ch, `<div class="of-campos ed-equip-slots">${SLOTS_DE_EQUIPAMENTO.map(e => campo(e.rotulo,
+      `<input data-slot="${e.slot}" value="${escHtml(eq[e.slot] || '')}" onchange="edEquipChange(${i},'${e.slot}',this.value)" placeholder="${escHtml(e.exemplo)}">`)).join('')}</div>`)}`;
 
-  // ─── Inventário ───────────────────────────────────────────────────
-  const invBtns = freeMode
-    ? `<button class="clean-button" style="width:auto;padding:3px 10px;margin:0;font-size:12px;" onclick="addEdItem(${i})">+ Item manual</button>`
-    : `<div style="display:flex;gap:6px;">
-        <button class="clean-button" style="width:auto;padding:3px 10px;margin:0;font-size:12px;" onclick="edChars[${i}]._showItemSearch=!edChars[${i}]._showItemSearch;edRefreshDndSections(${i})">+ Buscar Item (Open5e)</button>
-        <button class="clean-button" style="width:auto;padding:3px 10px;margin:0;font-size:12px;" onclick="addEdItem(${i})">+ Item manual</button>
-      </div>`;
+  // ─── Inventário ──────────────────────────────────────────────────
+  const botoesInv = `<span class="of-acoes">${livre ? '' : `<button type="button" class="of-mais" onclick="edChars[${i}]._showItemSearch=!edChars[${i}]._showItemSearch;edRefreshDndSections(${i})">Buscar item</button>`}
+    <button type="button" class="of-mais" onclick="addEdItem(${i})">+ Item</button></span>`;
+  const inventario = `${!livre && ch._showItemSearch ? `<div id="ed-item-panel-${i}" class="of-gaveta">${edBuildItemPanel(i)}</div>` : ''}
+    ${ch.inventario.length ? ch.inventario.map((it, j) => `
+      <div class="of-linha-item"><span class="of-medalha">${Oficina.icone(Mesa.doItem(it.nome, it.tipo), 18)}</span>
+        <input value="${escHtml(it.nome || '')}" onchange="edItemChange(${i},${j},'nome',this.value)" placeholder="Nome do item" aria-label="Nome do item">
+        <input type="number" min="0" value="${it.qtd ?? 1}" onchange="edItemChange(${i},${j},'qtd',this.value)" aria-label="Quantidade" title="Quantidade">
+        <input class="of-item-descricao" value="${escHtml(it.descricao || '')}" onchange="edItemChange(${i},${j},'descricao',this.value)" placeholder="Efeito ou detalhe" aria-label="Efeito ou detalhe">
+        ${Oficina.xis(`removeEdItem(${i},${j})`, 'Tirar o item')}</div>`).join('') : Oficina.nota('A mochila está vazia.')}`;
 
-  const invHtml = `
-    <div class="ed-dnd-section">
-      <div class="ed-dnd-section-title" style="display:flex;justify-content:space-between;align-items:center;">
-        <span>Inventário</span>
-        ${invBtns}
-      </div>
-      ${!freeMode && ch._showItemSearch ? `<div id="ed-item-panel-${i}" style="margin-bottom:10px;">${edBuildItemPanel(i)}</div>` : ''}
-      ${ch.inventario.length ? ch.inventario.map((it, j) => `
-        <div style="display:grid;grid-template-columns:1fr 60px 1fr auto;gap:8px;align-items:start;margin-bottom:8px;padding:8px;background:rgba(0,0,0,0.02);border-radius:4px;border:1px solid var(--page-edge);">
-          <div><span class="cwc-label">Nome</span><input value="${escHtml(it.nome||'')}" onchange="edItemChange(${i},${j},'nome',this.value)" placeholder="Item"></div>
-          <div><span class="cwc-label">Qtd</span><input type="number" min="0" value="${it.qtd??1}" onchange="edItemChange(${i},${j},'qtd',this.value)"></div>
-          <div><span class="cwc-label">Descrição</span><input value="${escHtml(it.descricao||'')}" onchange="edItemChange(${i},${j},'descricao',this.value)" placeholder="Efeito / detalhes"></div>
-          <div style="padding-top:20px;"><button onclick="removeEdItem(${i},${j})" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;">✕</button></div>
-        </div>`).join('') : '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:6px 0;">Inventário vazio.</div>'}
-    </div>`;
-
-  // ─── Habilidades & Magias (interface com abas) ───────────────────────────
-  const isCasterEd  = CASTER_CLASSES_WZ.has(s.classe);
-  const showFeatTab = !freeMode;                        // habilidades de classe (não no modo livre)
-  const showSpellTab = freeMode || isCasterEd;          // magias ou modo livre
-
-  // Aba ativa — garante valor válido
-  let edHabTab = ch._habTab || (isCasterEd ? 'spells' : 'feats');
-  if (edHabTab === 'feats'  && !showFeatTab)  edHabTab = 'spells';
-  if (edHabTab === 'spells' && !showSpellTab) edHabTab = 'feats';
-
-  // Auto-carrega conteúdo da aba na primeira renderização
-  if (edHabTab === 'feats' && showFeatTab && !ch._classFeatures?.length && !ch._featLoading) {
+  // ─── Habilidades e magias, em abas ───────────────────────────────
+  const conjura   = CASTER_CLASSES_WZ.has(s.classe);
+  const temFeats  = !livre, temMagias = livre || conjura;
+  let aba = ch._habTab || (conjura ? 'spells' : 'feats');
+  if (aba === 'feats'  && !temFeats)  aba = 'spells';
+  if (aba === 'spells' && !temMagias) aba = 'feats';
+  if (aba === 'feats' && !ch._classFeatures?.length && !ch._featLoading) {
     ch._featLoading = true;
     setTimeout(() => edLoadClassFeatures(i), 20);
   }
-  if (edHabTab === 'spells' && showSpellTab && !ch._spellResults?.length && !ch._spellLoading) {
+  if (aba === 'spells' && !ch._spellResults?.length && !ch._spellLoading) {
     ch._spellLoading = true;
     setTimeout(() => edDoSpellSearch(i), 20);
   }
-
-  // Estilo das abas
-  const edTabStyle = (active) =>
-    `padding:7px 16px;border:none;border-bottom:2px solid ${active?'var(--ink-user)':'transparent'};`+
-    `background:none;cursor:pointer;font-family:'Lora',serif;font-size:12px;margin-bottom:-1px;`+
-    `color:${active?'var(--ink-user)':'var(--text-muted)'};font-weight:${active?'700':'400'};`+
-    `transition:color 0.15s,border-color 0.15s;`;
-
-  const edTabBar = (showFeatTab || showSpellTab) ? `
-    <div style="display:flex;border-bottom:1px solid var(--page-edge);margin-bottom:12px;">
-      ${showFeatTab  ? `<button id="ed-hab-tab-feats-${i}"  style="${edTabStyle(edHabTab==='feats')}"  onclick="edSetHabTab(${i},'feats')">Habilidades</button>`  : ''}
-      ${showSpellTab ? `<button id="ed-hab-tab-spells-${i}" style="${edTabStyle(edHabTab==='spells')}" onclick="edSetHabTab(${i},'spells')">Magias</button>` : ''}
-      <button class="clean-button" style="width:auto;padding:3px 10px;margin:0 0 4px auto;font-size:11px;" onclick="addEdAbility(${i})">+ Manual</button>
-    </div>` : `
-    <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
-      <button class="clean-button" style="width:auto;padding:3px 10px;margin:0;font-size:12px;" onclick="addEdAbility(${i})">+ Habilidade manual</button>
-    </div>`;
-
-  let edTabContent = '';
-  if (edHabTab === 'feats' && showFeatTab) {
-    edTabContent = `<div id="ed-feat-panel-${i}" style="margin-bottom:12px;">${edBuildFeatPanel(i)}</div>`;
-  } else if (edHabTab === 'spells' && showSpellTab) {
-    edTabContent = `<div id="ed-spell-panel-${i}" style="margin-bottom:12px;">${edBuildSpellPanel(i)}</div>`;
-  }
-
-  const habHtml = `
-    <div class="ed-dnd-section">
-      <div class="ed-dnd-section-title">Habilidades & Magias</div>
-      ${travado
-        ? `<div class="ed-aviso-inline">Magias se aprendem no Grimório; estilo, arquétipo e incremento, na tela de nível.</div>`
-        : `${edTabBar}${edTabContent}`}
-      ${edTrava(ch, `
-      ${ch.habilidades.length ? ch.habilidades.map((h, j) => `
-        <div style="padding:10px;background:rgba(0,0,0,0.02);border-radius:4px;border:1px solid var(--page-edge);margin-bottom:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;">
-            <div style="flex:1;"><span class="cwc-label">Nome</span><input value="${escHtml(h.nome||'')}" onchange="edAbilityChange(${i},${j},'nome',this.value)" placeholder="Nome"></div>
-            <div style="width:90px;"><span class="cwc-label">Dado</span><input value="${escHtml(h.dado||'')}" onchange="edAbilityChange(${i},${j},'dado',this.value)" placeholder="1d6"></div>
-            <div style="width:80px;"><span class="cwc-label">Mana</span><input type="number" min="0" value="${h.custo_mana??0}" onchange="edAbilityChange(${i},${j},'custo_mana',this.value)"></div>
-            <div style="padding-top:20px;"><button onclick="removeEdAbility(${i},${j})" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;">✕</button></div>
-          </div>
-          ${edRenderVariantPicker(i, j, 'edChars')}
-          <div><span class="cwc-label">Descrição / Efeito</span>
-            <textarea rows="2" onchange="edAbilityChange(${i},${j},'descricao',this.value)" placeholder="Efeito, alcance, duração...">${escHtml(h.descricao||'')}</textarea>
-          </div>
-        </div>`).join('') : '<div style="font-size:12px;color:var(--text-muted);font-style:italic;padding:6px 0;">Nenhuma habilidade.</div>'}`)}
-    </div>`;
+  const busca = Oficina.abas([
+      temFeats  && ['feats', 'Habilidades', `edSetHabTab(${i},'feats')`, `ed-hab-tab-feats-${i}`],
+      temMagias && ['spells', 'Magias', `edSetHabTab(${i},'spells')`, `ed-hab-tab-spells-${i}`],
+    ].filter(Boolean), aba)
+    + (aba === 'feats' ? `<div id="ed-feat-panel-${i}">${edBuildFeatPanel(i)}</div>` : `<div id="ed-spell-panel-${i}">${edBuildSpellPanel(i)}</div>`);
+  const naFicha = ch.habilidades.length ? ch.habilidades.map((h, j) => `
+    <div class="of-habilidade">
+      <div class="of-habilidade-topo">
+        ${campo('Nome', `<input value="${escHtml(h.nome || '')}" onchange="edAbilityChange(${i},${j},'nome',this.value)" placeholder="Nome">`)}
+        ${campo('Dado', `<input value="${escHtml(h.dado || '')}" onchange="edAbilityChange(${i},${j},'dado',this.value)" placeholder="1d6">`)}
+        ${campo('Mana', `<input type="number" min="0" value="${h.custo_mana ?? 0}" onchange="edAbilityChange(${i},${j},'custo_mana',this.value)">`)}
+        ${Oficina.xis(`removeEdAbility(${i},${j})`, 'Tirar a habilidade')}
+      </div>
+      ${edRenderVariantPicker(i, j, 'edChars')}
+      ${campo('O que faz', `<textarea rows="2" onchange="edAbilityChange(${i},${j},'descricao',this.value)" placeholder="Efeito, alcance, duração...">${escHtml(h.descricao || '')}</textarea>`)}
+    </div>`).join('') : Oficina.nota('Nenhuma habilidade na ficha.');
+  const habilidades = `${travado
+      ? '<p class="ed-aviso-inline">Magias se aprendem no Grimório; estilo, arquétipo e incremento, na tela de nível.</p>' : busca}
+    ${edTrava(ch, `<h4 class="of-sub">Na ficha</h4>${naFicha}`)}`;
 
   // Ficha e atributos travam inteiros; combate, equipamento e habilidades
   // travam por dentro (vida e mana atuais, moedas e inventário seguem livres).
-  return modeToggle + edTrava(ch, fichaHtml) + edTrava(ch, statsHtml)
-       + combateHtml + equipHtml + invHtml + habHtml;
+  return `${topo}<div class="of-col">
+      ${edTrava(ch, Oficina.painel(npc ? 'pata' : 'escudo', npc ? 'A criatura' : 'Classe e origem', `<div class="of-campos">${origem}</div>`))}
+      ${edTrava(ch, Oficina.painel('manobra', 'Atributos', atributos))}
+      ${Oficina.painel('espada', 'Combate', combate)}
+    </div><div class="of-col">
+      ${Oficina.painel('joia', 'Riqueza e equipamento', equipamento)}
+      ${Oficina.painel('mochila', 'Mochila', inventario, { extra: botoesInv })}
+      ${Oficina.painel('varinha', 'Habilidades e magias', habilidades, travado ? {} : { extra: `<button type="button" class="of-mais" onclick="addEdAbility(${i})">+ Habilidade</button>` })}
+    </div>`;
 }
 
 // ── Stat grid para modo estruturado do editor ──────────────────────
@@ -4859,98 +4380,19 @@ function edRenderStatGridEdit(i) {
 // ── Renderiza lista de personagens ────────────────────────────────
 function edRenderChars() {
   ajustarRegrasAoGenero('ed-type', 'ed-regras', 'ed-regras-dica');
-  const container = document.getElementById('ed-chars-list');
-  const empty     = document.getElementById('ed-chars-empty');
   // Garante que o cache de FEATURE_VARIANTS esteja populado — disparo
   // assíncrono que re-renderiza ao chegar. Não bloqueia o render inicial.
   if (!window._FEATURE_VARIANTS) {
     loadFeatureVariants().then(() => edRenderChars());
   }
-  if (!edChars.length) {
-    container.innerHTML = '';
-    empty.style.display = 'block';
-    return;
-  }
-  empty.style.display = 'none';
-  const isDnd = edIsDnd();
-  const meta  = partyMeta(edTema());
-  const genero = edGenero();
-  container.innerHTML = edChars.map((ch, i) => {
-    const sh = ch.sheet;
-    const classeLabel = isDnd && sh ? (CLASS_DATA_WZ[sh.classe]?.label || sh.classe || '') : '';
-    return `
-    <div class="cwc" id="ed-cc-${i}">
-      <div class="cwc-header" onclick="toggleEditChar(${i})">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <span id="ed-ca-${i}" class="cwc-seta">${ch._open?'▾':'▸'}</span>
-          <span class="cwc-nome" id="ed-cname-${i}">${escHtml(ch.name) || `Personagem ${i+1}`}</span>
-          ${classeLabel ? `<span class="cwc-classe">${classeLabel}</span>` : ''}
-          ${ch.protagonista ? `<span class="cwc-selo cwc-voce">VOCÊ</span>` : (ch.isParty ? `<span class="cwc-selo">${meta.badge}</span>` : '')}
-        </div>
-        <button onclick="event.stopPropagation();removeEditChar(${i})" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;padding:2px 6px;">✕</button>
-      </div>
-      <div class="cwc-body ${ch._open?'':'hidden'}" id="ed-cb-${i}">
-        <div class="cwc-row2">
-          <div>
-            <span class="cwc-label">Nome *</span>
-            <input value="${escHtml(ch.name)}" placeholder="Nome do personagem"
-              onchange="edChars[${i}].name=this.value;document.getElementById('ed-cname-${i}').textContent=this.value||'Personagem ${i+1}'">
-          </div>
-          <div>
-            <span class="cwc-label">Status</span>
-            <select onchange="edChars[${i}].status=this.value">
-              ${['vivo','morto','desaparecido','preso','inconsciente','inimigo'].map(s=>`<option ${ch.status===s?'selected':''}>${s}</option>`).join('')}
-            </select>
-          </div>
-        </div>
-        <div class="cwc-row2">
-          <div>
-            <span class="cwc-label">${meta.role}</span>
-            <input value="${escHtml(ch.role)}" onchange="edChars[${i}].role=this.value" placeholder="${meta.hint}">
-          </div>
-          <div>
-            <span class="cwc-label">Onde está</span>
-            <input class="ed-onde-esta" value="${escHtml(ch.local || '')}" list="ed-lugares"
-              onchange="edChars[${i}].local=this.value" placeholder="${ch.isParty ? fraseDoMenu(genero, 'fica_no_local', 'o grupo fica no Local Atual') : 'Ex: Forja de Cliviate'}">
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:4px;">
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--text-muted);">
-            <input type="radio" name="ed-protagonista" class="ed-protagonista" ${ch.protagonista?'checked':''} onchange="edMarcarProtagonista(${i})">
-            É você (protagonista)
-          </label>
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--text-muted);">
-            <input type="checkbox" class="ed-no-grupo" ${ch.isParty?'checked':''} ${ch.protagonista?'disabled':''} onchange="edChars[${i}].isParty=this.checked;edRenderChars()">
-            ${meta.member}
-          </label>
-        </div>
-        <div>
-          <span class="cwc-label">Descrição</span>
-          <textarea rows="2" onchange="edChars[${i}].description=this.value" placeholder="Aparência física...">${escHtml(ch.description)}</textarea>
-        </div>
-        <div>
-          <span class="cwc-label">Traços de Personalidade</span>
-          <textarea rows="2" onchange="edChars[${i}].traits=this.value" placeholder="Motivações, medos...">${escHtml(ch.traits)}</textarea>
-        </div>
-        <div>
-          <span class="cwc-label">${fraseDoMenu(genero, 'sabe', 'O que o grupo sabe')} <small>(um fato por linha; aparece na ficha do personagem)</small></span>
-          <textarea class="ed-conhecido" rows="2" onchange="edChars[${i}].conhecido=this.value" placeholder="Ex: Perdeu o filho para os bandidos da estrada">${escHtml(ch.conhecido || '')}</textarea>
-        </div>
-        <div>
-          <span class="cwc-label">Notas do mestre <small>(segredos; não aparecem na ficha)</small></span>
-          <textarea class="ed-notas" rows="2" onchange="edChars[${i}].notes=this.value" placeholder="Planos, segredos, o que ainda não se descobriu...">${escHtml(ch.notes)}</textarea>
-        </div>
-        ${wzRenderCampos(i, wzMecanicasDoChar(ch, genero), ch.mec, 'mec', 'edChars')}
-        ${isDnd ? `<div id="ed-dnd-sections-${i}">${edBuildDndSections(i)}</div>` : ''}
-      </div>
-    </div>`;
-  }).join('');
+  fichasRender('ed');
 }
 
 // ── Locais ─────────────────────────────────────────────────────────
 function addEditLoc() {
   edLocs.push({ key:'', name:'', dentro_de:'', description:'', details:'', notes:'' });
   edRenderLocs();
+  cartaoNovoChegou('ed-locs-list');
 }
 function removeEditLoc(i) { edLocs.splice(i,1); edRenderLocs(); }
 
@@ -4965,37 +4407,8 @@ function edAtualizarLugares() {
 }
 
 function edRenderLocs() {
-  const container = document.getElementById('ed-locs-list');
   edAtualizarLugares();
-  if (!edLocs.length) {
-    container.innerHTML = '<div style="font-size:13px;color:var(--text-muted);font-style:italic;padding:8px 0;">Nenhum local. Clique em + Local para adicionar.</div>';
-    return;
-  }
-  container.innerHTML = edLocs.map((loc, i) => `
-    <div class="wz-loc-card">
-      <button onclick="removeEditLoc(${i})" style="position:absolute;top:8px;right:8px;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:14px;">✕</button>
-      <div class="cwc-row2" style="margin-bottom:8px;">
-        <div><span class="cwc-label">Nome</span>
-          <input value="${escHtml(loc.name)}" onchange="edLocs[${i}].name=this.value;edAtualizarLugares()" placeholder="Nome do local">
-        </div>
-        <div><span class="cwc-label">Fica dentro de</span>
-          <input class="ed-dentro-de" value="${escHtml(loc.dentro_de || '')}" list="ed-lugares"
-            onchange="edLocs[${i}].dentro_de=this.value" placeholder="Ex: Cliviate (vazio se não fica em outro lugar)">
-        </div>
-      </div>
-      <div class="cwc-row2" style="margin-bottom:8px;">
-        <div><span class="cwc-label">Detalhes</span>
-          <input value="${escHtml(loc.details)}" onchange="edLocs[${i}].details=this.value" placeholder="Pontos específicos...">
-        </div>
-        <div><span class="cwc-label">Notas do mestre</span>
-          <!-- Eram gravadas e devolvidas sem aparecer: não dava para ler nem
-               corrigir o segredo do lugar que a IA ou o mestre anotou. -->
-          <input class="ed-loc-notas" value="${escHtml(loc.notes || '')}" onchange="edLocs[${i}].notes=this.value" placeholder="Segredos, história do lugar...">
-        </div>
-      </div>
-      <span class="cwc-label">Descrição</span>
-      <textarea rows="2" onchange="edLocs[${i}].description=this.value" placeholder="Descrição sensorial...">${escHtml(loc.description)}</textarea>
-    </div>`).join('');
+  lugaresRender('ed', edLocs, 'ed-locs-list');
 }
 
 // ── Eventos ────────────────────────────────────────────────────────
@@ -5011,50 +4424,24 @@ function removeEditFlag(i) { edFlags.splice(i, 1); edRenderFlags(); }
 function edRenderFlags() {
   const container = document.getElementById('ed-flags-list');
   if (!container) return;
-  if (!edFlags.length) {
-    container.innerHTML = '<div class="ed-flags-vazio">Nenhuma observação.</div>';
-    return;
-  }
-  container.innerHTML = edFlags.map((f, i) => `
+  container.innerHTML = edFlags.length ? edFlags.map((f, i) => `
     <div class="ed-flag" data-indice="${i}">
       <input class="ed-flag-chave" value="${escHtml(f.chave)}" placeholder="nome (ex.: ponte_caiu)"
              aria-label="Nome da observação" onchange="edFlags[${i}].chave=this.value">
       <input class="ed-flag-valor" value="${escHtml(f.valor)}" placeholder="valor"
              aria-label="Valor da observação" onchange="edFlags[${i}].valor=this.value">
-      <button class="ed-flag-remover" onclick="removeEditFlag(${i})" aria-label="Remover observação" title="Remover">✕</button>
-    </div>`).join('');
+      ${Oficina.xis(`removeEditFlag(${i})`, 'Remover observação', 'ed-flag-remover')}
+    </div>`).join('') : '<p class="of-nota ed-flags-vazio">Nenhuma observação.</p>';
 }
 
 function addEditEvt() {
   edEvts.push({ summary:'', characters_involved:'', location:'', consequence:'' });
   edRenderEvts();
+  cartaoNovoChegou('ed-evts-list');
 }
 function removeEditEvt(i) { edEvts.splice(i,1); edRenderEvts(); }
 
-function edRenderEvts() {
-  const container = document.getElementById('ed-evts-list');
-  if (!edEvts.length) {
-    container.innerHTML = '<div style="font-size:13px;color:var(--text-muted);font-style:italic;padding:8px 0;">Nenhum evento. Clique em + Evento para adicionar.</div>';
-    return;
-  }
-  container.innerHTML = edEvts.map((ev, i) => `
-    <div class="wz-evt-card">
-      <button onclick="removeEditEvt(${i})" style="position:absolute;top:8px;right:8px;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:14px;">✕</button>
-      <span class="cwc-label">Resumo do Evento</span>
-      <textarea rows="2" onchange="edEvts[${i}].summary=this.value" placeholder="O que aconteceu?">${escHtml(ev.summary)}</textarea>
-      <div class="cwc-row2" style="margin-top:8px;">
-        <div><span class="cwc-label">Personagens Envolvidos</span>
-          <input value="${escHtml(ev.characters_involved)}" onchange="edEvts[${i}].characters_involved=this.value" placeholder="Quem estava lá?">
-        </div>
-        <div><span class="cwc-label">Local</span>
-          <input value="${escHtml(ev.location)}" onchange="edEvts[${i}].location=this.value" placeholder="Onde ocorreu?">
-        </div>
-      </div>
-      <div style="margin-top:8px;"><span class="cwc-label">Consequência</span>
-        <input value="${escHtml(ev.consequence)}" onchange="edEvts[${i}].consequence=this.value" placeholder="O que mudou?">
-      </div>
-    </div>`).join('');
-}
+function edRenderEvts() { eventosRender('ed', edEvts, 'ed-evts-list'); }
 
 // ── O mundo do gênero (passo 4) ────────────────────────────────────
 // O que é da campanha inteira, e não de um personagem: no romance, segredos,
@@ -5074,7 +4461,7 @@ ED_MUNDO.dark_fantasy = ED_MUNDO.fantasia;
 // `inteiro` ocupa a linha toda.
 const ED_COLECOES = {
   segredos: {
-    rotulo: 'Segredos', novo: '+ Segredo', nada: 'Nenhum segredo.',
+    icone: 'livro', rotulo: 'Segredos', novo: '+ Segredo', nada: 'Nenhum segredo.',
     dica: 'Sem dono, o segredo é seu: você o esconde de alguém. Com dono, é de outra pessoa, e você só o conhece se souber como.',
     vazio: () => ({ titulo: '', descricao: '', dono: '', escondido_de: [], sabem: [], revelado: false, como: '' }),
     campos: [
@@ -5088,7 +4475,7 @@ const ED_COLECOES = {
     ],
   },
   tensoes: {
-    rotulo: 'Tensões entre os outros', novo: '+ Tensão', nada: 'Nenhuma tensão.',
+    icone: 'raio', rotulo: 'Tensões entre os outros', novo: '+ Tensão', nada: 'Nenhuma tensão.',
     dica: 'Entre duas pessoas que não são você: ciúme, rivalidade, mágoa, desconfiança.',
     vazio: () => ({ a: '', b: '', tipo: 'ciume', intensidade: 30, percebida: true }),
     campos: [
@@ -5101,7 +4488,7 @@ const ED_COLECOES = {
     ],
   },
   encontros: {
-    rotulo: 'Encontros marcados', novo: '+ Encontro', nada: 'Nenhum encontro marcado.',
+    icone: 'alfinete', rotulo: 'Encontros marcados', novo: '+ Encontro', nada: 'Nenhum encontro marcado.',
     dica: 'Dia e hora no relógio do mundo. A barra avisa quando está perto.',
     vazio: () => ({ com: '', o_que: '', dia: 1, hora: 20, onde: '', estado: 'marcado' }),
     campos: [
@@ -5115,12 +4502,12 @@ const ED_COLECOES = {
     ],
   },
   renome: {
-    rotulo: 'Renome do grupo', unico: true,
+    icone: 'joia', rotulo: 'Renome do grupo', unico: true,
     campos: [{ id: 'valor', label: '0 desconhecidos, 50 famosos no reino, 100 lendários',
                type: 'number', min: 0, max: 100 }],
   },
   faccoes: {
-    rotulo: 'Facções', novo: '+ Facção', nada: 'Nenhuma facção.',
+    icone: 'escudo', rotulo: 'Facções', novo: '+ Facção', nada: 'Nenhuma facção.',
     vazio: () => ({ nome: '', tipo: '', descricao: '', reputacao: 0, conhecida: true }),
     campos: [
       { id: 'nome', label: 'Nome', type: 'text', hint: 'Ex: Guarda de Cliviate' },
@@ -5131,7 +4518,7 @@ const ED_COLECOES = {
     ],
   },
   titulos: {
-    rotulo: 'Títulos', novo: '+ Título', nada: 'Nenhum título.',
+    icone: 'amuleto', rotulo: 'Títulos', novo: '+ Título', nada: 'Nenhum título.',
     vazio: () => ({ titulo: '', quem: '', motivo: '', efeito: '' }),
     campos: [
       { id: 'titulo', label: 'Título', type: 'text', hint: 'Ex: Matadores do Lobo Branco' },
@@ -5141,7 +4528,7 @@ const ED_COLECOES = {
     ],
   },
   lendas: {
-    rotulo: 'Lendas', novo: '+ Lenda', nada: 'Nenhuma lenda.',
+    icone: 'rolo', rotulo: 'Lendas', novo: '+ Lenda', nada: 'Nenhuma lenda.',
     vazio: () => ({ titulo: '', tipo: 'lenda', verdade: '', fragmentos: [], conhecida: true, desfecho: '' }),
     campos: [
       { id: 'titulo', label: 'Lenda', type: 'text', hint: 'Ex: O Lobo Branco' },
@@ -5155,7 +4542,7 @@ const ED_COLECOES = {
     ],
   },
   bestiario: {
-    rotulo: 'Bestiário', novo: '+ Criatura', nada: 'Nenhuma criatura.',
+    icone: 'pata', rotulo: 'Bestiário', novo: '+ Criatura', nada: 'Nenhuma criatura.',
     vazio: () => ({ nome: '', tipo: '', descricao: '', fatos: [], fraquezas: [], encontros: 0, derrotadas: 0 }),
     campos: [
       { id: 'nome', label: 'Criatura', type: 'text' },
@@ -5223,8 +4610,8 @@ function edMundoCampo(ctx, col, i, f, item) {
   const v = edMundoValor(item, f);
   let campo;
   if (f.type === 'check') {
-    return `<label class="ed-mundo-check${f.inteiro ? ' inteiro' : ''}" data-campo="${f.id}">
-      <input type="checkbox" ${v ? 'checked' : ''} onchange="${on}"> ${escHtml(f.label)}</label>`;
+    return `<label class="of-caixa ed-mundo-check${f.inteiro ? ' inteiro' : ''}" data-campo="${f.id}">
+      <input type="checkbox" ${v ? 'checked' : ''} onchange="${on}"><span>${escHtml(f.label)}</span></label>`;
   } else if (f.type === 'select') {
     campo = `<select onchange="${on}">${f.options.map(([val, rot]) =>
       `<option value="${escHtml(val)}"${val === v ? ' selected' : ''}>${escHtml(rot)}</option>`).join('')}</select>`;
@@ -5234,10 +4621,11 @@ function edMundoCampo(ctx, col, i, f, item) {
     campo = `<input type="number"${f.min !== undefined ? ` min="${f.min}"` : ''}${f.max !== undefined ? ` max="${f.max}"` : ''}
       value="${escHtml(v)}" placeholder="${hint}" onchange="${on}">`;
   } else {
-    const lista = f.type === 'pessoa' ? ' list="ed-pessoas"' : f.type === 'lugar' ? ' list="ed-lugares"' : '';
+    // As sugestões são as da tela aberta: o wizard usava as do editor, vazias.
+    const lista = f.type === 'pessoa' ? ` list="${ctx}-pessoas"` : f.type === 'lugar' ? ` list="${ctx}-lugares"` : '';
     campo = `<input type="text"${lista} value="${escHtml(v)}" placeholder="${hint}" onchange="${on}">`;
   }
-  return `<div class="${f.inteiro ? 'inteiro' : ''}" data-campo="${f.id}"><span class="cwc-label">${escHtml(f.label)}</span>${campo}</div>`;
+  return `<label class="of-campo${f.inteiro ? ' inteiro' : ''}" data-campo="${f.id}"><span class="cwc-label">${escHtml(f.label)}</span>${campo}</label>`;
 }
 
 function edRenderMundo() { mundoRender('ed'); }
@@ -5255,26 +4643,15 @@ function mundoRender(ctx) {
   c.lugares();
   box.innerHTML = cfg.colecoes.map(col => {
     const def = ED_COLECOES[col];
-    if (def.unico) {
-      return `<div class="field-group ed-mundo-colecao" data-colecao="${col}">
-        <label>${escHtml(def.rotulo)}</label>
-        <div class="ed-mundo-campos">${def.campos.map(f => edMundoCampo(ctx, col, -1, f, dados[col] || {})).join('')}</div>
-      </div>`;
-    }
     const itens = dados[col] || [];
-    return `<div class="field-group ed-mundo-colecao" data-colecao="${col}">
-      <div class="linha-secao">
-        <label>${escHtml(def.rotulo)}</label>
-        <button class="clean-button btn-inline-mini" onclick="mundoNovo('${ctx}', '${col}')">${def.novo}</button>
-      </div>
-      ${def.dica ? `<div class="campo-nota">${escHtml(def.dica)}</div>` : ''}
-      ${itens.length ? itens.map((item, i) => `
-        <div class="wz-loc-card ed-mundo-item">
-          <button onclick="mundoRemover('${ctx}', '${col}', ${i})" aria-label="Remover" title="Remover"
-            style="position:absolute;top:8px;right:8px;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:14px;">✕</button>
-          <div class="ed-mundo-campos">${def.campos.map(f => edMundoCampo(ctx, col, i, f, item)).join('')}</div>
-        </div>`).join('') : `<div class="ed-flags-vazio">${escHtml(def.nada)}</div>`}
-    </div>`;
+    const corpo = def.unico
+      ? `<div class="ed-mundo-campos">${def.campos.map(f => edMundoCampo(ctx, col, -1, f, dados[col] || {})).join('')}</div>`
+      : `${def.dica ? Oficina.nota(escHtml(def.dica)) : ''}${itens.length ? itens.map((item, i) => `
+          <div class="ed-mundo-item">${Oficina.xis(`mundoRemover('${ctx}', '${col}', ${i})`)}
+            <div class="ed-mundo-campos">${def.campos.map(f => edMundoCampo(ctx, col, i, f, item)).join('')}</div>
+          </div>`).join('') : `<p class="of-nota ed-flags-vazio">${escHtml(def.nada)}</p>`}`;
+    return Oficina.painel(def.icone, escHtml(def.rotulo), corpo, { classe: 'ed-mundo-colecao', dados: `data-colecao="${col}"`,
+      extra: def.unico ? '' : `<button type="button" class="of-mais" onclick="mundoNovo('${ctx}', '${col}')">${def.novo}</button>` });
   }).join('');
 }
 
@@ -5284,7 +4661,9 @@ function mundoNovo(ctx, col) {
   dados[col].push(ED_COLECOES[col].vazio());
   mundoRender(ctx);
   const itens = document.querySelectorAll(`#${MUNDO_CTX[ctx].caixa} .ed-mundo-colecao[data-colecao="${col}"] .ed-mundo-item`);
-  itens[itens.length - 1]?.querySelector('input, textarea')?.focus();
+  const novo = itens[itens.length - 1];
+  window.Anim?.pecaNova(novo);
+  novo?.querySelector('input, textarea')?.focus();
 }
 
 function mundoRemover(ctx, col, i) {
@@ -5452,42 +4831,5 @@ async function saveEditedCampaign() {
   } finally {
     btn.disabled = false;
     btn.textContent = 'Salvar Alterações';
-  }
-}
-
-// O <select> nativo corta a opção quando ela não cabe na coluna — e o que fica
-// de fora são justamente os limites de uso do modelo (RPM/RPD).
-//
-// Os rótulos foram encurtados para caber, então na prática esta linha fica
-// vazia. Ela só aparece quando o texto REALMENTE não coube: os modelos vindos
-// da API do Google têm nomes que não controlamos. Antes ela era permanente e
-// repetia palavra por palavra o que já estava logo acima.
-function mostrarRotuloCompletoDoModelo() {
-  const sel  = document.getElementById('model-select');
-  const alvo = document.getElementById('model-full-label');
-  if (!sel || !alvo) return;
-  const opt = sel.options[sel.selectedIndex];
-  const texto = opt ? opt.textContent.trim() : '';
-  sel.title = texto;
-  alvo.textContent = _naoCabeNoSelect(sel, texto) ? texto : '';
-}
-
-// Mede o texto com a fonte real do <select> e compara com o espaço interno,
-// descontando a seta. Sem medir, a única alternativa seria adivinhar um
-// número de caracteres — que muda com a fonte e com a largura da coluna.
-const _LARGURA_DA_SETA = 28;
-let _lapis = null;
-function _naoCabeNoSelect(sel, texto) {
-  if (!texto) return false;
-  try {
-    _lapis = _lapis || document.createElement('canvas').getContext('2d');
-    const cs = getComputedStyle(sel);
-    _lapis.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const util = sel.clientWidth
-      - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0)
-      - _LARGURA_DA_SETA;
-    return _lapis.measureText(texto).width > util;
-  } catch (_) {
-    return false;   // sem canvas, melhor não poluir a tela
   }
 }

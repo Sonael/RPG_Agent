@@ -271,8 +271,6 @@ def test_atalho_abre_a_mochila(navegador):
 
 # ---- mesma moldura das telas -----------------------------------------------
 
-_PAPEL = "rgb(255, 251, 240)"      # --tl-paper, o mesmo #fffbf0 das telas
-_VERMELHO = "rgb(139, 35, 21)"     # --tl-red, o do botão Concluir da Ascensão
 
 
 def _estilo(pg, seletor, *props):
@@ -291,10 +289,15 @@ def test_wizard_usa_a_moldura_das_telas_no_tema_escuro(navegador):
     pg, erros = navegador("/menu.html")
     pg.evaluate("() => { document.documentElement.setAttribute('data-theme', 'noite-tinta'); openWizard(); }")
     pg.wait_for_selector("#wizard-overlay:not(.hidden)", timeout=5000)
-    fundo, borda = _estilo(pg, "#wizard-box", "background-color", "border-top-color")
-    assert fundo == "rgb(34, 34, 58)", "o wizard não seguiu o papel do tema"      # --page-right do Noite de Tinta
-    assert borda == "rgb(184, 153, 71)"
-    assert _estilo(pg, "#wz-next-btn", "background-color") == ["rgb(247, 118, 142)"]  # --ink-sys do tema
+    fundo, moldura = _estilo(pg, "#wizard-box", "background-color", "background-image")
+    # As cores do Observatório (scripts/gerar_temas.py), como o navegador as escreve.
+    papel, naval = pg.evaluate("""() => ['--tb-papel', '--tb-naval'].map(v => {
+        const d = document.createElement('i'); d.style.color = `var(${v})`; document.body.appendChild(d);
+        const cor = getComputedStyle(d).color; d.remove(); return cor; })""")
+    assert papel != "rgb(255, 255, 255)" and fundo == papel, "o wizard não seguiu o papel do tema"
+    # A moldura é a do tema, a mesma do menu por baixo (o filete vem no desenho).
+    assert moldura != "none" and moldura == _estilo(pg, ".tb-mesa", "background-image")[0]
+    assert _estilo(pg, "#wz-next-btn", "background-color") == [naval]
     assert "Caveat" not in _estilo(pg, "#wz-name", "font-family")[0]
     assert not erros, erros[:3]
 
@@ -302,14 +305,15 @@ def test_wizard_usa_a_moldura_das_telas_no_tema_escuro(navegador):
 def test_editor_da_campanha_e_do_jogo_usam_a_moldura(navegador):
     pg, _ = navegador("/menu.html")
     _abrir_editor_da_campanha(pg)
-    assert _estilo(pg, ".edit-campaign-box", "background-color") == [_PAPEL]
-    assert _estilo(pg, "#ed-save-btn, #ed-next-btn", "background-color") == [_VERMELHO]
+    # O editor do menu e o do jogo usam a mesma paleta, a do tabuleiro.
+    assert _estilo(pg, ".edit-campaign-box", "background-color") == ["rgb(255, 255, 255)"]
+    assert _estilo(pg, "#ed-save-btn, #ed-next-btn", "background-color") == ["rgb(43, 48, 66)"]
 
     pg, _ = navegador("/game.html")
     _abrir_ficha_no_jogo(pg)
-    assert _estilo(pg, "#edit-overlay .edit-box", "background-color") == [_PAPEL]
-    assert _estilo(pg, "#edit-overlay .btn-salvar-item", "background-color") == [_VERMELHO]
-    assert _estilo(pg, "#edit-name", "color") == [_VERMELHO]
+    assert _estilo(pg, "#edit-overlay .edit-box", "background-color") == ["rgb(255, 255, 255)"]
+    assert _estilo(pg, "#edit-overlay .btn-salvar-item", "background-color") == ["rgb(43, 48, 66)"]
+    assert _estilo(pg, "#edit-name", "color") == ["rgb(38, 42, 54)"]
 
 
 def test_npc_continua_editavel(navegador):

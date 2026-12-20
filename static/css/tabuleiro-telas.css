@@ -1,0 +1,1704 @@
+/* ═══════════════════════════════════════════════════════════════════
+   TABULEIRO, parte 3: o desenho de cada tela do jogo
+
+   Depois de tabuleiro-jogo.css, que tem a moldura, a placa e o miolo comuns.
+   Aqui: loja, mochila, ficha, combate, missões, mapa e os detalhes das outras.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── O desenho do disco da placa, por assunto ───────────────────────── */
+body.game-page #shp-frame .shp-title { --disco: radial-gradient(circle at 45% 35%, #ffeec2, #e2b04c 80%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v16M8 20h8M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z'/%3E%3C/svg%3E"); }
+body.game-page #shp-frame .shp-title[data-lugar="bigorna"] { --disco: radial-gradient(circle at 45% 35%, #ffd7a0, #ea8a3c 78%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h13c0 2.5-2 4-4.5 4H11v3h3v3H6v-3h3v-3H8C5.8 12 4 10.3 4 8zM17 8h3'/%3E%3C/svg%3E"); }
+body.game-page #shp-frame .shp-title[data-lugar="pocao"] { --disco: radial-gradient(circle at 45% 35%, #e2f6ee, #7dc0a4 80%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 3h5M10.5 3v5L6 15.5A3.8 3.8 0 0 0 9.3 21h5.4A3.8 3.8 0 0 0 18 15.5L13.5 8V3M7.6 14h8.8'/%3E%3C/svg%3E"); }
+
+/* ── Peças que a loja e a mochila dividem ───────────────────────────── */
+/* O cartão de quem */
+body.game-page .shp-quem {
+  position: relative; display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; grid-template-areas: "rosto nome marca" "rosto moedas moedas" "carga carga carga";
+  align-items: center; column-gap: 10px; row-gap: 2px; width: 100%; max-width: none; box-sizing: border-box; padding: 12px 14px 12px; flex-shrink: 0;
+  border: 2px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-weight: 400; text-align: left; cursor: pointer;
+  box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); transition: transform .14s ease, box-shadow .14s ease;
+}
+body.game-page .shp-quem:not(.shp-quem-on):hover { transform: translateY(-2px); box-shadow: 0 8px 16px rgba(var(--tb-sombra), .13); }
+body.game-page .shp-quem-on { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro), 0 6px 14px rgba(var(--tb-sombra), .12); }
+.shp-quem > .ms-rosto { grid-area: rosto; --tam: 46px; }
+.shp-quem-nome { grid-area: nome; font-family: var(--tb-titulo); font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shp-quem-marca { grid-area: marca; display: none; padding: 1px 9px; border-radius: 10px; background: var(--tb-naval); color: var(--tb-sobre-naval); font-size: 12px; line-height: 18px; }
+.shp-quem-on .shp-quem-marca { display: inline-block; }
+body.game-page .shp-quem :is(.shp-bolsa-moedas, .shp-moedas) { grid-area: moedas; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.game-page .shp-quem .shp-carga { grid-area: carga; display: block; min-width: 0; margin-top: 6px; }
+body.game-page .shp-carga-topo > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+body.game-page .shp-carga-topo > :last-child { flex: 0 0 auto; }
+body.game-page .shp-quem .shp-carga-topo:has(.shp-carga-cheia) > :first-child { display: none; }
+body.game-page .shp-carga-topo { font-size: 12.5px; color: var(--tb-tinta-2); margin-bottom: 4px; gap: 8px; white-space: nowrap; }
+.shp-estado { font-style: normal; color: var(--green); }
+.shp-estado:is(.shp-carga-cheia, .shp-carga-imovel) { color: var(--tb-vermelho); background: none; }
+body.game-page .shp-carga-barra { display: block; background: var(--tb-linha); overflow: visible; }
+body.game-page .shp-carga-fill { display: block; border-radius: 4px; }
+body.game-page .shp-carga-fill:is(.shp-carga-cheia, .shp-carga-imovel) { background: var(--tb-vermelho); }
+body.game-page .shp-carga-meio { opacity: 1; background: var(--tb-naval); }
+.shp-moeda { display: inline-block; flex-shrink: 0; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #8a6a14; background: radial-gradient(circle at 38% 32%, #f8e4a0, #d9ae3c 85%); vertical-align: -1px; }
+.shp-moeda-g { width: 36px; height: 36px; border-width: 2px; box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 3px var(--tb-ouro); }
+
+/* O cartão de item */
+.shp-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 13px; }
+body.game-page .shp-item {
+  position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-height: 148px; padding: 12px 14px; border: 2px solid transparent; border-radius: 14px; background: var(--tb-papel);
+  box-shadow: 0 0 0 1px var(--tb-linha), 0 4px 10px rgba(var(--tb-sombra), .07); cursor: pointer; transition: transform .14s ease, box-shadow .14s ease;
+}
+body.game-page .shp-item:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--tb-naval), 0 8px 16px rgba(var(--tb-sombra), .14); }
+body.game-page .shp-item-magico { border-color: color-mix(in srgb, var(--tb-roxo) 60%, var(--tb-papel)); box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); }
+body.game-page .shp-item-on { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro), 0 8px 16px rgba(var(--tb-sombra), .14) !important; }
+body.game-page .shp-item-caro { opacity: 1; background: color-mix(in srgb, var(--tb-papel) 60%, var(--tb-mesa)); }
+body.game-page .shp-item-caro :is(.shp-item-icone, .shp-selos) { opacity: .6; }
+body.game-page .shp-item-caro .shp-item-nome { color: var(--tb-tinta-2); }
+body.game-page .shp-item-caro :is(.shp-preco, .shp-resta) { color: var(--tb-vermelho); }
+body.game-page .shp-item-cabeca { flex-wrap: nowrap; align-items: center; gap: 10px; margin-bottom: 8px; min-height: 40px; }
+.shp-item-icone { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 10px; background: var(--tb-mesa); color: var(--tb-naval); }
+.shp-item-magico .shp-item-icone { background: var(--tb-roxo-papel); color: var(--tb-roxo); }
+body.game-page .shp-item-nome { font-family: var(--tb-titulo); font-weight: 700; font-size: 14.5px; line-height: 1.25; overflow-wrap: anywhere; border-radius: 4px; }
+body.game-page .shp-peso { flex: 0 0 auto; font-size: 13.5px; color: var(--tb-tinta-2); }
+.shp-selos { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 8px; }
+.shp-selos:empty { margin: 0 0 8px; }
+body.game-page .shp-selo { padding: 0 8px; border: 0; border-radius: 10px; background: var(--tb-mesa); color: var(--tb-tinta-2); font-size: 12px; line-height: 19px; text-transform: none; letter-spacing: 0; }
+body.game-page .shp-selo-custom { background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); }
+body.game-page .shp-desc { font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+body.game-page .shp-item-linha { margin-top: auto; gap: 8px; justify-content: space-between; align-items: center; }
+body.game-page .shp-preco { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 16px; color: var(--tb-tinta); white-space: nowrap; }
+body.game-page .shp-preco small { font-size: 12px; font-style: normal; white-space: nowrap; }
+body.game-page .shp-resta { font-size: 13px; font-style: normal; color: var(--tb-tinta-2); text-align: right; }
+body.game-page .shp-btn { border: 2px solid var(--tb-naval); border-radius: 11px; background: var(--tb-papel); color: var(--tb-naval); min-height: 40px; padding: 0 16px; }
+
+/* O painel do item aberto */
+.shp-painel {
+  display: flex; flex-direction: column; box-sizing: border-box; min-height: 0; padding: 20px 22px; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); color: var(--tb-tinta);
+  box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 10px 22px rgba(var(--tb-sombra), .14); font-family: var(--tb-texto);
+}
+.shp-painel-vazio { align-items: center; justify-content: center; color: var(--tb-tinta-2); text-align: center; }
+.shp-painel-disco { align-self: center; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 86px; height: 86px; box-sizing: border-box; border: 3px solid var(--tb-naval); border-radius: 50%; background: radial-gradient(circle at 45% 35%, var(--tb-papel), var(--tb-mesa) 85%); color: var(--tb-naval); box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 4px var(--tb-ouro); }
+.shp-painel-nome { flex-shrink: 0; margin: 14px 0 0; text-align: center; font-family: var(--tb-titulo); font-weight: 900; font-size: 22px; line-height: 1.15; color: var(--tb-tinta); overflow-wrap: anywhere; }
+.shp-painel-tipo { flex-shrink: 0; margin: 6px 0 14px; padding-bottom: 14px; border-bottom: 1px solid var(--tb-linha); text-align: center; font-size: 14.5px; color: var(--tb-tinta-2); }
+.shp-painel-miolo { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; margin-right: -10px; }
+.shp-dados { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 16px; margin: 0; font-size: 15px; }
+.shp-dados dt { color: var(--tb-tinta-2); }
+.shp-dados dd { margin: 0; }
+.shp-dados .forte { font-weight: 700; }
+.shp-dados .ganho { font-weight: 700; color: var(--green); }
+.shp-painel-desc { margin: 12px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--tb-tinta-2); }
+.shp-quantas { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 15px; color: var(--tb-tinta-2); }
+.shp-quantas span { flex: 1; }
+.shp-quantas b { min-width: 24px; text-align: center; font-family: var(--tb-titulo); font-weight: 900; font-size: 19px; color: var(--tb-tinta); }
+body.game-page .shp-quantas button { width: 42px; height: 42px; padding: 0; border: 2px solid var(--tb-naval); border-radius: 50%; background: var(--tb-papel); color: var(--tb-naval); font-size: 22px; line-height: 1; cursor: pointer; }
+body.game-page .shp-quantas button:disabled { border-color: var(--tb-linha); color: var(--tb-tinta-2); cursor: default; }
+.shp-previa { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--tb-mesa-luz); border: 1px solid var(--tb-linha); }
+body.game-page .shp-previa .shp-carga-topo { font-size: 13.5px; }
+.shp-previa b { color: var(--tb-tinta); }
+.shp-previa p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.4; }
+.shp-previa .ruim { color: var(--tb-vermelho); }
+.shp-previa .bom { color: var(--green); }
+.shp-depois { margin: 13px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--tb-tinta-2); }
+.shp-depois b { color: var(--tb-tinta); }
+body.game-page .shp-painel-btn {
+  flex-shrink: 0; min-height: 56px; margin-top: 14px; padding: 8px 14px; border: 0; border-radius: 14px; background: var(--tb-ouro-escuro); color: var(--tb-sobre-ouro);
+  font-family: var(--tb-titulo); font-weight: 700; font-size: 17px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-ouro), 0 8px 18px rgba(var(--tb-sombra), .18); transition: transform .12s ease, filter .15s ease;
+}
+body.game-page .shp-painel-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.1); }
+body.game-page .shp-painel-btn:disabled { background: var(--tb-mesa); color: var(--tb-tinta-2); box-shadow: 0 0 0 2px var(--tb-linha); cursor: default; }
+
+/* ═══ LOJA ════════════════════════════════════════════════════════════ */
+body.game-page #shp-frame :is(.shp-bolsa, .shp-rodape, .shp-lista) { background: none; border: 0; }
+body.game-page .shp-abas { align-items: flex-end; gap: 4px; padding: 0; border-bottom: 2px solid var(--tb-naval); }
+body.game-page .shp-aba {
+  padding: 11px 26px 10px; border: 1px solid var(--tb-linha); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--tb-papel); color: var(--tb-tinta);
+  font-family: var(--tb-titulo); font-weight: 700; font-size: 16px; letter-spacing: .5px;
+}
+body.game-page .shp-aba.shp-aba-on { background: var(--tb-naval); border-color: var(--tb-naval); color: var(--tb-sobre-naval); padding-top: 14px; }
+.shp-conta { margin-left: auto; padding-bottom: 8px; font-size: 14.5px; color: var(--tb-tinta-2); }
+.shp-filtros { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 4px; }
+.shp-filtros.hidden { display: none; }
+body.game-page .shp-filtro { height: 33px; padding: 0 14px; border: 1px solid var(--tb-linha); border-radius: 17px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 14.5px; cursor: pointer; }
+body.game-page .shp-filtro:hover { border-color: var(--tb-naval); }
+body.game-page .shp-filtro.on { border: 2px solid var(--tb-roxo); background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); font-weight: 700; }
+.shp-parte { margin: 4px 0 10px; font-family: var(--tb-texto); font-weight: 400; font-size: 14.5px; color: var(--tb-tinta-2); }
+.shp-parte .sb-rotulo { margin-right: 8px; }
+.shp-grade + .shp-parte { margin-top: 24px; }
+.shp-trato { flex-shrink: 0; padding: 14px; border: 1px dashed var(--tb-ouro); border-radius: 14px; }
+body.game-page .shp-pechinchar {
+  width: 100%; margin: 0; min-height: 42px; padding: 6px 14px; border: 2px solid var(--tb-ouro); border-radius: 21px; background: var(--tb-papel); color: #6e5408;
+  font-family: var(--tb-titulo); font-weight: 700; font-size: 14.5px; letter-spacing: 1px;
+}
+:root[data-theme]:not([data-theme="pergaminho"]) body.game-page .shp-pechinchar { color: var(--tb-tinta); }
+body.game-page .shp-pechinchar:disabled { border-color: var(--tb-linha); color: var(--tb-tinta-2); font-family: var(--tb-texto); letter-spacing: 0; }
+.shp-trato-nota { margin-top: 9px; font-size: 13.5px; line-height: 1.4; color: var(--tb-tinta-2); }
+body.game-page .shp-atitude { margin-top: 8px; font-size: 13.5px; line-height: 1.4; color: var(--green); }
+body.game-page .shp-atitude.shp-atitude-cara { color: var(--tb-vermelho); }
+.shp-lojista { flex-shrink: 0; padding: 14px; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); font-size: 14px; line-height: 1.4; color: var(--tb-tinta-2); }
+.shp-lojista.hidden { display: none; }
+.shp-lojista p { margin: 0; }
+.shp-lojista p + p { margin-top: 9px; }
+.shp-cofre { display: flex; align-items: center; gap: 13px; color: var(--tb-tinta); font-size: 14.5px; }
+body.game-page .shp-sair {
+  min-height: 46px; padding: 0 24px; border: 0; border-radius: 13px; background: var(--tb-naval); color: var(--tb-sobre-naval);
+  font-family: var(--tb-titulo); font-weight: 700; font-size: 15px; letter-spacing: 1px; transition: transform .12s ease, box-shadow .15s ease;
+}
+body.game-page .shp-sair:hover { background: var(--tb-naval); transform: translateY(-1px); box-shadow: 0 6px 14px rgba(var(--tb-sombra), .25); }
+body.game-page .shp-msg { font-size: 15px; }
+body.game-page .shp-loja-sel { min-height: 42px; border: 2px solid var(--tb-naval); border-radius: 12px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15px; padding: 0 12px; }
+
+@media (min-width: 1001px) {
+  body.game-page #shp-frame { display: grid; grid-template-columns: 262px minmax(0, 1fr) 302px; grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 26px; padding: 0 var(--mesa-lado) 14px; }
+  body.game-page #shp-frame > .shp-header { grid-column: 1 / -1; padding-inline: 0; }
+  .shp-esq { display: flex; flex-direction: column; gap: 14px; min-height: 0; margin: 0 -6px; padding: 2px 6px 10px; overflow-y: auto; }
+  body.game-page .shp-bolsa { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 12px; padding: 0; align-items: stretch; flex-shrink: 0; }
+  .shp-meio { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  body.game-page .shp-lista { display: block; margin: 0 -8px; padding: 12px 8px 24px; flex: 1 1 0; min-height: 0; mask-image: linear-gradient(transparent, #000 10px calc(100% - 26px), transparent); }
+  body.game-page .shp-item .shp-btn, body.game-page .shp-item .shp-desc { display: none; }
+  body.game-page #shp-frame > .shp-rodape { grid-column: 1 / -1; padding: 12px 0 0; }
+  body.game-page .shp-header .shp-lojas { position: absolute; left: var(--mesa-lado); top: 14px; margin: 0; }
+  /* Grupo grande: só quem compra mostra a carga. */
+  body.game-page .shp-bolsa.cheia { gap: 9px; }
+  body.game-page .shp-bolsa.cheia .shp-quem:not(.shp-quem-on) { padding-block: 7px; }
+  body.game-page .shp-bolsa.cheia .shp-quem:not(.shp-quem-on) .shp-carga { display: none; }
+  .shp-bolsa.cheia .shp-quem:not(.shp-quem-on) > .ms-rosto { --tam: 36px; }
+}
+@media (min-width: 1001px) and (max-width: 1250px) {
+  body.game-page #shp-frame { grid-template-columns: 236px minmax(0, 1fr) 270px; column-gap: 20px; }
+  .shp-painel { padding: 18px; }
+}
+@media (min-width: 1001px) and (max-height: 760px) {
+  .shp-painel { padding: 16px 20px; }
+  .shp-painel-disco { width: 58px; height: 58px; }
+  .shp-painel-disco svg { width: 30px; height: 30px; }
+  .shp-painel-nome { margin-top: 9px; font-size: 19px; }
+  .shp-painel-tipo { margin: 3px 0 9px; padding-bottom: 9px; }
+  .shp-painel-btn { min-height: 48px; font-size: 15.5px; }
+  .shp-dados { gap: 4px 14px; }
+  .shp-quantas { margin-top: 8px; }
+  .shp-quantas button { width: 36px; height: 36px; }
+  .shp-previa { margin-top: 10px; padding: 9px 12px; }
+  .shp-esq { gap: 10px; }
+  .shp-trato, .shp-lojista { padding: 11px; }
+}
+@media (max-width: 1000px) {
+  /* Sem espaço para o painel: cada cartão tem o próprio botão e a tela rola inteira. */
+  body.game-page #shp-frame { display: block; overflow-y: auto; }
+  .shp-painel, .shp-trato-nota, #shp-quem-titulo { display: none; }
+  .shp-esq { padding: 12px 14px 0; }
+  body.game-page .shp-bolsa { display: flex; flex-wrap: nowrap; gap: 12px; padding: 5px 14px; margin: 0 -14px; overflow-x: auto; scrollbar-width: none; }
+  body.game-page .shp-quem { flex: 1 0 270px; max-width: 420px; }
+  .shp-trato { padding: 0; border: 0; margin-top: 10px; }
+  .shp-lojista { margin-top: 10px; padding: 10px 14px; }
+  .shp-meio { padding: 14px 14px 0; }
+  .shp-filtros { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding-inline: 14px; }
+  .shp-filtro { flex-shrink: 0; min-height: 38px; }
+  .shp-conta { font-size: 12.5px; text-align: right; }
+  body.game-page .shp-aba { padding: 10px 16px; font-size: 14.5px; }
+  body.game-page .shp-lista { display: block; overflow: visible; padding: 12px 0 16px; }
+  body.game-page .shp-item { min-height: 0; }
+  body.game-page .shp-item-linha { gap: 10px; }
+  body.game-page .shp-resta { margin-left: auto; }
+  body.game-page #shp-frame > .shp-rodape { position: sticky; bottom: 0; z-index: 3; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--tb-linha); background: var(--tb-papel); }
+}
+
+/* A placa com o rosto de quem a tela mostra (mochila e ficha). */
+@media (min-width: 761px) {
+  body.game-page .tem-rosto::after {
+    content: attr(data-letra) !important; left: 24px !important; width: 58px !important; height: 58px !important; display: flex; align-items: center; justify-content: center;
+    background: none !important; -webkit-mask: none !important; mask: none !important; color: #fff; font-family: var(--tb-titulo); font-weight: 900; font-size: 25px; text-shadow: 0 1px 2px rgba(43,48,66,.55);
+  }
+  body.game-page .tem-rosto::before { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--tb-ouro); }
+}
+@media (min-width: 761px) and (max-height: 760px) { body.game-page .tem-rosto::after { width: 46px !important; height: 46px !important; font-size: 20px; } }
+.ms-peao { display: block; }
+
+/* ═══ MOCHILA ═════════════════════════════════════════════════════════ */
+body.game-page #inv-frame :is(.inv-corpo-equip, .inv-rodape) { background: none; border: 0; }
+body.game-page .inv-title i { font-style: normal; }
+body.game-page #inv-sub { display: block; margin: 0; }
+body.game-page .inv-secao { font-family: var(--tb-titulo); font-weight: 700; font-size: 12.5px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--tb-roxo); border: 0; margin: 0 0 12px; padding: 0; }
+#inv-conta { float: right; font-family: var(--tb-texto); font-weight: 400; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--tb-tinta-2); }
+.inv-alerta { flex-shrink: 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--tb-vermelho) 35%, var(--tb-papel)); border-radius: 14px; background: color-mix(in srgb, var(--tb-vermelho) 8%, var(--tb-papel)); color: var(--tb-vermelho); font-size: 14.5px; line-height: 1.4; }
+.inv-alerta.hidden { display: none; }
+.inv-sintonia { flex-shrink: 0; padding: 14px 16px; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); font-size: 14px; line-height: 1.4; color: var(--tb-tinta-2); }
+.inv-sintonia .inv-secao { margin-bottom: 9px !important; }
+.inv-sintonia p { margin: 9px 0 0; }
+body.game-page .inv-sintonia-conta { display: flex; align-items: center; gap: 9px; text-align: left; font-size: 14.5px; }
+.inv-sintonia-conta i { width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--tb-linha); background: var(--tb-mesa); box-shadow: inset 0 2px 4px rgba(var(--tb-sombra), .12); }
+.inv-sintonia-conta i.cheia { border: 2px solid var(--tb-naval); background: radial-gradient(circle at 40% 35%, #cabfe6, #7a63b4 85%); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 3px var(--tb-ouro); }
+
+/* O corpo: um peão e doze encaixes em volta */
+body.game-page .inv-slot { display: flex; flex-direction: column; align-items: center; position: relative; min-width: 0; padding: 0; border: 0; background: none; text-align: center; gap: 1px; }
+.inv-slot-disco { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 46px; height: 46px; box-sizing: border-box; padding: 0; border: 2px solid var(--tb-naval); border-radius: 50%; background: var(--tb-papel); color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 3.5px var(--tb-ouro); }
+.inv-slot-vazio .inv-slot-disco { border: 1px solid var(--tb-linha); background: var(--tb-mesa); color: var(--tb-tinta-2); box-shadow: inset 0 2px 5px rgba(var(--tb-sombra), .14); }
+.inv-slot-vazio .inv-slot-disco svg { opacity: .65; }
+body.game-page .inv-slot-cabe .inv-slot-disco { border: 2px solid var(--tb-roxo); background: var(--tb-roxo-papel); color: var(--tb-roxo); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px color-mix(in srgb, var(--tb-roxo) 45%, var(--tb-papel)); cursor: pointer; }
+body.game-page .inv-slot-cabe .inv-slot-disco:hover { transform: scale(1.06); }
+body.game-page .inv-slot-rotulo { margin-top: 5px; font-family: var(--tb-texto); font-size: 13.5px; line-height: 1.2; letter-spacing: 0; text-transform: none; color: var(--tb-tinta-2); }
+body.game-page .inv-slot:not(.inv-slot-vazio) .inv-slot-rotulo { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+body.game-page .inv-slot-item { max-width: 100%; font-size: 13px; line-height: 1.3; font-weight: 700; color: var(--tb-tinta); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+body.game-page .inv-slot:not(.inv-slot-vazio) .inv-slot-item { margin-top: 5px; }
+body.game-page .inv-slot-vazio .inv-slot-item { font-weight: 400; font-style: normal; font-size: 13px; color: var(--tb-tinta-2); }
+/* O encaixe apagado já diz que está vazio; a palavra fica para o leitor de tela. */
+body.game-page .inv-slot-vazio:not(.inv-slot-cabe) .inv-slot-item { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body.game-page .inv-slot-cabe .inv-slot-item { color: var(--tb-roxo-tinta); }
+body.game-page .inv-slot :is(.inv-slot-detalhe, .inv-slot-aviso) { max-width: 100%; font-size: 11.5px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.game-page .inv-slot .inv-btn-tirar { position: absolute; top: -5px; left: calc(50% + 14px); width: 24px; height: 24px; min-height: 0; padding: 0; border: 2px solid var(--tb-papel); border-radius: 50%; background: #5b6577; color: #fff; font-size: 0; }
+body.game-page .inv-slot .inv-btn-tirar::before { content: ''; position: absolute; inset: 5px; background: linear-gradient(45deg, transparent 43%, #fff 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, #fff 43% 57%, transparent 57%); }
+body.game-page .inv-slot .inv-btn-tirar:hover { background: var(--tb-vermelho); }
+.inv-peao { position: relative; display: flex; align-items: center; justify-content: center; }
+.inv-peao .ms-peao { height: 100%; max-height: 350px; }
+body.game-page .inv-ca { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%); width: 52px; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 0 5px; border: 0; border-radius: 0; background: var(--tb-escudo) center / contain no-repeat; }
+body.game-page .inv-ca-num { font-family: var(--tb-titulo); font-weight: 900; font-size: 20px; line-height: 1; color: #fff; }
+body.game-page .inv-ca-rotulo { font-size: 11px; line-height: 1.1; color: #fff; letter-spacing: 0; }
+
+/* Os itens */
+body.game-page .inv-item { box-sizing: border-box; padding: 0; border: 2px solid transparent; border-radius: 14px; background: var(--tb-papel); box-shadow: 0 0 0 1px var(--tb-linha), 0 4px 10px rgba(var(--tb-sombra), .07); transform: none; animation: none; }
+body.game-page .inv-item:hover { box-shadow: 0 0 0 1px var(--tb-naval), 0 8px 16px rgba(var(--tb-sombra), .14); }
+body.game-page .inv-item-on { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro), 0 8px 16px rgba(var(--tb-sombra), .14) !important; }
+.inv-item-frente { display: flex; flex-direction: column; box-sizing: border-box; padding: 11px 12px; border-radius: 12px; cursor: pointer; }
+body.game-page .inv-item-cabeca { display: flex; justify-content: flex-start; align-items: center; gap: 10px; min-height: 40px; }
+.inv-item-icone { position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 10px; background: var(--tb-mesa); color: var(--tb-naval); }
+.inv-item-magico .inv-item-icone { background: var(--tb-roxo-papel); color: var(--tb-roxo); }
+body.game-page .inv-item-nome { font-family: var(--tb-titulo); font-weight: 700; font-size: 13.5px; line-height: 1.25; color: var(--tb-tinta); overflow-wrap: anywhere; min-width: 0; }
+body.game-page .inv-item-frente { position: relative; }
+body.game-page .inv-item-nome small { position: absolute; left: 33px; top: 1px; min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 5px; border-radius: 11px; border: 2px solid var(--tb-papel); background: var(--tb-naval); color: var(--tb-sobre-naval); font-family: var(--tb-texto); font-weight: 700; font-size: 11.5px; line-height: 18px; text-align: center; }
+.inv-item-pe { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 10px; }
+body.game-page .inv-item-peso { font-size: 13.5px; }
+.inv-selo { padding: 0 8px; border-radius: 10px; font-size: 12px; line-height: 19px; white-space: nowrap; }
+.inv-selo-roxo { border: 1px solid var(--tb-roxo); background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); }
+.inv-selo-corpo { background: color-mix(in srgb, var(--tb-ouro) 24%, var(--tb-papel)); color: var(--tb-tinta); }
+.inv-selo-aviso { background: color-mix(in srgb, var(--tb-vermelho) 10%, var(--tb-papel)); color: var(--tb-vermelho); }
+.inv-item-dentro { display: none; }
+.inv-item-on > .inv-item-dentro { display: flex; flex-direction: column; min-height: 0; }
+.inv-item-tipo { margin: 6px 0 0; text-align: center; font-size: 14.5px; color: var(--tb-tinta-2); }
+body.game-page .inv-marcas { justify-content: center; gap: 6px; margin-top: 10px; }
+body.game-page .inv-marca { font-size: 12px; line-height: 19px; padding: 0 9px; border-radius: 10px; }
+body.game-page :is(.inv-item-desc, .inv-item-efeito) { margin: 0 0 12px; font-size: 14.5px; line-height: 1.45; color: var(--tb-tinta); }
+body.game-page .inv-item-efeito { color: var(--tb-roxo-tinta); }
+body.game-page .inv-item-acoes { display: flex; flex-wrap: wrap; gap: 9px; margin: 14px 0 0; }
+body.game-page .inv-item-acoes > :is(.inv-btn, .inv-dar) { flex: 1 1 40%; min-height: 42px; box-sizing: border-box; width: auto; padding: 5px 12px; border: 2px solid var(--tb-naval); border-radius: 12px; background: var(--tb-papel); color: var(--tb-naval); font-family: var(--tb-texto); font-weight: 700; font-size: 14.5px; }
+body.game-page .inv-item-acoes > :is(.inv-btn-equipar, .inv-btn-identificar) { flex-basis: 100%; background: var(--tb-naval); color: var(--tb-sobre-naval); }
+/* A primeira ação é a principal do item. */
+body.game-page .inv-item-acoes > .inv-btn:first-child:not(.inv-btn-largar, :disabled) { flex-basis: 100%; min-height: 52px; border: 0; border-radius: 14px; background: var(--tb-ouro-escuro); color: var(--tb-sobre-ouro); font-family: var(--tb-titulo); font-size: 16px; letter-spacing: .5px; box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-ouro); margin: 5px; }
+body.game-page .inv-item-acoes > .inv-btn:hover:not(:disabled) { filter: brightness(1.1); }
+body.game-page .inv-item-acoes > :is(.inv-dar, .inv-btn-largar) { border-width: 1px; font-weight: 400; }
+body.game-page .inv-item-acoes > .inv-btn-largar { border-color: var(--tb-vermelho); color: var(--tb-vermelho); }
+body.game-page .inv-item-acoes > .inv-btn:disabled { border-style: dashed; border-width: 1px; opacity: .75; }
+body.game-page .inv-uso-motivo { font-size: 13px; }
+body.game-page .inv-ficha { min-height: 46px; padding: 0 24px; flex-shrink: 0; border: 0; border-radius: 13px; background: var(--tb-naval); color: var(--tb-sobre-naval); font-family: var(--tb-titulo); font-weight: 700; font-size: 15px; letter-spacing: 1px; cursor: pointer; }
+body.game-page .inv-ficha:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(var(--tb-sombra), .25); }
+body.game-page .inv-msg { font-size: 15px; }
+
+@media (min-width: 1001px) {
+  body.game-page .inv-corpo { position: relative; display: grid; grid-template-columns: 262px 344px minmax(0, 1fr) 302px; column-gap: 22px; padding: 0 var(--mesa-lado); min-height: 0; overflow: visible; }
+  .inv-esq { display: flex; flex-direction: column; gap: 14px; min-height: 0; margin: 0 -6px; padding: 2px 6px 10px; overflow-y: auto; }
+  .inv-esq > .inv-secao { margin: 0 !important; }
+  body.game-page .inv-bolsas { background: none; border: 0; }
+  body.game-page #inv-frame .inv-corpo-equip { display: flex; flex-direction: column; min-height: 0; padding: 16px 12px 10px; overflow-y: auto; border: 2px solid var(--tb-naval); border-radius: 16px; background: radial-gradient(ellipse at 50% 42%, var(--tb-papel) 25%, var(--tb-roxo-papel) 100%); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 10px 22px rgba(var(--tb-sombra), .14); }
+  .inv-corpo-equip > .inv-secao { text-align: center; margin-bottom: 8px !important; }
+  body.game-page .inv-slots { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 98px) minmax(0, 1fr) minmax(0, 98px); grid-template-rows: repeat(6, minmax(min-content, 1fr)); gap: 3px 2px; align-items: center; grid-template-areas: "cabeca p capa" "amuleto p luvas" "armadura p escudo" "arma_principal p arma_secundaria" "anel_1 p anel_2" "botas p cinto"; }
+  .inv-peao { grid-area: p; height: 100%; min-height: 0; }
+  .inv-slot[data-slot="cabeca"] { grid-area: cabeca; } .inv-slot[data-slot="capa"] { grid-area: capa; } .inv-slot[data-slot="amuleto"] { grid-area: amuleto; } .inv-slot[data-slot="luvas"] { grid-area: luvas; }
+  .inv-slot[data-slot="armadura"] { grid-area: armadura; } .inv-slot[data-slot="escudo"] { grid-area: escudo; } .inv-slot[data-slot="arma_principal"] { grid-area: arma_principal; } .inv-slot[data-slot="arma_secundaria"] { grid-area: arma_secundaria; }
+  .inv-slot[data-slot="anel_1"] { grid-area: anel_1; } .inv-slot[data-slot="anel_2"] { grid-area: anel_2; } .inv-slot[data-slot="botas"] { grid-area: botas; } .inv-slot[data-slot="cinto"] { grid-area: cinto; }
+  body.game-page .inv-corpo-itens { display: flex; flex-direction: column; min-height: 0; padding: 2px 0 0; overflow: visible; }
+  body.game-page .inv-itens { flex: 1 1 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); grid-auto-rows: minmax(114px, max-content); align-content: start; gap: 14px; margin: 0 -6px; padding: 5px 6px 16px; overflow-y: auto; }
+  .inv-item-frente { min-height: 110px; height: 100%; }
+  .inv-painel-fundo { border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 10px 22px rgba(var(--tb-sombra), .14); }
+  /* O miolo do item aberto pousa na coluna do painel (o contêiner é .inv-corpo). */
+  .inv-item-on > .inv-item-dentro { position: absolute; top: 0; right: var(--mesa-lado); bottom: 0; width: 302px; box-sizing: border-box; padding: 20px 20px 16px; }
+  .inv-item-miolo { flex: 1 1 0; min-height: 0; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--tb-linha); overflow-y: auto; }
+  body.game-page .inv-item-acoes { flex-shrink: 0; max-height: 56%; overflow-y: auto; margin-inline: -5px; padding-inline: 5px; }
+  body.game-page .inv-rodape { padding: 12px var(--mesa-lado) 14px; }
+}
+@media (min-width: 1001px) and (max-width: 1250px) {
+  body.game-page .inv-corpo { grid-template-columns: 220px 290px minmax(0, 1fr) 260px; column-gap: 16px; }
+  .inv-item-on > .inv-item-dentro { width: 260px; padding-inline: 16px; }
+}
+/* Cartão estreito: o peso sobe para o lado do ícone e o nome fica com a largura
+   toda, sem partir palavra comprida. O contêiner é a frente, nunca o cartão:
+   ele passaria a ser o dono do painel da direita. */
+@media (min-width: 1433px) {
+  .inv-item-frente { container-type: inline-size; }
+  @container (max-width: 200px) {
+    body.game-page .inv-item-cabeca { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .inv-item-pe { position: absolute; top: 11px; right: 12px; height: 38px; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; margin: 0; padding: 0; }
+  }
+}
+/* Numa coluna só, o item é uma linha: sobra lista, não papel em branco. */
+@media (min-width: 1001px) and (max-width: 1432px) {
+  body.game-page .inv-itens { grid-auto-rows: minmax(62px, max-content); gap: 11px; }
+  .inv-item-frente { flex-direction: row; align-items: center; gap: 8px; min-height: 58px; }
+  .inv-item-pe { flex-direction: column; align-items: flex-end; gap: 2px; margin: 0 0 0 auto; padding: 0; text-align: right; }
+}
+@media (min-width: 1001px) and (max-height: 760px) {
+  .inv-slot-disco { width: 38px; height: 38px; }
+  .inv-slot-disco svg { width: 20px; height: 20px; }
+  body.game-page .inv-slot :is(.inv-slot-rotulo, .inv-slot-item) { margin-top: 2px !important; font-size: 12px; -webkit-line-clamp: 1; }
+  body.game-page .inv-slot .inv-slot-detalhe { font-size: 11px; }
+  .inv-sintonia p { display: none; }
+  .inv-item-on > .inv-item-dentro { padding: 14px 18px 12px; }
+  body.game-page .inv-item-acoes > .inv-btn:first-child:not(.inv-btn-largar, :disabled) { min-height: 44px; }
+}
+@media (max-width: 1000px) {
+  body.game-page .inv-corpo { display: block; overflow-y: auto; padding: 12px 14px 20px; }
+  .inv-painel-fundo, .inv-item-dentro > :is(.shp-painel-disco, .shp-painel-nome) { display: none !important; }
+  .inv-esq { display: flex; flex-direction: column; gap: 12px; }
+  .inv-esq > .inv-secao, .inv-sintonia p { display: none; }
+  body.game-page .inv-bolsas { display: flex; flex-wrap: nowrap; gap: 12px; padding: 5px; margin: 0 -14px; padding-inline: 14px; overflow-x: auto; scrollbar-width: none; background: none; border: 0; }
+  body.game-page .inv-corpo-equip { padding: 20px 0 0; }
+  body.game-page .inv-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 16px 8px; align-items: start; }
+  .inv-peao .ms-peao { display: none; }
+  body.game-page .inv-ca { position: static; transform: none; }
+  .inv-peao { min-height: 60px; }
+  body.game-page .inv-corpo-itens { padding: 24px 0 0; }
+  body.game-page .inv-itens { display: flex; flex-direction: column; gap: 11px; }
+  .inv-item-frente { flex-direction: row; align-items: center; gap: 8px; }
+  body.game-page .inv-item-cabeca { flex: 1; min-width: 0; }
+  .inv-item-pe { flex-direction: column; align-items: flex-end; gap: 3px; margin: 0; padding: 0; flex-shrink: 0; }
+  .inv-item-on > .inv-item-dentro { padding: 0 14px 14px; }
+  body.game-page .inv-marcas { justify-content: flex-start; }
+  .inv-item-tipo { margin: 0; text-align: left; }
+  .inv-item-miolo { margin-top: 10px; }
+  body.game-page .inv-rodape { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--tb-linha); background: var(--tb-papel); }
+}
+body.game-page .inv-title #inv-quem { font: inherit; color: inherit; }
+body.game-page .inv-title #inv-sub { display: block !important; }
+@media (max-width: 760px) { body.game-page :is(.inv-title, .shp-title) { margin-bottom: 0; } body.game-page :is(.inv-header, .shp-header) { padding-bottom: 0 !important; } body.game-page .shp-lojas:not(:empty) { padding: 10px 0; margin: 0; } body.game-page :is(#shp-titulo, #inv-titulo) { display: block; } }
+
+/* ═══ FICHA DO HERÓI ══════════════════════════════════════════════════ */
+body.game-page #hro-frame .lcl-secao { margin: 0 0 10px; padding: 0; }
+.hro-cartao { padding: 14px 16px; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); flex-shrink: 0; }
+body.game-page #hro-quem-bloco { margin: 0; }
+body.game-page #hro-quem p { margin: 0 0 9px; font-size: 15px; line-height: 1.45; color: var(--tb-tinta); }
+body.game-page #hro-quem p + p { color: var(--tb-tinta-2); }
+body.game-page .hro-relacao-linha { font-size: 14.5px; }
+body.game-page #hro-relacao .lcl-btn { width: 100%; margin-top: 8px; border: 1px solid var(--tb-roxo); background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); }
+.hro-grupo { display: flex; flex-direction: column; gap: 12px; }
+body.game-page .hro-quem-sel {
+  display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; column-gap: 12px; row-gap: 2px; width: 100%; max-width: none; box-sizing: border-box; padding: 11px 14px;
+  border: 2px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-weight: 400; text-align: left; cursor: pointer;
+  box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); transition: transform .14s ease, box-shadow .14s ease;
+}
+body.game-page .hro-quem-sel:not(.on):hover { transform: translateY(-2px); box-shadow: 0 8px 16px rgba(var(--tb-sombra), .13); }
+body.game-page .hro-quem-sel.on { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro), 0 6px 14px rgba(var(--tb-sombra), .12); }
+.hro-quem-sel > .ms-rosto { grid-row: 1 / span 3; --tam: 48px; }
+.hro-quem-sel > :not(.ms-rosto) { grid-column: 2; }
+.hro-quem-nome { font-family: var(--tb-titulo); font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hro-mini-linha { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 7px; font-size: 12.5px; color: var(--tb-tinta-2); }
+.hro-mini-linha :is(i, em) { font-style: normal; }
+.hro-mini-linha em { color: var(--tb-tinta); font-variant-numeric: tabular-nums; }
+.hro-mini-trilho { display: block; height: 7px; border-radius: 4px; background: var(--tb-linha); overflow: hidden; }
+.hro-mini-trilho > span { display: block; height: 100%; background: var(--tb-verde); border-radius: 4px; }
+.hro-mini-trilho.mana > span { background: #3d62b3; }
+
+/* Os atributos em volta do retrato */
+.hro-topo { display: grid; grid-template-columns: minmax(0, 206px) minmax(0, 1fr) minmax(0, 206px); grid-template-rows: repeat(3, auto); gap: 12px 20px; }
+.hro-retrato { grid-column: 2; grid-row: 1 / 4; display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-width: 0; padding-top: 6px; }
+body.game-page .hro-atributos { display: contents; }
+body.game-page .hro-atributo {
+  display: grid; grid-template-columns: 62px minmax(0, 1fr); grid-template-areas: "mod sigla" "mod valor" "mod save"; align-content: center; align-items: center; column-gap: 12px; row-gap: 1px; min-height: 96px; box-sizing: border-box; padding: 10px 10px 10px 14px;
+  border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07);
+}
+#hro-frame .hro-atributo:is([data-sigla="FOR"], [data-sigla="DES"], [data-sigla="CON"]) { grid-column: 1; }
+#hro-frame .hro-atributo:is([data-sigla="INT"], [data-sigla="SAB"], [data-sigla="CAR"]) { grid-column: 3; }
+#hro-frame .hro-atributo:is([data-sigla="FOR"], [data-sigla="INT"]) { grid-row: 1; }
+#hro-frame .hro-atributo:is([data-sigla="DES"], [data-sigla="SAB"]) { grid-row: 2; }
+#hro-frame .hro-atributo:is([data-sigla="CON"], [data-sigla="CAR"]) { grid-row: 3; }
+body.game-page .hro-atributo-mod {
+  grid-area: mod; display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; box-sizing: border-box; border: 2px solid var(--tb-naval); border-radius: 50%;
+  background: radial-gradient(circle at 45% 35%, var(--tb-papel), var(--tb-mesa) 90%); color: var(--tb-tinta); font-family: var(--tb-titulo); font-weight: 900; font-size: 23px; box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 3px var(--tb-ouro);
+}
+body.game-page .hro-atributo-sigla { font-family: var(--tb-titulo); font-weight: 700; font-size: 14px; letter-spacing: 0; color: var(--tb-tinta); }
+body.game-page .hro-atributo-valor { font-size: 13.5px; color: var(--tb-tinta-2); text-align: left; }
+body.game-page .hro-atributo-save { display: flex; align-items: center; gap: 6px; font-size: 13.5px; text-align: left; color: var(--tb-tinta-2); }
+.hro-atributo-save i { width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--tb-tinta-2); }
+body.game-page .hro-atributo-save.hro-prof { color: color-mix(in srgb, #6e5408 75%, var(--tb-tinta)); }
+.hro-atributo-save.hro-prof i { border-color: #8a6a14; background: var(--tb-ouro); }
+.hro-rosto { display: flex; justify-content: center; }
+.hro-rosto-grande { --tam: clamp(120px, 13.6vw, 196px); border-width: 8px; box-shadow: 0 0 0 4px var(--tb-aro), 0 0 0 9px var(--tb-ouro), 0 0 0 11px var(--tb-aro), 0 14px 26px rgba(var(--tb-sombra), .2); margin: 4px 11px; }
+.hro-nivel-selo { position: absolute; left: -6px; bottom: 6px; width: 44px; height: 44px; transform: rotate(45deg); display: flex; align-items: center; justify-content: center; border: 3px solid #fff; border-radius: 8px; background: #6f58a8; box-shadow: 0 0 0 2px var(--tb-aro); }
+.hro-nivel-selo i { transform: rotate(-45deg); font-style: normal; font-family: var(--tb-titulo); font-weight: 900; font-size: 19px; color: #fff; }
+.hro-ca { position: absolute; right: -20px; bottom: -6px; width: 60px; height: 70px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 6px; box-sizing: border-box; font-family: var(--tb-titulo); font-weight: 900; font-size: 23px; line-height: .95; color: #fff; background: var(--tb-escudo) center / contain no-repeat; }
+.hro-ca small { font-family: var(--tb-texto); font-weight: 400; font-size: 12px; }
+.hro-vida { width: 100%; max-width: 270px; margin-top: 14px; }
+.hro-barra { position: relative; height: 30px; box-sizing: border-box; overflow: hidden; border: 2px solid var(--tb-aro); border-radius: 15px; background: #5b6070; }
+.hro-barra > span { position: absolute; inset: 0 auto 0 0; background: #2f7d3b; }
+.hro-barra.baixa > span { background: #a3590a; }
+.hro-barra.critica > span { background: #a8322c; }
+.hro-barra > b { position: relative; display: block; line-height: 26px; text-align: center; font-size: 15px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.hro-barra-mana { height: 22px; margin-top: 6px; }
+.hro-barra-mana > span { background: #3d62b3; }
+.hro-barra-mana > b { line-height: 18px; font-size: 13px; }
+.hro-vida-nota { margin: 4px 0 0; text-align: center; font-size: 13px; color: var(--tb-tinta-2); }
+body.game-page .hro-xp { flex-direction: column; gap: 5px; width: 100%; max-width: 270px; margin: 8px 0 0; font-size: 13.5px; color: var(--tb-tinta-2); }
+body.game-page .hro-xp-trilho { width: 100%; height: 8px; border-radius: 4px; background: var(--tb-linha); }
+body.game-page .hro-xp-fill { background: var(--tb-roxo); }
+
+body.game-page .hro-estado { justify-content: flex-start; gap: 7px; margin: 14px 0 0; }
+body.game-page .hro-estado:empty { display: none; }
+body.game-page .hro-marca { font-size: 13.5px; line-height: 20px; padding: 1px 11px; background: var(--tb-papel); }
+body.game-page .hro-marca-perigo { background: color-mix(in srgb, var(--tb-vermelho) 8%, var(--tb-papel)); }
+body.game-page .hro-recursos { display: flex; flex-wrap: wrap; gap: 0; margin: 14px 0 22px; padding: 0; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); overflow: hidden; }
+body.game-page .hro-recurso { flex: 1 1 74px; padding: 12px 3px; border: 0; border-radius: 0; background: none; box-shadow: 1px 0 0 var(--tb-linha), 0 1px 0 var(--tb-linha); }
+body.game-page .hro-recurso-rotulo { font-size: 12.5px; letter-spacing: 0; text-transform: none; }
+body.game-page .hro-recurso-valor { font-family: var(--tb-texto); font-size: 19px; line-height: 1.4; color: var(--tb-tinta); }
+body.game-page .hro-recurso-detalhe { font-size: 12.5px; line-height: 1.3; }
+.hro-pares { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 22px; }
+.hro-pares > div { min-width: 0; }
+body.game-page #hro-frame .lcl-lista { display: flex; flex-direction: column; gap: 11px; }
+body.game-page .hro-ataque { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "ic nome num" "ic alc num" "nota nota nota"; align-items: center; column-gap: 12px; padding: 13px 14px; }
+.hro-ataque .shp-item-icone { grid-area: ic; width: 44px; height: 44px; }
+body.game-page :is(.hro-ataque, .hro-habilidade) .lcl-item-nome { font-family: var(--tb-titulo); font-weight: 700; font-size: 15px; line-height: 1.2; }
+.hro-ataque-alcance { grid-area: alc; font-size: 13.5px; color: var(--tb-tinta-2); }
+body.game-page .hro-ataque-numeros { grid-area: num; flex-direction: column; align-items: flex-end; gap: 2px; margin: 0; font-size: 13.5px; text-align: right; color: var(--tb-tinta-2); }
+body.game-page .hro-ataque-numeros small { font-size: 13px; letter-spacing: 0; text-transform: none; }
+body.game-page .hro-ataque-numeros b { font-size: 15px; color: var(--tb-tinta); }
+.hro-ataque-numeros > span:nth-child(3) { display: none; }
+body.game-page .hro-ataque .lcl-item-desc { grid-area: nota; margin: 9px 0 0; padding-top: 8px; border-top: 1px solid var(--tb-linha); font-size: 13.5px; }
+body.game-page .hro-habilidade { padding: 13px 16px; }
+body.game-page .hro-habilidade summary { display: flex; flex-wrap: wrap; gap: 6px; }
+.hro-habilidade summary .lcl-item-nome { flex: 1; }
+.hro-habilidade:not([open]) summary::after { content: '+'; font-size: 18px; line-height: 1; color: var(--tb-tinta-2); }
+body.game-page .hro-habilidade .lcl-item-desc { margin: 7px 0 0; }
+body.game-page .hro-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; }
+body.game-page .hro-slot { padding: 8px 12px; border: 1px solid var(--tb-linha); border-radius: 11px; background: var(--tb-papel); font-size: 14.5px; }
+body.game-page .hro-slot:has(i) { background: none; border-style: dashed; }
+body.game-page .hro-slot-rotulo { font-size: 12.5px; letter-spacing: 0; text-transform: none; }
+body.game-page .hro-linha { font-size: 14px; }
+
+body.game-page .hro-pericias { display: block; }
+.hro-dir-titulo { margin: 0 0 14px; font-family: var(--tb-titulo); font-weight: 900; font-size: 21px; color: var(--tb-tinta); }
+body.game-page .hro-pericia { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; padding: 0; border: 0; font-size: 14.5px; line-height: 25px; color: var(--tb-tinta-2); }
+body.game-page .hro-pericia-bonus { color: var(--tb-tinta); }
+body.game-page .hro-pericia-sigla { font-size: 12.5px; }
+body.game-page .hro-pericia.hro-prof { font-size: 15.5px; line-height: 28px; font-weight: 700; color: var(--tb-tinta); }
+body.game-page .hro-pericia.hro-prof .hro-pericia-bonus { color: var(--tb-tinta); }
+body.game-page .hro-pericia.hro-prof .hro-pericia-sigla { font-weight: 400; color: var(--tb-tinta-2); }
+body.game-page .hro-pericia.hro-prof .hro-pericia-nome::after { content: none; }
+.hro-pericia + .lcl-secao { margin-top: 14px !important; padding-top: 16px !important; border-top: 1px solid var(--tb-linha) !important; }
+
+@media (min-width: 1001px) {
+  body.game-page .hro-corpo { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 262px minmax(0, 1fr) 302px; column-gap: 26px; padding: 0 var(--mesa-lado); overflow: visible; }
+  .hro-esq { display: flex; flex-direction: column; gap: 14px; min-height: 0; margin: 0 -6px; padding: 2px 6px 10px; overflow-y: auto; }
+  .hro-meio { min-height: 0; margin: 0 -12px; padding: 2px 12px 14px; overflow-y: auto; }
+  .hro-dir { box-sizing: border-box; min-height: 0; padding: 22px 26px; overflow-y: auto; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 10px 22px rgba(var(--tb-sombra), .14); }
+  .hro-grupo.cheio { gap: 8px; }
+  body.game-page .cheio .hro-quem-sel { padding: 6px 12px; row-gap: 0; }
+  .cheio .hro-quem-sel > .ms-rosto { --tam: 36px; }
+}
+@media (min-width: 1001px) and (max-width: 1250px) {
+  body.game-page .hro-corpo { grid-template-columns: 220px minmax(0, 1fr) 250px; column-gap: 18px; }
+  .hro-topo { grid-template-columns: minmax(0, 168px) minmax(0, 1fr) minmax(0, 168px); gap: 10px 12px; }
+  body.game-page .hro-atributo { grid-template-columns: 46px minmax(0, 1fr); padding-left: 9px; column-gap: 9px; }
+  body.game-page .hro-atributo-mod { width: 44px; height: 44px; font-size: 18px; }
+  body.game-page .hro-atributo-sigla { font-size: 12px; }
+  .hro-dir { padding: 18px; }
+  .hro-pares { grid-template-columns: 1fr; }
+}
+@media (min-width: 1001px) and (max-height: 760px) {
+  body.game-page .hro-atributo { min-height: 78px; padding-block: 5px; }
+  .hro-topo { row-gap: 8px; }
+  .hro-rosto-grande { --tam: 118px; border-width: 5px; box-shadow: 0 0 0 3px var(--tb-aro), 0 0 0 6px var(--tb-ouro), 0 0 0 8px var(--tb-aro); }
+  .hro-nivel-selo { width: 32px; height: 32px; }
+  .hro-nivel-selo i { font-size: 15px; }
+  .hro-ca { width: 46px; height: 54px; font-size: 18px; }
+  .hro-vida { margin-top: 8px; }
+}
+@media (max-width: 1000px) {
+  body.game-page .hro-corpo { flex: 1 1 auto; overflow-y: auto; padding: 14px 14px 20px; display: flex; flex-direction: column; gap: 20px; }
+  .hro-esq { display: contents; }
+  #hro-grupo-bloco { order: 0; }
+  #hro-grupo-bloco .lcl-secao { display: none; }
+  .hro-meio { order: 1; }
+  .hro-dir { order: 2; }
+  #hro-quem-bloco { order: 3; }
+  #hro-relacao-bloco { order: 4; }
+  .hro-grupo { flex-direction: row; gap: 12px; margin: 0 -14px; padding: 5px 14px; overflow-x: auto; scrollbar-width: none; }
+  body.game-page .hro-quem-sel { flex: 1 0 206px; }
+  #hro-grupo-bloco.so-um { display: none; }
+}
+@media (max-width: 760px) {
+  body.game-page #hro-frame { overflow: hidden; }
+  body.game-page #hro-nome { display: block; }
+  .hro-topo { grid-template-columns: 1fr 1fr; grid-template-rows: none; gap: 10px; }
+  .hro-retrato { grid-column: 1 / -1; grid-row: auto; margin-bottom: 8px; }
+  #hro-frame .hro-atributo:is([data-sigla="INT"], [data-sigla="SAB"], [data-sigla="CAR"]) { grid-column: 2; }
+  #hro-frame .hro-atributo:is([data-sigla="FOR"], [data-sigla="INT"]) { grid-row: 2; }
+  #hro-frame .hro-atributo:is([data-sigla="DES"], [data-sigla="SAB"]) { grid-row: 3; }
+  #hro-frame .hro-atributo:is([data-sigla="CON"], [data-sigla="CAR"]) { grid-row: 4; }
+  body.game-page .hro-atributo { grid-template-columns: 46px minmax(0, 1fr); min-height: 80px; padding: 8px 8px 8px 11px; }
+  body.game-page .hro-atributo-mod { width: 46px; height: 46px; font-size: 19px; }
+  body.game-page .hro-atributo-sigla { font-size: 12.5px; }
+  .hro-rosto-grande { --tam: 130px; }
+  .hro-pares { grid-template-columns: 1fr; }
+  body.game-page #hro-frame .lcl-rodape { flex-wrap: wrap; gap: 8px; }
+  body.game-page #hro-frame .lcl-rodape .lcl-btn { flex: 1 1 auto; }
+  body.game-page #hro-frame #hro-msg:empty { display: none; }
+}
+
+/* ═══ COMBATE ═════════════════════════════════════════════════════════
+   O campo no meio com as fichas redondas nas zonas, a ordem em cima e, embaixo,
+   de quem é a vez, o que dá para fazer e o diário (ou a escolha do alvo).
+   No celular o cartão de cada um continua sendo uma linha. */
+.ms-rosto.ms-inimigo { --rosto: radial-gradient(circle at 38% 30%, #8a3a4d, #4a1423 78%); color: #fff; }
+.ms-rosto.ms-inimigo .ms-icone { width: 58%; height: 58%; display: block; }
+body.game-page .cbt-title { --disco: radial-gradient(circle at 40% 32%, #c96a7d, #8c2f45 75%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 3H21v6.5L10 20.5 3.5 14z'/%3E%3Cpath d='M6 11l7 7M4 20l3-3'/%3E%3C/svg%3E"); }
+body.game-page .cbt-btn { border: 1.5px solid var(--tb-linha); border-radius: 11px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 14.5px; }
+body.game-page .cbt-btn:hover:not(:disabled) { border-color: var(--tb-naval); background: var(--tb-papel); }
+body.game-page .cbt-btn:disabled { opacity: 1; color: var(--tb-tinta-2); background: none; border-style: dashed; }
+body.game-page .cbt-btn small { font-style: normal; color: var(--tb-tinta-2); }
+body.game-page .cbt-btn.cbt-primary:not(:disabled) { border-color: var(--tb-naval); background: var(--tb-naval); color: var(--tb-sobre-naval); }
+body.game-page .cbt-btn.cbt-primary:not(:disabled) small { color: inherit; }
+body.game-page .cbt-btn.cbt-perigo:not(:disabled) { border-color: #8c2f45; background: #8c2f45; color: #fff; }
+body.game-page .cbt-btn.cbt-selecionado { outline: 0; border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro); }
+body.game-page .cbt-btn:focus-visible { outline: 3px solid var(--tb-roxo); outline-offset: 2px; }
+body.game-page .cbt-alvo-aliado { border-left: 4px solid var(--tb-verde); }
+body.game-page .cbt-alvo-inimigo { border-left: 4px solid #8c2f45; }
+body.game-page .cbt-picker { border: 0; background: none; }
+body.game-page :is(.cbt-tgt-title, .cbt-picker-title) { font-family: var(--tb-titulo); font-weight: 700; font-size: 16px; color: var(--tb-tinta); }
+body.game-page .cbt-tgt-title small { font-family: var(--tb-texto); }
+body.game-page .cbt-tgt-dica { font-style: normal; font-size: 13.5px; }
+body.game-page .cbt-circulo { border-radius: 11px; border-color: var(--tb-linha); background: var(--tb-papel); color: var(--tb-tinta); }
+body.game-page .cbt-circulo.ativo { border-color: var(--tb-roxo); background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); }
+body.game-page .cbt-livre-texto { border: 1.5px solid var(--tb-linha); border-radius: 11px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15px; }
+body.game-page .cbt-enemy-msg { font-family: var(--tb-texto); font-size: 15px; color: var(--tb-vermelho); }
+body.game-page .cbt-slot { gap: 7px; padding: 0; border: 0; background: none; font-size: 14px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--tb-tinta); }
+body.game-page .cbt-slot .cbt-pip { width: 11px; height: 11px; border-radius: 2px; transform: rotate(45deg); background: linear-gradient(135deg, #f0d88a, #b8913a); box-shadow: 0 0 0 1px #8a6a14; margin: 0 3px; }
+body.game-page .cbt-slot.gasto { background: none; color: var(--tb-tinta-2); }
+body.game-page .cbt-slot.gasto .cbt-pip { background: none; box-shadow: inset 0 0 0 1.5px var(--tb-tinta-2); opacity: .6; }
+body.game-page .cbt-reacoes { font-size: 13.5px; }
+body.game-page .cbt-reacao-chip { border-radius: 14px; border-color: var(--tb-roxo); background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); font-family: var(--tb-texto); font-size: 13px; }
+body.game-page .cbt-reacao-chip small { color: inherit; }
+body.game-page .cbt-reacao-chip.desligada { border-color: var(--tb-tinta-2); background: none; color: var(--tb-tinta-2); opacity: 1; }
+body.game-page .cbt-hab { border: 1px solid var(--tb-linha); border-left: 4px solid var(--ef); border-radius: 13px; background: var(--tb-papel); overflow: hidden; }
+body.game-page .cbt-btn.cbt-hab-usar { border: 0; border-radius: 0; background: none; }
+body.game-page .cbt-hab-nome { font-family: var(--tb-titulo); font-size: 15px; color: var(--tb-tinta); }
+body.game-page .cbt-hab-info { background: none; color: var(--tb-roxo-tinta); border-color: var(--tb-linha); }
+body.game-page .cbt-cond { border-radius: 9px; font-size: 12px; line-height: 17px; padding: 0 8px; border: 1px solid var(--tb-vermelho); background: color-mix(in srgb, var(--tb-vermelho) 8%, var(--tb-papel)); color: var(--tb-vermelho); }
+body.game-page .cbt-cond.cbt-efeito { border-color: var(--tb-verde); background: color-mix(in srgb, var(--tb-verde) 9%, var(--tb-papel)); color: var(--green); }
+body.game-page .cbt-end-overlay { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 50%, rgba(var(--tb-sombra), .42), rgba(var(--tb-sombra), .66)); backdrop-filter: none; border-radius: calc(clamp(18px, 2.4vw, 34px) - var(--tb-moldura)); }
+body.game-page .cbt-end-modal { position: relative; margin-top: 40px; padding-top: 58px; overflow: visible; border: 3px solid var(--tb-naval); border-radius: 22px; background: var(--tb-papel); box-shadow: inset 0 0 0 4px var(--tb-papel), inset 0 0 0 5px var(--tb-ouro), 0 20px 44px rgba(var(--tb-sombra), .28); }
+body.game-page .cbt-result-title { font-family: var(--tb-titulo); font-weight: 900; font-size: 32px; }
+/* A taça (ou a ponta de lança da derrota) é o medalhão da placa, como nos avisos. */
+body.game-page .cbt-result-title .cbt-crista {
+  position: absolute; left: calc(50% - 42px); top: -44px; width: 84px; height: 84px; box-sizing: border-box; padding: 20px;
+  border: 3px solid var(--tb-naval); border-radius: 50%; background: radial-gradient(circle at 42% 34%, var(--tb-papel) 25%, color-mix(in srgb, currentColor 26%, var(--tb-papel)));
+  box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4.5px var(--tb-ouro), 0 8px 16px rgba(var(--tb-sombra), .3);
+}
+body.game-page .cbt-end-col { border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel-2); }
+body.game-page .cbt-end-col h3 { font-family: var(--tb-titulo); border-color: var(--tb-linha); }
+:is(.cbt-ficha, .cbt-ficha-nome, .cbt-acao-ic, .cbt-faixa, .cbt-quem, .cbt-quem-linha, .cbt-zona-desenho) { display: none; }
+.cbt-vezbox, .cbt-balao, .cbt-campo { display: contents; }
+
+@media (min-width: 1001px) {
+  body.game-page #cbt-frame { display: flex; flex-direction: column; overflow: visible; padding: 0; }
+  body.game-page .cbt-header { display: flex; flex-direction: column; align-items: center; }
+  .cbt-vez { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  body.game-page .cbt-initiative { display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: 10px; min-height: 68px; margin: 4px 0 10px; padding: 0; border: 0; background: none; overflow: visible; }
+  .cbt-ord-titulo { font-size: 14px; color: var(--tb-tinta-2); margin-right: 2px; }
+  body.game-page .cbt-ord { padding: 0; border: 0; background: none; box-shadow: none; opacity: 1; }
+  .cbt-ord .ms-rosto { --tam: 38px; border-width: 2px; margin: 0; box-shadow: 0 0 0 2px var(--tb-naval); }
+  .cbt-ord .ms-inimigo { box-shadow: 0 0 0 2px #8c2f45; }
+  .cbt-ord-foi .ms-rosto { opacity: .55; }
+  .cbt-ord.on .ms-rosto { --tam: 56px; border-width: 3px; box-shadow: 0 0 0 3px var(--tb-ouro), 0 4px 10px rgba(var(--tb-sombra), .2); }
+  .cbt-ord-dead .ms-rosto { filter: grayscale(1); opacity: .35; }
+  .cbt-ord-nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .cbt-campo { display: block; position: relative; flex: 1 1 0; min-height: 180px; margin: 0 var(--mesa-lado); border: 3px solid var(--tb-aro); border-radius: 24px; box-shadow: 0 0 0 3px var(--tb-ouro), 0 0 0 5px var(--tb-aro); background: var(--tb-campo, color-mix(in srgb, #cfdcb4 55%, var(--tb-papel))); }
+  body.game-page .cbt-zonas { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--zonas, 3), 1fr); gap: 0; padding: 0; margin: 0; border: 0; border-radius: 20px; overflow: hidden; background: none; }
+  body.game-page .cbt-zonas.hidden { display: none; }
+  .cbt-zona-liga { display: none; }
+  body.game-page .cbt-zona { position: relative; min-width: 0; padding: 9px 10px; border: 0; border-radius: 0; box-shadow: none; text-align: center; background-color: color-mix(in srgb, #d9c59c 55%, var(--tb-papel)); }
+  body.game-page .cbt-zona:nth-child(6n+3) { background-color: color-mix(in srgb, #cfdcb4 60%, var(--tb-papel)); }
+  body.game-page .cbt-zona:nth-child(6n+5) { background-color: color-mix(in srgb, #b4cbb6 60%, var(--tb-papel)); }
+  .cbt-zona:not(:first-child) { border-left: 2px dashed rgba(var(--tb-sombra), .45) !important; }
+  body.game-page .cbt-zona-nome { font-family: var(--tb-titulo); font-weight: 700; font-size: 13.5px; line-height: 18px; letter-spacing: .1em; color: var(--tb-tinta); margin: 0; }
+  .cbt-zona-aqui .cbt-zona-nome::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 9px; transform: rotate(45deg); background: var(--tb-ouro); box-shadow: 0 0 0 1px #8a6a14; vertical-align: 1px; }
+  body.game-page .cbt-zona-efeito { margin: 2px 0 0; font-size: 13px; color: var(--tb-roxo-tinta); }
+  /* Mover: as zonas ao alcance acendem, e as fichas saem da frente do toque. */
+  .cbt-movendo :is(.cbt-battlefield, .cbt-card, .cbt-ficha) { pointer-events: none; }
+  .cbt-zona-desenho { display: block; position: absolute; right: 12px; bottom: 8px; color: var(--tb-tinta); opacity: .11; }
+  .cbt-zona-pins { display: none; }
+
+  body.game-page .cbt-battlefield { position: absolute; inset: 0; display: block; padding: 0; min-height: 0; overflow: visible; background: none; }
+  .cbt-lado, .cbt-team { display: contents; }
+  :is(.cbt-lado-titulo, .cbt-empty) { display: none !important; }
+  body.game-page .cbt-card {
+    position: absolute; left: var(--x, 50%); top: var(--y, 50%); translate: -50% -50%; width: var(--ficha, 90px); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0;
+    border: 0; border-radius: 0; background: none; box-shadow: none; transition: opacity .2s;
+  }
+  body.game-page .cbt-card :is(.cbt-c-header, .cbt-balao) { display: none; }
+  .cbt-ficha {
+    --anel: var(--tb-verde); position: relative; display: flex; width: var(--ficha, 90px); height: var(--ficha, 90px); box-sizing: border-box; padding: 6px; border-radius: 50%; flex-shrink: 0;
+    background: conic-gradient(var(--anel) calc(var(--vida) * 1%), color-mix(in srgb, var(--tb-papel) 70%, #9aa0b2) 0); box-shadow: 0 9px 9px -3px rgba(var(--tb-sombra), .28); transition: box-shadow .16s ease;
+  }
+  .cbt-ficha.baixa { --anel: #c07412; }
+  .cbt-ficha.critica { --anel: #b3261e; }
+  .cbt-inimigo .cbt-ficha { --anel: #b0324c; }
+  .cbt-ficha > .ms-rosto { --tam: calc(var(--ficha, 90px) - 12px); border-width: 3px; box-shadow: none; margin: 0; }
+  .cbt-ficha-ca { position: absolute; right: -5px; bottom: -5px; width: 31px; height: 35px; display: flex; align-items: center; justify-content: center; padding-bottom: 3px; box-sizing: border-box; font-style: normal; font-family: var(--tb-titulo); font-weight: 900; font-size: 13.5px; color: #fff; background: var(--tb-escudo) center / contain no-repeat; }
+  .cbt-ficha-nome { display: block; max-width: calc(var(--cel, 160px) - 6px); box-sizing: border-box; padding: 1px 10px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); color: var(--tb-tinta); font-weight: 700; font-size: 13.5px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cbt-ficha-nome i { font-style: normal; font-weight: 400; }
+  .cbt-npc-aliado .cbt-ficha-nome { border: 1.5px dashed var(--tb-verde); }
+  body.game-page .cbt-card .cbt-conds { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0; width: max-content; max-width: var(--cel, 180px); justify-content: center; gap: 3px; }
+  .cbt-card:hover, .cbt-card:focus-visible, .cbt-card.cbt-aberto { z-index: 5; }
+  .cbt-card:hover .cbt-ficha { box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-naval), 0 9px 12px rgba(var(--tb-sombra), .3); }
+  body.game-page .cbt-card:focus-visible { outline: none; }
+  .cbt-card:focus-visible .cbt-ficha { outline: 3px solid var(--tb-roxo); outline-offset: 4px; }
+  body.game-page .cbt-card.cbt-cur { border: 0; box-shadow: none; z-index: 3; }
+  .cbt-card.cbt-cur .cbt-ficha { box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 6px var(--tb-ouro), 0 0 26px 8px rgba(201, 166, 74, .55); }
+  body.game-page .cbt-card.cbt-out { opacity: .5; background: none; }
+  .cbt-card.cbt-out .cbt-ficha-nome { text-decoration: line-through; }
+  body.game-page .cbt-card.cbt-alvejavel { background: none; box-shadow: none; }
+  .cbt-alvejavel .cbt-ficha::after { content: ''; position: absolute; inset: -7px; border: 3px dashed #8c2f45; border-radius: 50%; }
+  .cbt-aliado.cbt-alvejavel .cbt-ficha::after { border-color: var(--tb-verde); }
+  body.game-page .cbt-card.cbt-inalcancavel { opacity: .45; }
+  body.game-page .cbt-card.cbt-na-area { box-shadow: none; background: none; }
+  .cbt-na-area .cbt-ficha { box-shadow: 0 0 0 4px #c98a1e, 0 0 24px 8px rgba(201, 138, 30, .5); }
+  .cbt-na-area-aliado .cbt-ficha { box-shadow: 0 0 0 4px #b3261e, 0 0 24px 8px rgba(179, 38, 30, .5); }
+  body.game-page .cbt-flutua { left: 50%; right: auto; top: 6px; translate: -50% 0; font-family: var(--tb-titulo); font-weight: 900; font-size: 34px; text-shadow: 0 0 4px var(--tb-papel), 0 0 4px var(--tb-papel), 0 2px 6px var(--tb-papel); }
+  /* O balão com o resto da ficha, ao passar, focar ou tocar. */
+  body.game-page .cbt-card:is(:hover, :focus-visible, .cbt-aberto) .cbt-balao {
+    display: flex; flex-direction: column; gap: 8px; position: absolute; left: calc(50% + var(--dx, 0px)); translate: -50% 0; bottom: calc(100% + 12px); width: 236px; box-sizing: border-box; padding: 12px 14px;
+    border: 2px solid var(--tb-naval); border-radius: 13px; background: var(--tb-papel); color: var(--tb-tinta); box-shadow: 0 12px 24px rgba(var(--tb-sombra), .28); cursor: default;
+  }
+  body.game-page .cbt-card.cbt-em-cima .cbt-balao { bottom: auto !important; top: calc(100% + 12px); }
+  .cbt-card.cbt-em-cima:is(:hover, :focus-visible, .cbt-aberto) .cbt-conds { visibility: hidden; }
+  body.game-page .cbt-bar-row { font-size: 13px; }
+  body.game-page .cbt-bar { height: 9px; border-radius: 5px; background: var(--tb-linha); }
+  body.game-page .cbt-detalhes { font-size: 13px; }
+  .cbt-faixa { display: block; position: absolute; left: 50%; bottom: 9px; translate: -50% 0; z-index: 2; max-width: 72%; box-sizing: border-box; padding: 4px 18px; border-radius: 16px; background: var(--tb-aro); color: #fff; font-size: 14.5px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  .cbt-faixa:empty { display: none; }
+
+  body.game-page .cbt-lower { display: grid; grid-template-columns: 290px minmax(0, 1fr) 344px; grid-template-rows: 100%; gap: 22px; flex: 0 0 202px; height: 202px; max-height: none; margin: 22px var(--mesa-lado) 18px; border: 0; background: none; overflow: visible; }
+  .cbt-action-panel { display: contents; }
+  :is(.cbt-vezbox, .cbt-log-panel) { box-sizing: border-box; min-height: 0; border: 2px solid var(--tb-naval) !important; border-radius: 16px; background: var(--tb-papel) !important; box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 6px 14px rgba(var(--tb-sombra), .12); }
+  .cbt-vezbox { grid-column: 1; display: grid; grid-template-columns: 56px minmax(0, 1fr); align-content: center; column-gap: 14px; row-gap: 5px; padding: 12px 18px; overflow: hidden; }
+  .cbt-quem { display: block; grid-row: 1 / span 2; align-self: start; }
+  .cbt-quem .ms-rosto { --tam: 54px; margin: 2px; }
+  body.game-page .cbt-action-title { position: static; margin: 0; padding: 0; background: none; box-shadow: none !important; align-self: end; font-family: var(--tb-titulo); font-weight: 900; font-size: 17.5px; line-height: 1.15; }
+  .cbt-quem-linha { display: contents; font-size: 14px; color: var(--tb-tinta-2); }
+  .cbt-quem-linha > span { font-size: 14px; color: var(--tb-tinta-2); align-self: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.game-page .cbt-quem-linha .cbt-bar-row { grid-column: 1 / -1; position: relative; display: block; height: 22px; }
+  body.game-page .cbt-quem-linha .cbt-bar { height: 100%; width: 100%; box-sizing: border-box; border: 2px solid var(--tb-aro); border-radius: 12px; background: #5b6070; }
+  body.game-page .cbt-quem-linha .cbt-bar-fill { border-radius: 0; }
+  body.game-page .cbt-quem-linha .cbt-bar-fill.hp { background: #2f7d3b; }
+  body.game-page .cbt-quem-linha .cbt-bar-fill.hp.cbt-hp-atencao { background: #a3590a; }
+  body.game-page .cbt-quem-linha .cbt-bar-fill.hp.cbt-hp-baixo { background: #a8322c; }
+  .cbt-quem-linha .cbt-bar-label { display: none; }
+  body.game-page .cbt-quem-linha .cbt-bar-num { position: absolute; inset: 0; text-align: center; line-height: 22px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  body.game-page .cbt-quem-linha .cbt-bar-num :is(span, b) { color: inherit; background: none; border: 0; }
+  body.game-page .cbt-quem-linha .cbt-bar-row-hp .cbt-bar-num::before { content: 'Vida '; }
+  body.game-page .cbt-quem-linha .cbt-bar-row-mp { height: 18px; }
+  body.game-page .cbt-quem-linha .cbt-bar-row-mp .cbt-bar-num { line-height: 18px; font-size: 12.5px; }
+  body.game-page .cbt-quem-linha .cbt-bar-row-mp .cbt-bar-num::before { content: 'Mana '; }
+  body.game-page .cbt-economy { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 3px 0 0; }
+  .cbt-vezbox .cbt-slot { flex: 0 0 calc(50% - 7px); }
+
+  body.game-page .cbt-btn-grid { grid-column: 2; display: flex; flex-wrap: wrap; align-content: stretch; gap: 10px 12px; min-height: 0; }
+  body.game-page .cbt-acao { position: relative; flex: 1 1 calc(33.3% - 12px); display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-areas: "ic txt" "ic leg"; align-content: center; align-items: center; column-gap: 12px; min-height: 50px; padding: 3px 12px; border: 2px solid var(--tb-linha); border-radius: 14px; box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); text-align: left; }
+  body.game-page .cbt-acao:hover:not(:disabled) { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro); transform: translateY(-2px); }
+  .cbt-acao-ic { grid-area: ic; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 10px; background: var(--tb-mesa); }
+  .cbt-acao:hover:not(:disabled) .cbt-acao-ic { background: var(--tb-naval); color: var(--tb-sobre-naval); }
+  .cbt-acao-txt { grid-area: txt; align-self: end; font-family: var(--tb-titulo); font-weight: 700; font-size: 15px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cbt-acao::after { content: attr(data-legenda); grid-area: leg; align-self: start; font-weight: 400; font-size: 13px; line-height: 1.3; color: var(--tb-tinta-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.game-page .cbt-acao:disabled { box-shadow: none; }
+  .cbt-acao:disabled .cbt-acao-ic { opacity: .5; }
+  body.game-page .cbt-btn-grid .cbt-btn:not(.cbt-acao) { flex: 1 1 calc(33.3% - 12px); min-height: 46px; border-radius: 14px; text-align: center; border-width: 2px; border-color: var(--tb-naval); }
+  body.game-page .cbt-btn-grid .cbt-primary { font-family: var(--tb-titulo); font-size: 15.5px; }
+  body.game-page .cbt-reacoes { flex: 1 1 100%; margin: 0; padding: 0; border: 0; max-height: 30px; overflow-y: auto; scrollbar-width: none; }
+
+  body.game-page .cbt-log-panel { grid-column: 3; display: flex; flex-direction: column; padding: 15px 18px 12px; }
+  body.game-page .cbt-log-title { margin: 0 0 7px; padding: 0; border: 0; }
+  body.game-page .cbt-log-content { flex: 1 1 0; min-height: 0; max-height: none; font-size: 13.5px; line-height: 1.4; }
+  body.game-page .cbt-logline { padding: 3px 0; border: 0; color: var(--tb-tinta-2); }
+  body.game-page .cbt-logline:last-child { color: var(--tb-tinta); }
+  /* A escolha (arma, alvo, item, zona) toma o lugar do diário; as listas
+     compridas crescem para cima, por sobre o campo. */
+  body.game-page .cbt-picker { grid-column: 3; align-self: end; z-index: 20; box-sizing: border-box; width: 100%; height: 202px; max-height: none; margin: 0; padding: 14px 16px; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 10px 22px rgba(var(--tb-sombra), .2); overflow-y: auto; }
+  .cbt-action-panel:has(> .cbt-picker:not(.hidden)) + .cbt-log-panel { display: none !important; }
+  body.game-page .cbt-picker:has(.cbt-modos) { height: auto; max-height: min(560px, calc(100vh - 190px)); }
+  body.game-page #cbt-livre { height: auto; min-height: 202px; max-height: min(480px, calc(100vh - 190px)); }
+  body.game-page .cbt-escolhendo > #cbt-targets { grid-column: 2 / -1; height: auto; max-height: min(600px, calc(100vh - 190px)); padding: 18px 22px; }
+  body.game-page .cbt-picker-btns { gap: 8px; }
+  body.game-page .cbt-picker-btns .cbt-btn { flex: 1 1 calc(50% - 8px); padding: 7px 11px; font-size: 14px; }
+  body.game-page .cbt-modos .cbt-btn { flex-basis: 100%; }
+  .cbt-log-panel, .cbt-btn-grid, .cbt-picker, .cbt-vezbox { grid-row: 1; }
+}
+@media (min-width: 1001px) and (max-width: 1250px) {
+  body.game-page .cbt-lower { grid-template-columns: 240px minmax(0, 1fr) 270px; gap: 14px; }
+  body.game-page .cbt-acao { grid-template-columns: 34px minmax(0, 1fr); flex-basis: calc(33% - 12px); min-height: 52px; padding: 4px 9px; column-gap: 8px; }
+  .cbt-acao-ic { width: 34px; height: 34px; }
+  .cbt-acao-txt { font-size: 13.5px; }
+}
+@media (min-width: 1001px) and (max-height: 760px) {
+  body.game-page .cbt-initiative { min-height: 46px; margin: 2px 0 8px; }
+  .cbt-ord.on .ms-rosto { --tam: 42px; }
+  .cbt-ord .ms-rosto { --tam: 32px; }
+  body.game-page .cbt-lower { flex-basis: 178px; height: 178px; margin: 16px var(--mesa-lado) 12px; }
+  body.game-page .cbt-picker { height: 178px; }
+  .cbt-vezbox { padding-block: 8px; row-gap: 3px; }
+  .cbt-quem .ms-rosto { --tam: 44px; }
+  body.game-page .cbt-acao { min-height: 52px; }
+}
+@media (max-width: 1000px) {
+  body.game-page .cbt-battlefield { background: none; }
+  body.game-page .cbt-card { border-color: var(--tb-linha); border-radius: 12px; background: var(--tb-papel); }
+  body.game-page .cbt-card.cbt-aliado { border-left: 4px solid var(--tb-verde); }
+  body.game-page .cbt-card.cbt-inimigo { border-left: 4px solid #8c2f45; }
+  body.game-page .cbt-card.cbt-cur { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro); }
+  body.game-page .cbt-name { font-family: var(--tb-titulo); font-weight: 700; }
+  body.game-page .cbt-card.cbt-inimigo .cbt-name { color: var(--tb-vermelho); }
+  body.game-page .cbt-lower { border-color: var(--tb-ouro); }
+  .cbt-ord .ms-rosto, .cbt-ord-titulo { display: none; }
+  body.game-page .cbt-action-panel { background: var(--tb-papel); }
+  body.game-page .cbt-action-title { background: var(--tb-papel); font-family: var(--tb-titulo); }
+}
+@media (max-width: 760px) {
+  body.game-page .cbt-vez { padding: 0 14px; color: var(--tb-tinta-2); }
+  /* Quatro contra quatro cabem acima da barra sem rolar (812px de altura). */
+  body.game-page .cbt-header { padding-bottom: 5px; }
+  body.game-page .cbt-zonas { padding-top: 4px; }
+  body.game-page .cbt-zona { padding: 1px 8px 2px; }
+  body.game-page .cbt-zona-conta { color: var(--tb-tinta-2); }
+  body.game-page .cbt-conta-aliado { color: var(--tb-tinta); }
+  body.game-page .cbt-conta-inimigo { color: var(--tb-vermelho); }
+  body.game-page .cbt-battlefield { padding: 5px 12px; gap: 4px; }
+  body.game-page .cbt-lado-titulo { margin-bottom: 1px; line-height: 17px; }
+  body.game-page .cbt-team { gap: 4px; }
+  body.game-page .cbt-card { padding: 1px 8px 2px; gap: 0; }
+  body.game-page .cbt-c-header { min-height: 0; line-height: 19px; }
+  body.game-page :is(.cbt-arrow, .cbt-selo-aliado) { padding-block: 1px; line-height: 15px; }
+  body.game-page .cbt-bars { gap: 0; }
+  body.game-page .cbt-card .cbt-conds { margin: -1px 0 1px; }
+  body.game-page .cbt-action-panel { border: 0; border-top: 2px solid var(--tb-ouro); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 20px rgba(var(--tb-sombra), .16); }
+  body.game-page .cbt-slot { font-size: 12.5px; }
+  body.game-page .cbt-btn-grid .cbt-btn { font-size: 13px; border-color: var(--tb-naval); }
+  body.game-page .cbt-btn-grid .cbt-btn:disabled { border-color: var(--tb-linha); }
+}
+
+/* ═══ MISSÕES ═════════════════════════════════════════════════════════ */
+body.game-page #msn-frame .lcl-title { --disco: radial-gradient(circle at 45% 35%, #ffeec2, #e2b04c 80%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8M6 4a2 2 0 0 0-2 2v2h4V6a2 2 0 0 0-2-2zM8 20a2 2 0 0 1-2-2v-1h4v1a2 2 0 0 1-2 2zM10 9h6M10 13h6'/%3E%3C/svg%3E"); }
+body.game-page .msn-abas { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 9px; margin: 0 0 20px; }
+body.game-page .msn-aba { display: block; width: 100%; box-sizing: border-box; padding: 10px 16px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15.5px; font-weight: 400; text-align: left; }
+body.game-page .msn-aba:hover { border-color: var(--tb-naval); }
+body.game-page .msn-aba-on { border-color: var(--tb-naval); background: var(--tb-naval); color: var(--tb-sobre-naval); font-weight: 700; }
+.msn-aba-n { float: right; }
+body.game-page .msn-lista { display: flex; flex-direction: column; gap: 11px; flex: 0 0 auto; padding: 0; margin: 0 0 12px; overflow: visible; }
+body.game-page .msn-esq .lcl-secao { margin: 0 0 10px; }
+body.game-page .msn-cartao { box-shadow: none; }
+body.game-page .msn-frente { display: block; width: 100%; box-sizing: border-box; padding: 13px 16px; border: 2px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); text-align: left; cursor: pointer; box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); transition: transform .14s ease, box-shadow .3s ease; }
+body.game-page .msn-cartao:not(.msn-sel) .msn-frente:hover { transform: translateY(-2px); box-shadow: 0 8px 16px rgba(var(--tb-sombra), .13); }
+body.game-page .msn-sel > .msn-frente { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro), 0 6px 14px rgba(var(--tb-sombra), .12); }
+body.game-page .msn-destaque > .msn-frente { box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 6px var(--tb-ouro), 0 0 22px 6px rgba(201, 166, 74, .5); }
+body.game-page .msn-nome { display: block; font-family: var(--tb-titulo); font-weight: 700; font-size: 15.5px; line-height: 1.25; }
+.msn-contas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 13.5px; color: var(--tb-tinta-2); }
+.msn-contas em { font-style: normal; margin-left: 3px; }
+.msn-conta { width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: var(--tb-mesa); border: 1px solid rgba(var(--tb-sombra), .3); box-shadow: inset 0 2px 3px rgba(var(--tb-sombra), .2); }
+.msn-conta.feita { background: radial-gradient(circle at 38% 32%, #f8e4a0, #d9ae3c 85%); border-color: #8a6a14; box-shadow: none; }
+body.game-page .msn-nova-btn { position: static; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; margin: 0; border: 2px dashed color-mix(in srgb, var(--tb-tinta-2) 70%, transparent); border-radius: 14px; background: none; color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15.5px; font-weight: 400; }
+body.game-page .msn-nova-btn.hidden { display: none; }
+body.game-page .msn-nova-btn:hover { border-style: solid; border-color: var(--tb-naval); background: var(--tb-papel); }
+.msn-mais { width: 14px; height: 14px; background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat, linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat; }
+.msn-nota { margin: 11px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--tb-tinta-2); }
+.msn-dentro { display: none; }
+
+.msn-estrada-titulo { margin: 0; text-align: center; text-wrap: balance; font-family: var(--tb-titulo); font-weight: 900; font-size: 26px; line-height: 1.15; color: var(--tb-tinta); }
+.msn-estrada-sub { margin: 7px 0 0; text-align: center; font-size: 15px; color: var(--tb-tinta-2); }
+body.game-page .msn-objetivos { position: relative; display: block; list-style: none; margin: 0; padding: 0; }
+.msn-marco { display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex-shrink: 0; border-radius: 50%; font-style: normal; font-family: var(--tb-titulo); font-weight: 900; }
+.msn-objetivo .msn-marco { border: 2px solid color-mix(in srgb, var(--tb-tinta-2) 70%, var(--tb-mesa)); background: radial-gradient(circle at 45% 35%, var(--tb-mesa-luz), var(--tb-mesa)); color: var(--tb-tinta-2); box-shadow: 0 0 0 4px var(--tb-papel); }
+.msn-proximo .msn-marco { border-color: var(--tb-roxo); background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-roxo); }
+.msn-feito .msn-marco { border-color: #8a6a14; background: radial-gradient(circle at 38% 32%, #f8e4a0, #d9ae3c 85%); color: #3a2c07; }
+.msn-fim .msn-marco { border: 3px solid var(--tb-aro); border-radius: 18px; background: radial-gradient(circle at 45% 35%, #f3dc93, #c99f3f 85%); color: #2f2506; box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-ouro); }
+.msn-inicio .msn-marco { border: 3px solid var(--tb-naval); background: var(--tb-papel); color: var(--tb-naval); }
+.msn-texto { box-sizing: border-box; color: var(--tb-tinta); font-size: 14.5px; line-height: 1.35; }
+.msn-texto small { display: block; font-size: 12.5px; color: var(--tb-tinta-2); }
+.msn-proximo .msn-texto::after { content: 'próximo passo'; display: block; font-size: 13px; color: var(--tb-roxo-tinta); }
+body.game-page .msn-feito .msn-texto { color: var(--tb-tinta-2); }
+.msn-objetivo label { position: relative; }
+.msn-objetivo input { appearance: none; position: absolute; left: 0; top: 0; z-index: 2; margin: 0 !important; border-radius: 50%; cursor: pointer; }
+.msn-objetivo input:focus-visible { outline: 3px solid var(--tb-roxo); outline-offset: 6px; }
+.msn-objetivo input:not(:disabled):hover + .msn-marco { filter: brightness(1.04); transform: scale(1.05); }
+
+.msn-lado .lcl-secao { margin: 0 0 9px !important; }
+body.game-page .msn-lado .lcl-item-desc { margin: 0; font-size: 15.5px; line-height: 1.5; color: var(--tb-tinta); }
+body.game-page .msn-quem { margin: 17px 0 0; padding-top: 16px; border-top: 1px solid var(--tb-linha); }
+.msn-lado-miolo > .msn-quem:first-child { margin: 0; padding: 0; border: 0; }
+body.game-page .msn-pessoa { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-mesa-luz); color: var(--tb-tinta); font-family: var(--tb-titulo); font-weight: 700; font-size: 15px; text-decoration: none; }
+body.game-page a.msn-pessoa:hover { border-color: var(--tb-naval); }
+.msn-pessoa > .ms-rosto { --tam: 40px; border-width: 2px; }
+.msn-dados { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 16px 0 0; font-size: 15px; }
+.msn-dados dt { color: var(--tb-tinta-2); }
+.msn-dados dd { margin: 0; }
+body.game-page .msn-desfecho { margin-top: 16px; font-style: normal; font-size: 15px; line-height: 1.45; }
+.msn-lembrete { margin: 16px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); font-size: 14px; line-height: 1.45; }
+body.game-page .msn-lado .lcl-item-acoes { display: flex; flex-direction: column; gap: 10px; margin: 16px 0 0; }
+body.game-page .msn-lado .lcl-btn { width: 100%; min-height: 44px; }
+body.game-page .msn-abandonar { border: 1.5px solid color-mix(in srgb, var(--tb-vermelho) 55%, var(--tb-papel)); color: var(--tb-vermelho); font-family: var(--tb-texto); font-weight: 400; }
+body.game-page .msn-abandonar.msn-confirmar { background: #8c2f45; border-color: #8c2f45; color: #fff; }
+.msn-form-miolo { display: flex; flex-direction: column; gap: 13px; max-width: 680px; margin: 0 auto; }
+.msn-form-titulo { margin: 0; font-family: var(--tb-titulo); font-weight: 900; font-size: 23px; color: var(--tb-tinta); }
+body.game-page .msn-campo { gap: 5px; }
+body.game-page .msn-campo > span { font-family: var(--tb-texto); font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--tb-tinta-2); }
+body.game-page :is(.msn-campo input, .msn-campo textarea, .msn-obj-novo input, .msn-obj-texto) { box-sizing: border-box; width: 100%; padding: 9px 13px; border: 1.5px solid var(--tb-linha); border-radius: 11px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15.5px; }
+body.game-page :is(.msn-campo input, .msn-campo textarea, .msn-obj-novo input, .msn-obj-texto):focus { outline: none; border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-ouro); }
+body.game-page .msn-objetivos-edit { display: flex; flex-direction: column; gap: 8px; }
+.msn-objetivo-edit input { appearance: auto; position: static; border-radius: 11px; cursor: text; }
+body.game-page .msn-obj-btn { flex: 0 0 36px; width: 36px; height: 36px; border: 1.5px solid var(--tb-linha); border-radius: 10px; background: var(--tb-papel); color: var(--tb-tinta); }
+body.game-page .msn-form .lcl-item-acoes { display: flex; gap: 10px; margin: 4px 0 0; }
+body.game-page .msn-aviso-edicao { font-style: normal; font-size: 13.5px; color: var(--tb-tinta-2); }
+
+@media (min-width: 1001px) {
+  body.game-page .msn-corpo { position: relative; flex: 1 1 0; min-height: 0; margin: 0 var(--mesa-lado); }
+  .msn-esq { width: 274px; height: 100%; box-sizing: border-box; margin-left: -6px; padding: 2px 6px 10px; overflow-y: auto; }
+  .msn-sel > .msn-dentro { position: absolute; left: 288px; right: 0; top: 0; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr) 302px; gap: 26px; }
+  :is(.msn-estrada, .msn-lado, .msn-form-miolo) { box-sizing: border-box; min-height: 0; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 10px 22px rgba(var(--tb-sombra), .14); }
+  .msn-estrada { padding: 28px 22px 16px; overflow: hidden auto; background: radial-gradient(ellipse at 50% 45%, var(--tb-papel) 30%, color-mix(in srgb, #f0e6cd 55%, var(--tb-papel)) 100%); }
+  .msn-lado { display: flex; flex-direction: column; padding: 24px; }
+  .msn-lado-miolo { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+  .msn-sel > .msn-form { display: block; }
+  .msn-form-miolo { max-width: none; height: 100%; padding: 26px 30px; overflow-y: auto; }
+  .msn-vazio { position: absolute; left: 288px; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; padding: 0 !important; border: 2px dashed var(--tb-linha); border-radius: 16px; font-size: 16px; color: var(--tb-tinta-2); }
+
+  body.game-page .msn-estrada .msn-objetivos { height: var(--alto); margin-top: 20px; }
+  .msn-caminho { position: absolute; inset: 0; }
+  .msn-caminho svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .msn-caminho path { fill: none; stroke-linecap: round; }
+  .msn-c1 { stroke: var(--tb-aro); stroke-width: 32px; }
+  .msn-c2 { stroke: #efdfb4; stroke-width: 26px; }
+  .msn-c3 { stroke: #c19a3b; stroke-width: 3.5px; stroke-dasharray: 0.1 13; }
+  :is(.msn-parada, .msn-estrada .msn-objetivo) { position: absolute; left: var(--x); top: var(--y); width: 38%; translate: -50% -37px; display: flex; flex-direction: column; align-items: center; }
+  .msn-por-3 > :is(.msn-parada, .msn-objetivo) { width: 27%; }
+  body.game-page .msn-estrada .msn-objetivo label { display: flex; flex-direction: column; align-items: center; gap: 0; width: 100%; padding: 0; }
+  .msn-estrada .msn-marco { width: 74px; height: 74px; font-size: 25px; }
+  .msn-estrada .msn-objetivo input { width: 74px; height: 74px; left: calc(50% - 37px); }
+  .msn-inicio > .ms-rosto { --tam: 78px; border-width: 4px; margin: -2px 0; }
+  .msn-fim .msn-marco { width: 88px; height: 88px; margin: -7px 0; }
+  .msn-estrada .msn-texto { position: relative; margin-top: 10px; max-width: 100%; padding: 7px 13px; border: 1px solid var(--tb-linha); border-radius: 11px; background: var(--tb-papel); box-shadow: 0 3px 8px rgba(var(--tb-sombra), .08); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+}
+@media (min-width: 1001px) and (max-width: 1250px) {
+  .msn-esq { width: 226px; }
+  .msn-sel > .msn-dentro, .msn-vazio { left: 236px; }
+  .msn-sel > .msn-dentro { grid-template-columns: minmax(0, 1fr) 250px; gap: 16px; }
+  .msn-lado { padding: 18px; }
+}
+@media (max-width: 1000px) {
+  body.game-page .msn-corpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px; }
+  body.game-page .msn-abas { flex-direction: row; justify-content: flex-start; gap: 8px; margin: 0 -14px 16px; padding: 0 14px; overflow-x: auto; scrollbar-width: none; }
+  body.game-page .msn-aba { width: auto; flex: 0 0 auto; padding: 8px 14px; font-size: 14.5px; }
+  .msn-aba-n { float: none; margin-left: 4px; }
+  .msn-caminho { display: none; }
+  .msn-sel > .msn-dentro { display: flex; flex-direction: column; gap: 18px; padding: 16px 4px 10px; }
+  .msn-estrada-titulo { display: none; }
+  .msn-estrada-sub { margin: 0 0 12px; text-align: left; }
+  body.game-page .msn-estrada .msn-objetivos { position: relative; display: flex; flex-direction: column; gap: 14px; }
+  .msn-estrada .msn-objetivos::before { content: ''; position: absolute; left: 16px; top: 20px; bottom: 30px; width: 12px; box-sizing: border-box; border: solid var(--tb-aro); border-width: 0 2px; background: #efdfb4; }
+  :is(.msn-parada, .msn-estrada .msn-objetivo label) { position: relative; display: flex; align-items: center; gap: 14px; padding: 0; }
+  .msn-estrada .msn-marco { width: 44px; height: 44px; font-size: 17px; }
+  .msn-estrada .msn-marco svg { width: 24px; height: 24px; }
+  .msn-fim .msn-marco { border-radius: 12px; }
+  .msn-inicio > .ms-rosto { --tam: 40px; border-width: 2px; margin: 2px; }
+  .msn-estrada .msn-objetivo input { width: 44px; height: 44px; }
+  .msn-estrada .msn-texto { font-size: 15px; flex: 1; }
+  .msn-lado { padding: 16px; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); }
+  .msn-vazio { padding: 28px 0; text-align: center; color: var(--tb-tinta-2); }
+  #msn-frame .lcl-rodape:has(#msn-msg:empty) { display: none; }
+}
+
+/* ═══ MAPA ════════════════════════════════════════════════════════════ */
+body.game-page #map-frame .lcl-title { --disco: radial-gradient(circle at 45% 35%, #dcebd2, #8fb487 80%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l6-2.500 6 2.500 6-2.500v14.500l-6 2.500-6-2.500-6 2.500zM9 3.500v14.500M15 6v14.500'/%3E%3C/svg%3E"); }
+body.game-page .map-onde { margin-top: 0; }
+body.game-page .map-onde-rotulo { margin: 0; color: inherit; }
+body.game-page .map-busca { width: 100%; max-width: none; box-sizing: border-box; height: 46px; margin: 0; padding: 0 18px 0 46px; border: 2px solid var(--tb-naval); border-radius: 23px; background: var(--tb-papel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237a7f8f' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.500'/%3E%3Cpath d='M16 16l4.500 4.500'/%3E%3C/svg%3E") 17px center / 19px no-repeat; color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15.5px; }
+body.game-page .map-busca:focus { outline: none; box-shadow: 0 0 0 3px var(--tb-ouro); }
+.map-modos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 12px 0 16px; padding: 4px; border-radius: 13px; background: var(--tb-linha); }
+body.game-page .map-modos button { height: 32px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 14.5px; cursor: pointer; }
+body.game-page .map-modos button[aria-pressed="true"] { background: var(--tb-naval); color: var(--tb-sobre-naval); font-weight: 700; }
+body.game-page .map-esq .lcl-secao { margin: 0 0 10px; }
+body.game-page .map-esq .lcl-lista { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+body.game-page .map-passo { display: flex; align-items: center; gap: 0; padding: 0; overflow: hidden; }
+body.game-page .map-passo.on { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro); }
+body.game-page .map-passo-ver { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 0; background: none; color: var(--tb-tinta); font-family: var(--tb-texto); text-align: left; cursor: pointer; }
+.map-passo-ver > span:last-child { min-width: 0; }
+.map-passo .shp-item-icone { width: 36px; height: 36px; border-radius: 50%; }
+body.game-page .map-passo-ver .lcl-item-nome { display: block; font-size: 15px; line-height: 1.25; }
+.map-passo-ver small { font-size: 13.5px; color: var(--tb-tinta-2); }
+body.game-page .map-passo .lcl-btn-ir { flex: 0 0 auto; margin-right: 10px; padding: 7px 11px; font-size: 13.5px; }
+body.game-page .map-novo { width: 100%; min-height: 48px; margin-top: 4px; border: 2px dashed color-mix(in srgb, var(--tb-tinta-2) 70%, transparent); border-radius: 14px; background: none; color: var(--tb-tinta); font-family: var(--tb-texto); font-weight: 400; font-size: 15.5px; }
+body.game-page .map-novo:hover { border-style: solid; border-color: var(--tb-naval); background: var(--tb-papel); }
+.map-nota { margin: 11px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--tb-tinta-2); }
+body.game-page #map-sem-bloco { margin: 0 0 16px; }
+body.game-page .map-pessoa { padding: 2px 11px; border: 1px solid var(--tb-linha); border-radius: 13px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 14px; }
+body.game-page .map-casou { background: color-mix(in srgb, var(--tb-ouro) 35%, var(--tb-papel)); }
+body.game-page .map-nome { color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 16px; text-decoration: none; }
+body.game-page .map-nome:hover { text-decoration: underline; }
+body.game-page .map-no-grupo > .map-linha .map-nome { color: var(--green); }
+body.game-page .map-foco > .map-linha { background: color-mix(in srgb, var(--tb-ouro) 18%, transparent); }
+body.game-page .map-contagem { font-size: 13.5px; }
+body.game-page .map-arvore .map-ir { font-size: 13.5px; padding: 3px 11px; }
+.map-mesa, .map-painel { display: none; }
+
+@media (min-width: 1001px) {
+  body.game-page .map-corpo { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 262px minmax(0, 1fr) 302px; column-gap: 26px; margin: 0 var(--mesa-lado); }
+  .map-esq { display: flex; flex-direction: column; min-height: 0; }
+  .map-esq-rola { flex: 1 1 0; min-height: 0; margin: 0 -6px; padding: 2px 6px 10px; overflow-y: auto; }
+  body.game-page .map-passo .lcl-btn-ir { display: none; }
+  [data-modo="desenho"] > .map-mesa { display: block; position: relative; min-height: 0; }
+  [data-modo="desenho"] > .map-arvore-secao { display: none; }
+  body.game-page .map-arvore-secao { min-height: 0; box-sizing: border-box; padding: 20px 24px; overflow-y: auto; border: 1px solid var(--tb-linha); border-radius: 16px; background: var(--tb-papel); }
+  .map-volta { position: absolute; translate: -50% -50%; box-sizing: border-box; border: 3px solid var(--tb-aro); border-radius: 50%; background: radial-gradient(circle at 45% 38%, var(--tb-mesa-luz), color-mix(in srgb, #e6dcc6 45%, var(--tb-mesa)) 100%); box-shadow: inset 0 0 0 4px var(--tb-papel), inset 0 0 0 6px var(--tb-ouro), 0 12px 22px rgba(var(--tb-sombra), .16); }
+  .map-volta[data-tipo="pinheiro"] { background: radial-gradient(circle at 45% 38%, color-mix(in srgb, #dfeacf 80%, var(--tb-papel)), color-mix(in srgb, #bccfb0 75%, var(--tb-mesa))); }
+  .map-volta[data-tipo="ancora"] { background: radial-gradient(circle at 45% 38%, color-mix(in srgb, #dbe8ef 80%, var(--tb-papel)), color-mix(in srgb, #b3cad8 75%, var(--tb-mesa))); }
+  .map-volta[data-tipo="gruta"] { background: radial-gradient(circle at 45% 38%, color-mix(in srgb, #e2dcea 80%, var(--tb-papel)), color-mix(in srgb, #c2b8d2 75%, var(--tb-mesa))); }
+  body.game-page .map-peca { position: absolute; translate: -50% -34px; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 136px; padding: 0; border: 0; background: none; color: var(--tb-tinta); font-family: var(--tb-texto); cursor: pointer; }
+  .map-disco { position: relative; display: flex; align-items: center; justify-content: center; width: 68px; height: 68px; box-sizing: border-box; border: 2.5px solid var(--tb-aro); border-radius: 50%; background: var(--tb-papel); color: var(--tb-tinta); font-weight: 700; font-size: 18px; box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 3.5px var(--tb-ouro), 0 5px 10px rgba(var(--tb-sombra), .16); transition: transform .15s ease, box-shadow .15s ease; }
+  .map-peca-funda .map-disco { box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4.5px var(--tb-ouro), 0 0 0 2px var(--tb-papel), 0 0 0 3.5px var(--tb-ouro), 0 5px 10px rgba(var(--tb-sombra), .16); }
+  .map-peca:hover .map-disco { transform: translateY(-3px); }
+  .map-peca.on .map-disco { box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 6px var(--tb-roxo), 0 6px 14px rgba(var(--tb-sombra), .2); }
+  .map-peca-grupo .map-disco { background: color-mix(in srgb, #fff0c8 85%, var(--tb-papel)); color: #2b3042; }
+  .map-peca-sem .map-disco { border-style: dashed; }
+  body.game-page .map-peca:focus-visible { outline: none; }
+  .map-peca:focus-visible .map-disco { outline: 3px solid var(--tb-roxo); outline-offset: 6px; }
+  .map-disco > i { position: absolute; right: -5px; top: -5px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 5px; border: 2px solid var(--tb-papel); border-radius: 12px; background: var(--tb-aro); color: #fff; font-style: normal; font-size: 12.5px; line-height: 20px; text-align: center; }
+  .map-rotulo { max-width: 100%; font-size: 14px; line-height: 1.25; text-align: center; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .map-peca:is(.on, .map-peca-grupo) .map-rotulo { font-weight: 700; }
+  /* As medidas vêm do mapa.js: o nome só usa a largura que o círculo tem na altura dele. */
+  .map-peca:not(.map-peca-fora) .map-rotulo { max-width: var(--nome, 100%); }
+  body.game-page .map-peca-fora { translate: -50% 0; gap: var(--vao); width: var(--lado); }
+  .map-peca-fora .map-disco { width: var(--disco); height: var(--disco); }
+  .map-peca-fora .map-disco > .ms-icone { width: 50%; height: 50%; }
+  .map-peca-fora .map-disco > i { right: -11px; top: -6px; min-width: 20px; height: 20px; padding: 0 3px; font-size: 11.5px; line-height: 16px; }
+  .map-peca-fora .map-rotulo { max-width: var(--nome); font-size: var(--letra); overflow-wrap: anywhere; }
+  .map-peoes { position: absolute; right: calc(50% + 26px); top: 22px; display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; width: 62px; gap: 0; }
+  .map-peoes .ms-rosto { --tam: 26px; border-width: 2px; margin: -3px -3px 0 0; box-shadow: 0 0 0 1.5px var(--tb-aro), 0 3px 5px rgba(var(--tb-sombra), .3); }
+  body.game-page .map-centro { position: absolute; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 10px; border: 0; border-radius: 12px; background: none; color: var(--tb-tinta); font-family: var(--tb-texto); cursor: pointer; }
+  body.game-page .map-centro:disabled { cursor: default; opacity: 1; }
+  .map-centro b { font-family: var(--tb-titulo); font-weight: 900; font-size: 22px; line-height: 1.15; text-align: center; text-wrap: balance; }
+  .map-centro small { font-size: 14px; color: var(--tb-tinta-2); }
+  body.game-page .map-centro.on { box-shadow: 0 0 0 2px var(--tb-roxo); background: var(--tb-roxo-papel); }
+  .map-centro .map-peoes { position: static; width: auto; max-width: 140px; justify-content: center; margin-top: 4px; }
+  body.game-page .map-sobra { position: absolute; left: 0; bottom: 0; padding: 5px 13px; border: 1px solid var(--tb-linha); border-radius: 15px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 13.5px; cursor: pointer; }
+  body.game-page .map-sobra.map-mundo { left: auto; right: 0; }
+  body.game-page .map-sobra:hover { border-color: var(--tb-naval); }
+  .map-mesa-vazia { text-align: center; margin-top: 30%; color: var(--tb-tinta-2); }
+
+  .map-painel { display: flex; flex-direction: column; align-items: stretch; box-sizing: border-box; min-height: 0; padding: 22px 24px; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 10px 22px rgba(var(--tb-sombra), .14); }
+  .map-painel.vazio { visibility: hidden; }
+  .map-painel-disco { align-self: center; display: flex; align-items: center; justify-content: center; width: 76px; height: 76px; box-sizing: border-box; flex-shrink: 0; border: 3px solid var(--tb-naval); border-radius: 50%; background: radial-gradient(circle at 45% 35%, var(--tb-papel), var(--tb-mesa)); color: var(--tb-naval); box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 4.5px var(--tb-ouro); }
+  .map-painel-nome { margin: 14px 0 0; text-align: center; text-wrap: balance; font-family: var(--tb-titulo); font-weight: 900; font-size: 21px; line-height: 1.15; color: var(--tb-tinta); }
+  .map-painel-onde { margin: 7px 0 0; padding-bottom: 14px; border-bottom: 1px solid var(--tb-linha); text-align: center; font-size: 14.5px; color: var(--tb-tinta-2); }
+  .map-painel-miolo { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-top: 14px; }
+  .map-painel .map-marcas { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .map-painel-desc { margin: 0 0 16px; font-size: 15.5px; line-height: 1.5; color: var(--tb-tinta); }
+  .map-painel-ninguem { margin: 0; font-size: 14.5px; color: var(--tb-tinta-2); }
+  body.game-page .map-painel .lcl-secao { margin: 0 0 8px; }
+  body.game-page .map-painel-pessoa { display: flex; align-items: center; gap: 12px; width: 100%; padding: 5px 4px; border: 0; border-radius: 10px; background: none; color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15px; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
+  body.game-page .map-painel-pessoa:hover { background: var(--tb-mesa-luz); }
+  .map-painel-pessoa .ms-rosto { --tam: 34px; border-width: 2px; margin: 2px; }
+  .map-painel-pessoa small { display: block; font-size: 13px; font-weight: 400; color: var(--tb-tinta-2); }
+  .map-painel-acoes { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+  body.game-page .map-painel-acoes .lcl-btn { width: 100%; min-height: 42px; }
+}
+@media (min-width: 1001px) and (max-width: 1250px) {
+  body.game-page .map-corpo { grid-template-columns: 220px minmax(0, 1fr) 250px; column-gap: 16px; }
+  .map-painel { padding: 18px; }
+}
+@media (min-width: 1001px) and (max-height: 760px) {
+  .map-disco { width: 56px; height: 56px; }
+  .map-disco > .ms-icone { width: 25px; height: 25px; }
+  .map-rotulo { font-size: 13px; }
+  body.game-page .map-peca:not(.map-peca-fora) { translate: -50% -28px; gap: 5px; width: 120px; }
+  .map-peca .map-peoes { top: 8px; right: calc(50% + 20px); width: 54px; }
+  .map-peca .map-peoes .ms-rosto { --tam: 23px; }
+  .map-centro b { font-size: 18px; }
+  .map-painel { padding: 16px 20px; }
+  .map-painel-disco { width: 54px; height: 54px; }
+  .map-painel-disco .ms-icone { width: 28px; height: 28px; }
+  .map-painel-nome { margin-top: 9px; font-size: 18px; }
+  .map-painel-onde { padding-bottom: 9px; margin-top: 3px; }
+  .map-painel-acoes { gap: 7px; margin-top: 8px; }
+}
+@media (min-width: 1001px) {
+  .map-curta .map-peca:not(.map-peca-fora) .map-disco { width: 44px; height: 44px; }
+  .map-curta .map-peca:not(.map-peca-fora) .map-disco > .ms-icone { width: 21px; height: 21px; }
+  .map-curta .map-rotulo { font-size: 13px; }
+  body.game-page .map-curta .map-peca:not(.map-peca-fora) { translate: -50% -22px; gap: 4px; width: 104px; }
+  .map-curta .map-peca .map-peoes { top: 4px; right: calc(50% + 15px); width: 50px; }
+  .map-curta .map-peca .map-peoes .ms-rosto { --tam: 21px; }
+  .map-curta .map-centro b { font-size: 16px; }
+  .map-curta .map-centro small { font-size: 13px; }
+}
+@media (max-width: 1000px) {
+  body.game-page .map-corpo { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; padding: 14px; }
+  .map-modos { display: none; }
+  body.game-page .map-arvore .map-ir { min-height: 0; padding: 4px 11px; border: 1.5px solid var(--tb-naval); background: none; color: var(--tb-tinta); }
+  .map-esq { display: contents; }
+  .map-esq > .map-busca { flex: 0 0 auto; }
+  .map-arvore-secao { order: 1; overflow: visible !important; }
+  .map-esq-rola { order: 2; }
+  .map-nota { display: none; }
+  #map-frame .lcl-rodape:has(#map-msg:empty) { display: none; }
+}
+
+/* ═══ AS OUTRAS TELAS ═════════════════════════════════════════════════
+   Uma coluna à esquerda (quem, filtros, ações), o miolo e, em algumas, um
+   painel à direita. No celular, uma embaixo da outra. */
+body.game-page #grm-frame .grm-title { --disco: radial-gradient(circle at 45% 35%, #f0e8ff, #a78bd0 82%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6'/%3E%3C/svg%3E"); }
+body.game-page #dia-frame .lcl-title { --disco: radial-gradient(circle at 45% 35%, #fdf3da, #d8b98a 82%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6C10 4.500 7 4 3 4v14c4 0 7 .500 9 2 2-1.500 5-2 9-2V4c-4 0-7 .500-9 2zM12 6v14'/%3E%3C/svg%3E"); }
+body.game-page #rst-frame .rst-title { --disco: radial-gradient(circle at 45% 35%, #ffd7a0, #ea8a3c 78%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .5 2 1.5 2.5 2 2.500C12 9 11 6 12 3zM4 21l16-3M20 21L4 18'/%3E%3C/svg%3E"); }
+body.game-page #lot-frame .lot-title { --disco: radial-gradient(circle at 45% 35%, #f3dc93, #c99f3f 85%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10c0-3 2-5 5-5h6c3 0 5 2 5 5v9H4zM4 11h16M10.500 10h3v4h-3z'/%3E%3C/svg%3E"); }
+body.game-page :is(#grp-frame, #elc-frame) .lcl-title { --disco: radial-gradient(circle at 45% 35%, #dfeaf7, #86a9d3 82%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.500'/%3E%3Cpath d='M3 20c0-4 2.500-6.500 6-6.500s6 2.500 6 6.500M15.500 4.800a3.500 3.500 0 0 1 0 6.400M17.500 14c2.300.8 3.500 3 3.500 6'/%3E%3C/svg%3E"); }
+body.game-page #rel-frame .lcl-title { --disco: radial-gradient(circle at 45% 35%, #ffe3e3, #df8c94 82%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20C6 15.500 3.500 12.500 3.500 9A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8.500 2c0 3.500-2.500 6.500-8.500 11z'/%3E%3C/svg%3E"); }
+body.game-page #mnd-frame .lcl-title { --disco: radial-gradient(circle at 45% 35%, #dcebd2, #8fb487 80%); --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.500'/%3E%3Cpath d='M3.500 12h17M12 3.500c3 2.500 4 5.500 4 8.500s-1 6-4 8.500c-3-2.500-4-5.500-4-8.500s1-6 4-8.500z'/%3E%3C/svg%3E"); }
+
+body.game-page .tl-painel { box-sizing: border-box; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 10px 22px rgba(var(--tb-sombra), .14); }
+body.game-page .tl-esq .lcl-secao { margin: 0 0 10px; }
+.tl-quens { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+body.game-page .tl-quem { display: flex; align-items: center; gap: 12px; width: 100%; max-width: none; box-sizing: border-box; padding: 9px 12px; border: 2px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-weight: 400; text-align: left; cursor: pointer; box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); transition: transform .14s ease, box-shadow .14s ease; }
+body.game-page .tl-quem:not(.on):hover { transform: translateY(-2px); box-shadow: 0 8px 16px rgba(var(--tb-sombra), .13); }
+body.game-page .tl-quem.on { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro), 0 6px 14px rgba(var(--tb-sombra), .12); }
+.tl-quem .ms-rosto { --tam: 42px; }
+.tl-quem > span:last-child { min-width: 0; }
+.tl-quem b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-quem > span > b { font-family: var(--tb-titulo); font-size: 15.5px; }
+.tl-quem small { display: block; font-size: 13px; color: var(--tb-tinta-2); }
+body.game-page .tl-nota { max-width: none; margin: 4px 0 0; text-align: left; font-size: 14px; line-height: 1.45; color: var(--tb-tinta-2); }
+body.game-page .tl-novo { display: block; width: 100%; min-height: 46px; margin-top: 10px; border: 2px dashed color-mix(in srgb, var(--tb-tinta-2) 70%, transparent); border-radius: 14px; background: none; color: var(--tb-tinta); font-weight: 400; font-size: 15px; }
+body.game-page .tl-novo:hover { border-style: solid; border-color: var(--tb-naval); background: var(--tb-papel); }
+/* As abas e os filtros viram uma pilha de botões */
+body.game-page .tl-esq :is(.elc-filtros, .grm-filtros) { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 8px; margin: 0 0 18px; padding: 0; }
+body.game-page .tl-esq :is(.elc-filtro, .grm-filtro) { display: flex; justify-content: space-between; align-items: center; width: 100%; box-sizing: border-box; min-height: 42px; padding: 8px 16px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15px; text-align: left; }
+body.game-page .tl-esq :is(.elc-filtro, .grm-filtro):hover { border-color: var(--tb-naval); }
+body.game-page .tl-esq :is(.elc-filtro-ativo, .grm-filtro-on) { border-color: var(--tb-naval); background: var(--tb-naval); color: var(--tb-sobre-naval); font-weight: 700; }
+body.game-page .elc-filtro-conta { opacity: 1; }
+/* Rodapés das telas do motor, iguais aos das outras */
+body.game-page :is(.lvl-rodape, .grm-rodape, .rst-rodape, .lot-rodape) { border: 0; background: none; padding: 12px var(--mesa-lado) 18px; gap: 14px; }
+body.game-page :is(.lvl-msg, .grm-msg, .rst-msg, .lot-msg) { font-size: 14.5px; color: var(--tb-tinta); }
+body.game-page :is(.lvl-msg-erro, .grm-msg-erro, .rst-msg-erro, .lot-msg-erro) { color: var(--tb-vermelho); }
+body.game-page :is(.lvl-concluir, .grm-concluir, .rst-concluir, .lot-concluir) { min-height: 46px; padding: 0 26px; margin: 4px; border: 0; border-radius: 13px; background: var(--tb-ouro-escuro); color: var(--tb-sobre-ouro); font-family: var(--tb-titulo); font-weight: 700; font-size: 15.5px; letter-spacing: .6px; box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro), 0 8px 18px rgba(var(--tb-sombra), .18); transition: transform .12s ease, filter .15s ease; }
+body.game-page :is(.lvl-concluir, .grm-concluir, .rst-concluir, .lot-concluir):hover:not(:disabled) { background: var(--tb-ouro-escuro); filter: brightness(1.1); transform: translateY(-1px); }
+body.game-page :is(.lvl-concluir, .grm-concluir, .rst-concluir, .lot-concluir):disabled { opacity: 1; background: var(--tb-mesa); color: var(--tb-tinta-2); box-shadow: 0 0 0 2px var(--tb-linha); }
+body.game-page :is(.rst-cancelar, .lot-deixar, .lvl-asi-desfazer) { min-height: 46px; padding: 0 22px; border: 2px solid var(--tb-naval); border-radius: 13px; background: var(--tb-papel); color: var(--tb-naval); font-size: 14.5px; }
+body.game-page :is(.rst-cancelar, .lot-deixar, .lvl-asi-desfazer):disabled { opacity: 1; border-color: var(--tb-linha); color: var(--tb-tinta-2); }
+
+/* ── A Fogueira ───────────────────────────────────────────────────── */
+body.game-page .rst-tudo { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: safe center; gap: 26px; padding: 10px var(--mesa-lado) 20px; background: radial-gradient(ellipse 46% 40% at 50% 38%, rgba(255, 196, 110, .34), transparent); }
+.rst-cena { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.rst-fogo { display: flex; align-items: center; justify-content: center; width: 112px; height: 112px; box-sizing: border-box; border: 3px solid var(--tb-aro); border-radius: 50%; background: radial-gradient(circle at 45% 35%, #ffe6b5, #f0a24a 62%, #d9722c); color: #5a2508; box-shadow: 0 0 0 4px var(--tb-papel), 0 0 0 6px var(--tb-ouro), 0 0 70px 26px rgba(244, 164, 74, .45); }
+body.game-page .rst-sub { margin: 4px 0 0; font-size: 16px; color: var(--tb-tinta-2); }
+body.game-page .rst-motivo { order: -1; font-style: normal; font-family: var(--tb-titulo); font-weight: 700; font-size: 19px; color: var(--tb-tinta); text-align: center; text-wrap: balance; }
+body.game-page .rst-motivo::first-letter { text-transform: uppercase; }
+body.game-page .rst-corpo { flex: 0 0 auto; overflow: visible; padding: 0; background: none; }
+body.game-page .rst-grade { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
+body.game-page .rst-card { flex: 0 1 268px; box-sizing: border-box; gap: 13px; padding: 18px; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 8px 18px rgba(var(--tb-sombra), .12); }
+body.game-page .rst-card-fora { opacity: 1; border-color: var(--tb-linha); background: color-mix(in srgb, var(--tb-papel) 55%, var(--tb-mesa)); box-shadow: none; }
+body.game-page .rst-card-cabeca { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 13px; align-items: center; }
+.rst-card-cabeca .ms-rosto { --tam: 54px; grid-row: 1 / 3; }
+body.game-page .rst-nome { align-self: end; font-size: 17px; color: var(--tb-tinta); }
+body.game-page .rst-classe { align-self: start; font-size: 14px; color: var(--tb-tinta-2); text-transform: none; }
+body.game-page .rst-classe::first-letter { text-transform: uppercase; }
+body.game-page :is(.rst-vida-topo, .rst-dados-topo) { font-size: 14px; color: var(--tb-tinta-2); margin-bottom: 5px; }
+body.game-page .rst-num { color: var(--tb-tinta); font-weight: 700; }
+body.game-page .rst-vida-barra { height: 12px; border-radius: 6px; background: var(--tb-linha); }
+body.game-page .rst-vida-fill { background: linear-gradient(#3f9b4a, #2b7534); border-radius: 6px; }
+body.game-page .rst-pips { gap: 7px; margin: 5px 0 7px; }
+body.game-page .rst-pip { width: 15px; height: 15px; border: 1.5px solid #8a6a14; border-radius: 3px; background: var(--tb-mesa); }
+body.game-page .rst-pip-cheio { background: linear-gradient(135deg, #f8e4a0, #d9ae3c 85%); }
+body.game-page .rst-dados-regra { font-size: 13.5px; }
+body.game-page .rst-card-acao { flex-direction: column; align-items: stretch; gap: 6px; }
+body.game-page .rst-gastos { order: 2; text-align: center; font-size: 13.5px; font-weight: 400; color: var(--tb-tinta-2); }
+body.game-page .rst-gastos:empty { display: none; }
+body.game-page .rst-dado { min-height: 44px; border: 0; border-radius: 12px; background: var(--tb-naval); color: var(--tb-sobre-naval); font-size: 15px; }
+body.game-page .rst-dado:hover:not(:disabled) { background: color-mix(in srgb, var(--tb-naval) 88%, #fff); }
+body.game-page .rst-dado:disabled { background: var(--tb-mesa); color: var(--tb-tinta-2); }
+body.game-page .rst-longo-lista { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--green); }
+.rst-longo-lista li { position: relative; padding-left: 20px; }
+.rst-longo-lista li::before { content: ''; position: absolute; left: 2px; top: .45em; width: 8px; height: 8px; border: 1.5px solid #8a6a14; border-radius: 2px; background: #e6c463; transform: rotate(45deg); }
+body.game-page .rst-longo-nao { font-size: 15px; line-height: 1.4; color: var(--tb-vermelho); }
+body.game-page .rst-vazio { font-style: normal; font-size: 16px; color: var(--tb-tinta-2); }
+
+/* ── O Espólio ────────────────────────────────────────────────────── */
+body.game-page .lot-sub { font-size: 15px; color: var(--tb-tinta-2); }
+body.game-page .lot-secao { font-size: 12.5px; color: var(--tb-roxo); margin: 0 0 12px; }
+body.game-page :is(.lot-chao, .lot-grupo) { border: 0; background: none; }
+body.game-page .lot-lote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 11px 16px; border: 2px dashed var(--tb-roxo); border-radius: 14px; background: color-mix(in srgb, var(--tb-roxo) 7%, var(--tb-papel)); }
+body.game-page .lot-lote.hidden { display: none; }
+.lot-lote-rotulo { margin-right: 4px; font-size: 14.5px; color: var(--tb-tinta); }
+body.game-page .lot-repartir { padding: 2px 15px; border-color: var(--tb-roxo); color: var(--tb-roxo-tinta); background: var(--tb-papel); font-weight: 700; }
+body.game-page .lot-repartir:hover:not(:disabled) { background: var(--tb-roxo-papel); }
+.lot-quantos { display: inline-flex; align-items: center; gap: 2px; margin: 0 4px; padding: 2px; border: 1.5px solid var(--tb-linha); border-radius: 18px; background: var(--tb-mesa); vertical-align: middle; }
+.lot-quantos-n { min-width: 30px; text-align: center; font-family: var(--tb-titulo); font-size: 15px; color: var(--tb-tinta); }
+.lot-passo { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--tb-papel); color: var(--tb-naval); box-shadow: 0 0 0 1px var(--tb-linha); font-size: 18px; line-height: 1; cursor: pointer; }
+.lot-passo:hover:not(:disabled) { background: var(--tb-naval); color: var(--tb-sobre-naval); }
+.lot-passo:focus-visible { outline: 3px solid var(--tb-roxo); outline-offset: 2px; }
+.lot-passo:disabled { opacity: .45; cursor: default; }
+/* A espera: só o botão tocado chama; o resto não aceita toque no meio. */
+#lot-frame[aria-busy="true"] .lot-corpo :is(button, select) { pointer-events: none; }
+body.game-page .lot-indo { border-color: var(--tb-ouro); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tb-ouro) 55%, transparent); }
+body.game-page .lot-guardando .lot-chao { opacity: .5; }
+body.game-page :is(.lot-concluir, .rst-concluir).guardando:disabled { background: var(--tb-ouro-escuro); color: var(--tb-sobre-ouro); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tb-ouro) 55%, transparent); cursor: progress; }
+body.game-page .lot-itens { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+body.game-page .lot-item { display: flex; flex-direction: column; box-sizing: border-box; padding: 14px 16px; border: 2px solid transparent; border-radius: 14px; background: var(--tb-papel); box-shadow: 0 0 0 1px var(--tb-linha), 0 4px 10px rgba(var(--tb-sombra), .07); }
+body.game-page .lot-item-dado { opacity: 1; background: color-mix(in srgb, var(--tb-papel) 55%, var(--tb-mesa)); box-shadow: 0 0 0 1px var(--tb-linha); }
+body.game-page .lot-item-cabeca { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 12px; }
+.lot-item-cabeca .shp-item-icone { grid-row: 1 / 3; width: 44px; height: 44px; }
+body.game-page .lot-item-nome { align-self: end; font-family: var(--tb-titulo); font-size: 15.5px; color: var(--tb-tinta); }
+body.game-page .lot-item-qtd { grid-column: 2; align-self: start; font-size: 13.5px; }
+body.game-page .lot-item-peso { grid-column: 3; grid-row: 1; font-size: 13.5px; }
+body.game-page .lot-item-desc { margin-top: 10px; font-size: 14px; line-height: 1.4; }
+body.game-page .lot-marca { align-self: flex-start; margin-top: 9px; border: 0; background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); font-size: 12.5px; }
+body.game-page .lot-item-acoes { gap: 7px; margin-top: auto; padding-top: 12px; }
+body.game-page .lot-para { width: 100%; font-size: 13px; }
+body.game-page .lot-btn { min-height: 36px; border: 1.5px solid var(--tb-naval); border-radius: 18px; background: var(--tb-papel); color: var(--tb-tinta); font-size: 14px; }
+body.game-page .lot-btn-dar { display: inline-flex; align-items: center; gap: 7px; padding: 2px 14px 2px 4px; font-weight: 400; }
+.lot-btn-dar .ms-rosto { --tam: 28px; border-width: 1.5px; margin: 1px; }
+body.game-page .lot-btn-dar:hover:not(:disabled) { background: var(--tb-naval); color: var(--tb-sobre-naval); }
+body.game-page .lot-btn-devolver { min-height: 32px; padding: 0 12px; border-color: var(--tb-linha); font-weight: 400; font-size: 13.5px; }
+body.game-page .lot-moedas-linha { gap: 12px; margin-top: 16px; padding: 12px 16px; border: 2px dashed var(--tb-ouro); border-radius: 14px; background: color-mix(in srgb, var(--tb-ouro) 10%, var(--tb-papel)); }
+.lot-moedas-total { display: flex; align-items: center; gap: 12px; font-size: 16px; }
+body.game-page .lot-moedas-sel { width: auto; min-height: 40px; padding: 4px 12px; border: 1.5px solid var(--tb-naval); border-radius: 11px; background: var(--tb-papel); color: var(--tb-tinta); font-size: 14.5px; }
+body.game-page .lot-cartoes { gap: 13px; }
+body.game-page .lot-cartao { gap: 10px; padding: 14px 16px; border: 2px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); }
+body.game-page .lot-cartao:has(.lot-recebe) { border-color: var(--tb-naval); }
+body.game-page .lot-cartao-cabeca { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-content: start; column-gap: 12px; }
+.lot-cartao-cabeca .ms-rosto { --tam: 46px; grid-row: 1 / 3; }
+body.game-page .lot-nome { align-self: end; font-size: 16px; color: var(--tb-tinta); }
+body.game-page .lot-classe { align-self: start; font-size: 13.5px; text-transform: none; }
+body.game-page .lot-carga-topo { font-size: 13.5px; }
+body.game-page .lot-carga-barra { background: var(--tb-linha); }
+body.game-page .lot-carga-meio { background: var(--tb-naval); }
+body.game-page .lot-estado { font-size: 13.5px; }
+body.game-page .lot-recebe { padding-top: 8px; border-top: 1px solid var(--tb-linha); }
+body.game-page .lot-recebe li { font-size: 15px; }
+body.game-page .lot-nada { font-style: normal; font-size: 14px; }
+body.game-page .lot-moedas-recebe { font-size: 14px; color: var(--tb-tinta); }
+@media (min-width: 1001px) {
+  body.game-page .lot-corpo { grid-template-columns: minmax(0, 1fr) 372px; column-gap: 26px; padding: 0 var(--mesa-lado); }
+  body.game-page :is(.lot-chao, .lot-grupo) { margin: 0 -4px; padding: 2px 4px 10px; }
+}
+
+/* ── A Ascensão ───────────────────────────────────────────────────── */
+body.game-page .lvl-sub { justify-content: flex-start; margin: 0 0 12px; font-size: 14.5px; }
+body.game-page .lvl-classe { text-transform: none; }
+body.game-page .lvl-classe::first-letter { text-transform: uppercase; }
+body.game-page .lvl-classe { display: block; line-height: 1.5; }
+body.game-page .lvl-xp { margin: 0 0 18px; }
+body.game-page .lvl-xp-barra { height: 12px; border-radius: 6px; background: var(--tb-linha); }
+body.game-page .lvl-xp-fill { border-radius: 6px; background: linear-gradient(#f3dc93, #c99f3f); }
+body.game-page .lvl-xp-num { text-align: right; font-size: 13.5px; }
+body.game-page .lvl-atributos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; padding: 0; border: 0; background: none; box-shadow: none; }
+body.game-page .lvl-attr { min-width: 0; padding: 8px 2px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); }
+body.game-page .lvl-attr-nome { display: none; }
+body.game-page .lvl-attr-sigla { display: block; font-size: 12.5px; color: var(--tb-tinta-2); }
+body.game-page .lvl-attr-valor { font-family: var(--tb-titulo); font-weight: 900; font-size: 22px; line-height: 1.2; }
+body.game-page .lvl-attr-mod { font-size: 14px; }
+body.game-page .lvl-corpo { gap: 26px; padding: 26px 28px; background: var(--tb-papel); }
+body.game-page .lvl-bloco-titulo { align-items: center; margin: 0 0 10px; }
+body.game-page .lvl-contagem { border: 0; background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); letter-spacing: 0; text-transform: none; font-size: 13px; padding: 2px 11px; }
+body.game-page .lvl-bloco-desc { font-size: 14.5px; }
+body.game-page .lvl-opcoes { gap: 13px; }
+body.game-page .lvl-opcao { gap: 5px; padding: 14px 16px; border: 2px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); }
+body.game-page .lvl-opcao:hover:not(:disabled) { background: var(--tb-papel); border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro), 0 8px 16px rgba(var(--tb-sombra), .14); }
+body.game-page .lvl-opcao-nome { font-family: var(--tb-titulo); font-size: 15.5px; color: var(--tb-tinta); }
+body.game-page .lvl-opcao-desc { font-size: 14px; line-height: 1.4; }
+body.game-page .lvl-step { padding: 11px 6px; border: 2px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); }
+body.game-page .lvl-step-alterado { border-color: var(--tb-ouro); background: color-mix(in srgb, var(--tb-ouro) 9%, var(--tb-papel)); }
+body.game-page .lvl-step-nome { font-size: 14px; }
+body.game-page .lvl-step-valor { font-family: var(--tb-titulo); font-weight: 900; font-size: 24px; }
+body.game-page .lvl-step-alterado .lvl-step-valor, body.game-page .lvl-step-extra { color: var(--tb-ouro-escuro); }
+body.game-page .lvl-step-mod { font-size: 13.5px; }
+body.game-page .lvl-step-btn { border: 2px solid var(--tb-naval); border-radius: 50%; background: var(--tb-papel); color: var(--tb-naval); }
+body.game-page .lvl-step-btn:hover:not(:disabled) { background: var(--tb-naval); color: var(--tb-sobre-naval); }
+body.game-page .lvl-step-btn:disabled { opacity: 1; border-color: var(--tb-linha); color: var(--tb-tinta-2); }
+body.game-page .lvl-asi-confirmar { min-height: 46px; border: 0; border-radius: 13px; background: var(--tb-naval); color: var(--tb-sobre-naval); font-size: 14.5px; }
+body.game-page .lvl-asi-confirmar:hover:not(:disabled) { background: color-mix(in srgb, var(--tb-naval) 88%, #fff); }
+body.game-page .lvl-asi-confirmar:disabled { opacity: 1; background: var(--tb-mesa); color: var(--tb-tinta-2); }
+body.game-page .lvl-talento label { font-size: 14.5px; }
+body.game-page .lvl-talento-linha input { min-height: 44px; border: 1.5px solid var(--tb-linha); border-radius: 11px; background: var(--tb-papel); color: var(--tb-tinta); font-size: 15px; }
+body.game-page .lvl-vazio { margin: auto; font-style: normal; font-size: 18px; color: var(--tb-tinta); }
+body.game-page .lvl-vazio small { font-size: 14.5px; color: var(--tb-tinta-2); }
+.lvl-vazio .lvl-ok { display: flex; align-items: center; justify-content: center; width: 86px; height: 86px; margin-bottom: 8px; border: 3px solid var(--tb-aro); border-radius: 50%; background: radial-gradient(circle at 38% 32%, #f8e4a0, #d9ae3c 85%); color: #3a2c07; box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-ouro); }
+
+/* ── O Grimório ───────────────────────────────────────────────────── */
+body.game-page .grm-sub { display: block; margin: 0 0 12px; font-size: 14.5px; line-height: 1.5; }
+body.game-page .grm-vagas { flex-direction: column; gap: 8px; margin: 0 0 18px; }
+body.game-page .grm-vaga { display: flex; align-items: center; padding: 9px 14px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); font-size: 15px; }
+body.game-page .grm-vaga-livre { border: 1.5px solid var(--tb-roxo); background: var(--tb-roxo-papel); }
+body.game-page .grm-vaga-falta { margin-left: auto; color: var(--tb-roxo-tinta); font-size: 13.5px; font-weight: 400; }
+body.game-page .grm-aprender { border: 0; }
+body.game-page .grm-busca-linha { padding: 0 0 14px; }
+body.game-page .grm-busca-linha input { height: 46px; padding: 0 18px 0 46px; border: 2px solid var(--tb-naval); border-radius: 23px; background: var(--tb-papel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237a7f8f' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.500'/%3E%3Cpath d='M16 16l4.500 4.500'/%3E%3C/svg%3E") 17px center / 19px no-repeat; color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15.5px; }
+body.game-page .grm-busca-linha input:focus { outline: none; box-shadow: 0 0 0 3px var(--tb-ouro); }
+body.game-page .grm-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(258px, 1fr)); align-content: start; gap: 13px; }
+body.game-page .grm-magia { display: flex; flex-direction: column; box-sizing: border-box; padding: 14px 16px; border: 2px solid color-mix(in srgb, var(--tb-roxo) 45%, var(--tb-papel)); border-radius: 14px; background: var(--tb-papel); box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); }
+body.game-page .grm-magia-fora { border-color: var(--tb-linha); background: color-mix(in srgb, var(--tb-papel) 55%, var(--tb-mesa)); box-shadow: none; }
+body.game-page .grm-magia-cabeca { justify-content: flex-start; gap: 4px 8px; }
+body.game-page .grm-magia-nome { font-family: var(--tb-titulo); font-size: 15.5px; color: var(--tb-tinta); }
+body.game-page .grm-magia-srd { font-size: 13px; font-style: normal; }
+body.game-page .grm-magia-marcas { width: 100%; gap: 5px; }
+body.game-page :is(.grm-circulo, .grm-escola, .grm-marca) { padding: 0 9px; border: 0; background: var(--tb-mesa); color: var(--tb-tinta-2); font-size: 12.5px; line-height: 20px; font-weight: 400; }
+body.game-page .grm-circulo { background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); }
+body.game-page .grm-magia-desc { margin: 9px 0; font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+body.game-page .grm-magia-linha { margin-top: auto; padding-top: 4px; }
+body.game-page .grm-magia-custo { font-size: 14px; }
+body.game-page .grm-aprender-btn { min-height: 38px; padding: 0 16px; border: 0; border-radius: 11px; background: var(--tb-roxo); color: var(--tb-sobre-naval); font-size: 14px; }
+body.game-page .grm-aprender-btn:hover:not(:disabled) { background: var(--tb-roxo); filter: brightness(1.1); }
+body.game-page .grm-aprender-btn:disabled { background: none; color: var(--tb-tinta-2); padding: 0; font-weight: 400; }
+body.game-page .grm-conhecidas { padding: 22px 20px; background: var(--tb-papel); }
+body.game-page .grm-secao { margin-bottom: 12px; text-align: center; font-size: 19px; font-weight: 900; color: var(--tb-tinta); }
+body.game-page .grm-conhecidas-titulo { padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--tb-linha); }
+body.game-page .grm-conhecida { flex-wrap: wrap; gap: 0 10px; padding: 7px 0; font-size: 15px; }
+body.game-page .grm-conhecida-nome { flex: 1 1 50%; }
+body.game-page .grm-conhecida-custo { order: 3; width: 100%; font-size: 13.5px; }
+body.game-page .grm-conhecida-custo:empty { display: none; }
+body.game-page .grm-conjurar-btn { min-height: 34px; padding: 0 13px; border: 1.5px solid var(--tb-roxo); border-radius: 11px; color: var(--tb-roxo-tinta); font-size: 13.5px; }
+body.game-page .grm-conjurar-btn:hover { background: var(--tb-roxo); color: var(--tb-sobre-naval); }
+body.game-page .grm-conjurar-painel { border: 1.5px solid var(--tb-roxo); border-radius: 12px; background: var(--tb-roxo-papel); font-size: 14px; }
+body.game-page .grm-alvo { border: 1.5px solid var(--tb-linha); border-radius: 17px; background: var(--tb-papel); color: var(--tb-tinta); font-size: 14px; }
+body.game-page .grm-alvo:hover { border-color: var(--tb-naval); }
+body.game-page .grm-vazio { grid-column: 1 / -1; font-style: normal; font-size: 16px; }
+body.game-page .grm-vazio-lado { font-style: normal; }
+
+/* ── O local ──────────────────────────────────────────────────────── */
+body.game-page #lcl-frame .lcl-title { --disco: radial-gradient(circle at 45% 35%, #dcebd2, #8fb487 80%); }
+body.game-page .lcl-apresenta { display: flex; align-items: center; gap: 22px; box-sizing: border-box; padding: 16px 22px; border: 1px solid var(--tb-linha); border-radius: 16px; background: var(--tb-papel); box-shadow: 0 4px 10px rgba(var(--tb-sombra), .06); }
+.lcl-apresenta > div:nth-child(2) { flex: 1; min-width: 0; }
+body.game-page .lcl-apresenta .shp-painel-disco { margin: 4px; width: 78px; height: 78px; }
+body.game-page .lcl-apresenta .lcl-caminho { justify-content: flex-start; margin: 0 0 4px; font-size: 14px; text-align: left; }
+body.game-page .lcl-apresenta .lcl-caminho:empty { display: none; }
+body.game-page .lcl-apresenta .lcl-desc { max-width: none; margin: 0; text-align: left; font-size: 16px; line-height: 1.5; }
+body.game-page .lcl-apresenta .lcl-selo { flex-direction: column; align-items: stretch; gap: 8px; margin: 0; text-align: center; }
+body.game-page .lcl-apresenta .lcl-selo:empty { display: none; }
+body.game-page .lcl-item-cabeca > .ms-rosto { --tam: 38px; border-width: 2px; margin: 2px; }
+body.game-page .lcl-item-cabeca { align-items: center; gap: 6px 10px; }
+body.game-page #lcl-frame .lcl-item .lcl-item-nome, body.game-page #elc-frame .lcl-item-nome, body.game-page :is(#rel-frame, #mnd-frame) .lcl-item-nome { font-family: var(--tb-titulo); font-weight: 700; font-size: 15.5px; }
+body.game-page #lcl-frame .lcl-item-acoes { justify-content: flex-start; gap: 8px; margin-top: 10px; }
+body.game-page #lcl-dentro { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 13px; }
+body.game-page #lcl-dentro .lcl-item { display: flex; flex-direction: column; }
+body.game-page #lcl-dentro .lcl-item-acoes { margin-top: auto; padding-top: 10px; }
+body.game-page .lcl-grupo { gap: 8px; margin-bottom: 12px; }
+body.game-page .lcl-grupo-nome { display: inline-flex; align-items: center; gap: 7px; padding: 2px 13px 2px 3px; border: 1px solid var(--tb-linha); border-radius: 18px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 14.5px; }
+.lcl-grupo-nome .ms-rosto { --tam: 28px; border-width: 1.5px; margin: 1px; }
+body.game-page .lcl-vazio { font-style: normal; color: var(--tb-tinta-2); }
+body.game-page .lcl-historia { padding: 22px; }
+body.game-page .lcl-historia .lcl-item { box-shadow: none; }
+
+/* ── O personagem ─────────────────────────────────────────────────── */
+body.game-page .psn-quem { display: flex; flex-direction: column; align-items: center; padding: 24px 20px; text-align: center; }
+.psn-rosto .ms-rosto { --tam: 112px; border-width: 4px; }
+body.game-page .psn-quem .lcl-selo { flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 0 0; }
+.psn-quem .psn-em { width: 100%; font-size: 15px; color: var(--tb-tinta-2); }
+body.game-page .psn-quem .lcl-selo .lcl-btn { flex: 1 1 100%; }
+body.game-page .psn-quem .lcl-desc { max-width: none; margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--tb-linha); text-align: left; font-size: 15.5px; line-height: 1.5; }
+body.game-page .psn-quem .lcl-desc:empty { display: none; }
+body.game-page .psn-quem .psn-tracos { font-style: normal; font-size: 14.5px; color: var(--tb-tinta-2); }
+body.game-page :is(#psn-relacao-bloco, #psn-entre-bloco, #psn-laco:not(:empty), #psn-regras:not(:empty)) { margin-bottom: 20px; }
+body.game-page .psn-atitude { padding: 16px 18px; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); box-shadow: 0 4px 10px rgba(var(--tb-sombra), .06); }
+body.game-page .psn-atitude-rotulo { font-family: var(--tb-titulo); font-size: 16px; text-transform: none; }
+.psn-atitude-rotulo::first-letter { text-transform: uppercase; }
+body.game-page .psn-atitude-valor { font-family: var(--tb-titulo); font-weight: 900; font-size: 18px; }
+body.game-page .psn-barra { height: 10px; border-radius: 5px; }
+body.game-page .psn-barra-marca { width: 18px; height: 18px; border: 2.5px solid var(--tb-aro); background: radial-gradient(circle at 38% 32%, #f8e4a0, #d9ae3c 85%); box-shadow: 0 2px 4px rgba(var(--tb-sombra), .25); }
+body.game-page .psn-barra-pontas { margin-top: 5px; font-size: 13px; letter-spacing: 0; text-transform: none; }
+body.game-page .psn-barra-pontas span::first-letter { text-transform: uppercase; }
+body.game-page .psn-conduta { font-size: 15px; }
+body.game-page .psn-efeitos { font-size: 14px; }
+body.game-page .psn-historico li { padding: 8px 13px; border-color: var(--tb-linha); border-radius: 11px; font-size: 14.5px; }
+body.game-page :is(.psn-ajustar, .psn-entre-novo .lcl-btn) { min-height: 36px; margin-top: 10px; font-size: 14px; }
+body.game-page .psn-sabe-lista li { border-radius: 11px; font-size: 14.5px; }
+body.game-page .psn-secao-sabe { margin-top: 20px; }
+body.game-page .psn-quem .lcl-desc { align-self: stretch; }
+body.game-page .psn-regras-atributos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
+body.game-page .psn-regras-estado { font-style: normal; font-size: 15px; }
+body.game-page .psn-regras-recursos { gap: 9px; border: 0; }
+body.game-page .psn-regras-recursos .hro-recurso { border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); }
+body.game-page :is(#psn-laco, #psn-relacao) :is(.rel-seg-linha, .rel-segs, .rel-momentos, .rel-encontros, .rel-tensoes, .psn-gestos) { margin: 9px 0; }
+body.game-page #psn-relacao .psn-atitude + .psn-atitude { margin-top: 12px; }
+body.game-page .psn-vinculo { font-style: normal; font-size: 15px; }
+body.game-page .psn-gestos-botoes .lcl-btn { font-size: 14px; }
+body.game-page #lcl-missoes-titulo { margin-top: 22px; }
+
+/* ── O grupo ──────────────────────────────────────────────────────── */
+body.game-page .grp-hora { margin: 0 0 12px; font-family: var(--tb-titulo); font-weight: 700; font-size: 17px; color: var(--tb-tinta); }
+body.game-page .grp-resumo { gap: 12px; padding: 0; border: 0; background: none; }
+body.game-page .grp-resumo-linha { padding: 13px 15px; border: 1px solid var(--tb-linha); border-radius: 13px; background: var(--tb-papel); font-size: 14.5px; line-height: 1.45; }
+body.game-page .grp-resumo-linha b { display: block; margin-bottom: 3px; font-family: var(--tb-titulo); color: var(--tb-roxo); font-size: 13.5px; }
+body.game-page .grp-resumo-acoes { gap: 10px; }
+body.game-page .grp-resumo-acoes .lcl-btn { width: 100%; }
+body.game-page .grp-cartoes { grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 18px; }
+body.game-page .grp-cartao { gap: 11px; box-sizing: border-box; padding: 18px; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 8px 18px rgba(var(--tb-sombra), .12); }
+body.game-page .grp-cartao-sem-ficha { border-style: dashed; box-shadow: none; }
+body.game-page .grp-cartao-cabeca { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 13px; }
+.grp-cartao-cabeca .ms-rosto { --tam: 60px; grid-row: 1 / 4; }
+body.game-page .grp-nome { grid-column: 2; align-self: end; font-weight: 700; font-size: 18px; color: var(--tb-tinta); text-decoration: none; }
+body.game-page .grp-nome:hover { text-decoration: underline; }
+body.game-page .grp-sub { grid-column: 2; font-size: 14px; }
+body.game-page .grp-nivel { grid-column: 2; justify-self: start; margin: 3px 0 0; border-color: var(--tb-ouro); background: color-mix(in srgb, var(--tb-ouro) 22%, var(--tb-papel)); color: var(--tb-tinta); font-size: 13px; }
+body.game-page .grp-barra-rotulo { font-size: 14px; margin-bottom: 4px; }
+body.game-page .grp-barra-trilho { height: 12px; background: var(--tb-linha); }
+body.game-page .grp-barra-fill { background: linear-gradient(#3f9b4a, #2b7534); }
+body.game-page .grp-barra-mana .grp-barra-fill { background: linear-gradient(#4a72c4, #33549b); }
+body.game-page .grp-barra-alerta .grp-barra-fill { background: linear-gradient(#e2b04c, #c08a22); }
+body.game-page .grp-barra-perigo .grp-barra-fill { background: linear-gradient(#c8455a, #98273b); }
+body.game-page .grp-barra-carga .grp-barra-trilho { height: 8px; }
+body.game-page .grp-barra-carga .grp-barra-fill { background: #8a90a3; }
+body.game-page .grp-barra-carga.grp-barra-alerta .grp-barra-fill { background: #c08a22; }
+body.game-page :is(.grp-linha, .grp-precisa) { font-size: 14px; }
+body.game-page .grp-acoes { gap: 8px; }
+body.game-page .grp-acoes .lcl-btn { flex: 1; }
+
+/* ── O diário ─────────────────────────────────────────────────────── */
+body.game-page .dia-indice { border: 0; background: none; }
+body.game-page .dia-cap-item { padding: 12px 15px; border: 1px solid var(--tb-linha); border-radius: 13px; background: var(--tb-papel); color: var(--tb-tinta); }
+body.game-page .dia-cap-item:hover { border-color: var(--tb-naval); }
+body.game-page .dia-cap-aberto { border: 2px solid var(--tb-naval); padding: 11px 14px; box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro); }
+body.game-page .dia-cap-numero { font-weight: 700; font-style: normal; font-size: 15px; color: var(--tb-tinta); }
+body.game-page .dia-cap-titulo { font-size: 14.5px; color: var(--tb-tinta); }
+body.game-page .dia-cap-contagem { font-size: 13.5px; color: var(--tb-tinta-2); }
+body.game-page .dia-pagina-numero { font-family: var(--tb-titulo); font-weight: 700; letter-spacing: 2.5px; color: var(--tb-roxo); }
+body.game-page .dia-pagina-titulo { font-weight: 900; font-size: 28px; color: var(--tb-tinta); }
+body.game-page .dia-entrada-cabeca h3 { font-size: 18px; color: var(--tb-tinta); }
+body.game-page .dia-texto p { font-size: 17px; color: var(--tb-tinta); }
+body.game-page .dia-texto p:first-child::first-letter { color: var(--tb-roxo); font-weight: 900; }
+body.game-page .dia-editar { font-size: 14px; }
+body.game-page .dia-ligacoes { border: 0; background: none; }
+body.game-page .dia-ligacoes .lcl-secao { margin: 18px 0 8px; font-size: 12px; color: var(--tb-tinta-2); }
+body.game-page .dia-evento-resumo { font-size: 15px; line-height: 1.45; }
+body.game-page :is(.dia-evento-local, .dia-evento-consequencia) { font-size: 14px; font-style: normal; }
+body.game-page .dia-pessoa { padding: 2px 11px; border-color: var(--tb-linha); background: var(--tb-papel); color: var(--tb-tinta); font-size: 14px; }
+body.game-page .dia-link { color: var(--tb-tinta); }
+
+/* ── Elenco, relações, mundo ──────────────────────────────────────── */
+body.game-page #elc-busca { margin-bottom: 14px; }
+body.game-page .elc-lista { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+body.game-page .elc-cartao { position: relative; display: flex; flex-direction: column; justify-content: flex-start; min-height: 118px; box-sizing: border-box; padding: 14px 16px 14px 84px; border: 2px solid transparent; box-shadow: 0 0 0 1px var(--tb-linha), 0 4px 10px rgba(var(--tb-sombra), .07); transition: transform .14s ease, box-shadow .14s ease; }
+body.game-page .elc-cartao:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--tb-naval), 0 8px 16px rgba(var(--tb-sombra), .14); }
+.elc-cartao > .ms-rosto { --tam: 54px; position: absolute; left: 14px; top: 14px; }
+body.game-page .elc-cartao .lcl-item-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 5px 0; }
+body.game-page .elc-local { font-size: 13.5px; }
+body.game-page .elc-morto { opacity: 1; background: color-mix(in srgb, var(--tb-papel) 50%, var(--tb-mesa)); }
+.elc-morto > .ms-rosto { filter: grayscale(1) opacity(.65); }
+body.game-page .rel-lista { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+body.game-page .rel-segredos-lista { grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 14px; }
+body.game-page :is(#rel-frame, #mnd-frame) .lcl-item { padding: 16px 18px; border: 1px solid var(--tb-linha); border-radius: 14px; gap: 10px; }
+body.game-page :is(.rel-segredo-escondido, .rel-tensao-forte.rel-tensao) { border: 2px solid color-mix(in srgb, var(--tb-vermelho) 50%, var(--tb-papel)) !important; }
+body.game-page .rel-triangulo { border: 2px solid var(--tb-ouro) !important; }
+body.game-page .rel-cartao .ms-rosto { --tam: 50px; }
+body.game-page .rel-nome { font-size: 17px; color: var(--tb-tinta); text-decoration: none; }
+body.game-page .rel-nome:hover { text-decoration: underline; }
+.rel-par { display: inline-flex; }
+.rel-par .ms-rosto { --tam: 38px; border-width: 2px; margin: 2px; }
+.rel-par .ms-rosto + .ms-rosto { margin-left: -9px; }
+body.game-page .rel-medidor-topo { font-size: 14.5px; }
+body.game-page .rel-eixo { color: var(--tb-tinta); }
+body.game-page :is(.rel-faixa, .rel-estagio) { font-style: normal; }
+body.game-page .rel-segmento { height: 10px; border-radius: 5px; background: var(--tb-linha); }
+body.game-page .rel-segmento-cheio { background: var(--tb-roxo); }
+body.game-page .rel-intensidade { height: 12px; border-radius: 6px; background: var(--tb-linha); }
+body.game-page .mnd-fama > span { background: linear-gradient(#f3dc93, #c99f3f); }
+body.game-page :is(.rel-segs, .rel-tensoes, .rel-encontros, .rel-seg-linha, .rel-momento-desc, .rel-seg-historico) { font-size: 14.5px; line-height: 1.45; }
+body.game-page :is(.rel-seg > span:first-child, .rel-seg-linha > span:first-child, .rel-tensao-linha > span:first-child, .rel-encontro > span:first-child, .rel-ultimo-rotulo, .rel-historico-eixo) { font-size: 13.5px; letter-spacing: 0; text-transform: none; }
+body.game-page .rel-sem-historia { font-size: 14px; font-style: normal; }
+body.game-page .rel-segredos-grupo .lcl-secao { margin: 0 0 12px; }
+
+/* ── O desenho: colunas na tela larga, pilha na estreita ──────────── */
+@media (min-width: 1001px) {
+  body.game-page .tl-corpo { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 262px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0 26px; margin: 0; padding: 0 var(--mesa-lado); }
+  body.game-page .tl-corpo.tl-tres { grid-template-columns: 262px minmax(0, 1fr) 302px; }
+  .tl-esq { min-height: 0; margin: 0 -6px; padding: 2px 6px 10px; overflow-y: auto; }
+  body.game-page :is(.elc-corpo, .rel-corpo, .grp-corpo, .grm-lista) { min-height: 0; margin: 0 -6px; padding: 3px 6px 14px; overflow-y: auto; }
+  body.game-page .grm-aprender { padding: 0; }
+  /* local */
+  body.game-page #lcl-frame .tl-corpo { grid-template-rows: auto minmax(0, 1fr); row-gap: 18px; }
+  body.game-page #lcl-frame .lcl-apresenta { grid-column: 1 / 3; }
+  body.game-page #lcl-frame .lcl-historia { grid-column: 3; grid-row: 1 / 3; min-height: 0; overflow-y: auto; }
+  body.game-page #lcl-frame .lcl-corpo-pessoas { grid-column: 1; grid-row: 2; padding: 2px 6px 10px; margin: 0 -6px; min-height: 0; overflow-y: auto; }
+  body.game-page #lcl-frame .lcl-corpo-dentro { grid-column: 2; grid-row: 2; padding: 2px 6px 10px; margin: 0 -6px; min-height: 0; overflow-y: auto; }
+  /* personagem */
+  body.game-page .psn-quem { min-height: 0; overflow-y: auto; }
+  body.game-page #psn-frame :is(.lcl-corpo-pessoas, .lcl-corpo-dentro) { min-height: 0; padding: 2px 6px 10px; margin: 0 -6px; overflow-y: auto; }
+  /* diário: o livro aberto */
+  body.game-page .dia-corpo { flex: 1 1 0; grid-template-columns: 262px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0 26px; padding: 0 var(--mesa-lado); }
+  body.game-page .dia-indice { gap: 11px; margin: 0 -6px; padding: 4px 6px 10px; }
+  body.game-page .dia-pagina { box-sizing: border-box; padding: 30px 34px; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 10px 22px rgba(var(--tb-sombra), .14); }
+  body.game-page .dia-pagina:has(> .dia-ligacoes) { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr); column-gap: 0; overflow: hidden; padding: 0; background: linear-gradient(90deg, transparent calc(100% - 336px), rgba(var(--tb-sombra), .13) calc(100% - 301px), rgba(var(--tb-sombra), .05) calc(100% - 299px), transparent calc(100% - 262px)), var(--tb-papel); }
+  body.game-page .dia-pagina:has(> .dia-ligacoes) > .dia-pagina-cabeca { max-width: none; margin: 0; padding: 30px 34px 12px; }
+  body.game-page .dia-pagina:has(> .dia-ligacoes) > .dia-entradas { max-width: none; margin: 0; padding: 0 38px 26px; overflow-y: auto; }
+  body.game-page .dia-pagina > .dia-ligacoes { grid-column: 2; grid-row: 1 / 3; max-width: none; margin: 0; padding: 30px 26px; overflow-y: auto; border-radius: 0; }
+}
+@media (min-width: 1001px) and (max-width: 1250px) {
+  body.game-page .tl-corpo { grid-template-columns: 220px minmax(0, 1fr); column-gap: 18px; }
+  body.game-page .tl-corpo.tl-tres { grid-template-columns: 216px minmax(0, 1fr) 250px; }
+  body.game-page .dia-corpo { grid-template-columns: 216px minmax(0, 1fr); column-gap: 18px; }
+}
+@media (min-width: 1001px) and (max-height: 760px) {
+  .rst-fogo { width: 70px; height: 70px; }
+  .rst-cena { gap: 7px; }
+  .rst-fogo .ms-icone { width: 40px; height: 40px; }
+  body.game-page .rst-tudo { gap: 14px; }
+  body.game-page .rst-card { padding: 14px 16px; gap: 9px; }
+  .psn-rosto .ms-rosto { --tam: 84px; }
+}
+@media (max-width: 1000px) {
+  body.game-page .tl-corpo, body.game-page .grm-corpo { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 14px; overflow-y: auto; }
+  body.game-page .tl-corpo > * { flex: 0 0 auto; min-height: 0; overflow: visible; }
+  body.game-page :is(.elc-corpo, .rel-corpo, .grp-corpo, .grm-lista, .lcl-corpo-pessoas, .lcl-corpo-dentro) { padding: 0; }
+  .tl-quens { flex-direction: row; gap: 10px; margin: 0 -14px 14px; padding: 4px 14px 6px; overflow-x: auto; scrollbar-width: none; }
+  body.game-page .tl-quem { flex: 0 0 auto; width: auto; min-width: 150px; }
+  body.game-page .tl-esq :is(.elc-filtros, .grm-filtros) { flex-direction: row; justify-content: flex-start; margin: 0 -14px; padding: 0 14px; overflow-x: auto; scrollbar-width: none; }
+  body.game-page .tl-esq :is(.elc-filtro, .grm-filtro) { flex: 0 0 auto; width: auto; gap: 7px; font-size: 14.5px; }
+  body.game-page .tl-nota { margin-top: 12px; }
+  body.game-page .grm-vagas { flex-direction: row; }
+  body.game-page .grm-vaga { flex: 1; flex-wrap: wrap; gap: 2px 8px; padding: 7px 12px; }
+  .grm-secao-filtros { display: none; }
+  body.game-page .grm-conhecidas { padding: 18px; overflow: visible; }
+  body.game-page .lvl-corpo { padding: 18px 16px; border-width: 1px; box-shadow: none; }
+  body.game-page .lvl-atributos { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  body.game-page .lvl-attr-valor { font-size: 18px; }
+  body.game-page .lvl-xp { margin-bottom: 12px; }
+  body.game-page .lcl-apresenta { flex-wrap: wrap; gap: 12px; padding: 14px; }
+  body.game-page .lcl-apresenta .shp-painel-disco { width: 54px; height: 54px; }
+  .lcl-apresenta .shp-painel-disco .ms-icone { width: 28px; height: 28px; }
+  body.game-page .lcl-apresenta .lcl-selo { width: 100%; flex-direction: row; align-items: center; justify-content: flex-start; }
+  body.game-page #lcl-dentro { grid-template-columns: 1fr; }
+  body.game-page #lcl-frame .lcl-corpo-dentro { order: 1; }
+  body.game-page #lcl-frame .lcl-historia { order: 2; }
+  .psn-rosto .ms-rosto { --tam: 78px; }
+  body.game-page .elc-lista { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+  body.game-page .elc-cartao { min-height: 0; }
+  body.game-page .tl-esq .tl-novo { display: inline-block; width: calc(50% - 5px); min-height: 48px; padding: 4px 8px; font-size: 14px; vertical-align: top; }
+  body.game-page .tl-esq #elc-novo-membro { margin-right: 6px; }
+  body.game-page .tl-esq #elc-novo-membro.hidden { display: none; }
+  body.game-page .dia-indice { padding: 12px 14px; border-bottom: 1px solid var(--tb-linha); gap: 9px; }
+  body.game-page .lot-itens { grid-template-columns: minmax(0, 1fr); }
+  body.game-page .rst-tudo { justify-content: flex-start; padding-top: 22px; }
+  .rst-fogo { width: 72px; height: 72px; }
+  .rst-fogo .ms-icone { width: 38px; height: 38px; }
+  body.game-page .rst-card { flex: 1 1 100%; }
+  body.game-page :is(.lvl-rodape, .grm-rodape, .rst-rodape, .lot-rodape) { padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--tb-linha); }
+  body.game-page :is(#elc-frame, #rel-frame, #mnd-frame, #grp-frame) .lcl-rodape:has(.lcl-msg:empty) { display: none; }
+  /* O X do alto já fecha: o rodapé fica com as ações, numa faixa só. */
+  body.game-page .lcl-rodape { flex-wrap: wrap; gap: 8px; padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--tb-linha); }
+  body.game-page .lcl-rodape .lcl-fechar { display: none; }
+  body.game-page .lcl-rodape .lcl-msg { flex: 1 1 100%; }
+  body.game-page .lcl-rodape .lcl-msg:empty { display: none; }
+  body.game-page .lcl-rodape .lcl-btn { flex: 1 1 auto; padding: 0 10px; font-size: 14px; }
+  body.game-page :is(.lvl-concluir, .grm-concluir, .rst-concluir, .lot-concluir) { padding: 6px 14px; font-size: 14px; letter-spacing: 0; }
+}
+@media (max-width: 760px) {
+  body.game-page .lot-corpo { padding: 0; }
+  body.game-page :is(.lot-chao, .lot-grupo) { padding: 14px; }
+  body.game-page .lvl-step-grid { gap: 8px; }
+  body.game-page .lvl-step-controle { gap: 4px; }
+}
+/* No celular, a segunda linha do título vai embaixo dele em toda tela. */
+@media (max-width: 760px) {
+  body.game-page :is(#rst-tipo, #lot-origem) { display: block; margin: 0; font-family: var(--tb-texto); font-weight: 400; font-size: 14px; line-height: 1.3; letter-spacing: 0; }
+}
+/* Nos temas de papel escuro, os tons quentes do mapa e da estrada viram
+   um véu: misturados como no claro, o disco ficava cinza e apagava o nome. */
+:root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page :is(.map-centro, .map-volta) {
+  --tom: #d8c48a;
+  background: radial-gradient(circle at 45% 38%, color-mix(in srgb, var(--tom) 16%, var(--tb-papel)), color-mix(in srgb, var(--tom) 7%, var(--tb-mesa)));
+}
+:root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .map-volta[data-tipo="pinheiro"] { --tom: #8fb487; }
+:root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .map-volta[data-tipo="ancora"] { --tom: #86acc0; }
+:root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .map-volta[data-tipo="gruta"] { --tom: #a795c4; }
+@media (min-width: 1001px) {
+  :root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .cbt-zona { --tom: #d9c59c; background-color: color-mix(in srgb, var(--tom) 14%, var(--tb-papel)); }
+  :root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .cbt-zona:nth-child(6n+3) { --tom: #cfdcb4; }
+  :root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .cbt-zona:nth-child(6n+5) { --tom: #8fb4b6; }
+}
+:root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .msn-estrada { background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, #d8c48a 9%, var(--tb-papel)), var(--tb-papel) 100%); }
+/* O campo de batalha à noite: o chão escurece com a mesa, em vez de virar um
+   cinza no meio do caminho. */
+:root[data-theme="noite-tinta"] { --tb-campo: radial-gradient(ellipse at 50% 45%, #33477a, #1c2650 85%); }
+:root[data-theme="sangue-dragao"] { --tb-campo: radial-gradient(ellipse at 50% 45%, #6a3420, #331710 85%); }
+:root[data-theme="vitral"] { --tb-campo: radial-gradient(ellipse at 50% 45%, #54407c, #2a1d46 85%); }
+:root[data-theme="orbita"] { --tb-campo: radial-gradient(ellipse at 50% 45%, #1f5560, #0e2a33 85%); }
+
+/* ── A bandeja ─────────────────────────────────────────────────────────
+   O mesmo painel encaixado da tela principal, para as colunas das outras:
+   título e aviso soltos na madeira somem no meio dos veios. O filete fica na
+   borda e o resto na sombra de fora, porque o conteúdo rola por dentro e
+   passaria por cima de um filete desenhado na parte de dentro. */
+@media (min-width: 1001px) {
+  body.game-page :is(.tl-esq, .map-esq, .msn-esq, .hro-esq, .hro-meio, .shp-esq, .shp-meio, .inv-esq, .inv-corpo-itens, .dia-indice, .lot-chao, .lot-grupo, .grm-aprender, .elc-corpo, .grp-corpo, .rel-corpo:not(:has(.rel-segredos-grupo)), .rel-segredos-grupo),
+  body.game-page :is(#lcl-frame, #psn-frame) .tl-corpo > :is(.lcl-corpo-pessoas, .lcl-corpo-dentro) {
+    --painel: color-mix(in srgb, var(--tb-estante) var(--fundura, 42%), var(--tb-mesa));
+    box-sizing: border-box; margin: 5px; padding: 14px;
+    border: 1px solid color-mix(in srgb, var(--tb-ouro) 65%, var(--painel)); border-radius: 10px; background: var(--painel);
+    box-shadow: 0 0 0 4px var(--painel), 0 0 0 5px color-mix(in srgb, var(--tb-naval) 30%, var(--tb-mesa)), 0 6px 0 var(--tb-mesa-luz), inset 0 5px 14px rgba(var(--tb-sombra), .13);
+  }
+  /* Área larga no tom cheio pesa mais que o que está em cima dela. */
+  body.game-page :is(.hro-meio, .shp-meio, .inv-corpo-itens, .lot-chao, .grm-aprender, .elc-corpo, .grp-corpo, .rel-corpo, .rel-segredos-grupo, #lcl-frame .lcl-corpo-dentro, #psn-frame .lcl-corpo-pessoas) { --fundura: 22%; }
+  /* O roxo do rótulo e o cinza do aviso perdem contraste em cima do painel. */
+  body.game-page :is(.tl-esq, .map-esq, .msn-esq, .hro-esq, .hro-meio, .inv-esq, .inv-corpo-itens, .lot-chao, .lot-grupo, .rel-segredos-grupo, .lcl-corpo-pessoas, .lcl-corpo-dentro) > :is(.lcl-secao, .inv-secao, .lot-secao),
+  body.game-page :is(.shp-esq > .sb-rotulo, .map-esq-rola > .lcl-secao, #map-sem-bloco > .lcl-secao, #hro-grupo-bloco > .lcl-secao, .hro-meio .lcl-secao, #psn-frame .lcl-corpo-pessoas .lcl-secao) { color: var(--tb-tinta); }
+  body.game-page :is(.tl-nota, .map-nota, .msn-nota, .lcl-corpo-pessoas .lcl-vazio, .lcl-corpo-dentro .lcl-vazio, .rel-corpo .lcl-vazio) { color: color-mix(in srgb, var(--tb-tinta) 65%, var(--tb-tinta-2)); }
+  /* A coluna da esquerda cresce o que a moldura come. */
+  body.game-page .tl-corpo { grid-template-columns: 284px minmax(0, 1fr); column-gap: 18px; }
+  body.game-page .tl-corpo.tl-tres { grid-template-columns: 284px minmax(0, 1fr) 302px; }
+  body.game-page #psn-frame .tl-corpo.tl-tres { grid-template-columns: 284px minmax(0, 1fr) 330px; }
+  body.game-page :is(.hro-corpo, .map-corpo) { grid-template-columns: 284px minmax(0, 1fr) 302px; column-gap: 18px; }
+  body.game-page #shp-frame { grid-template-columns: 284px minmax(0, 1fr) 302px; column-gap: 18px; }
+  body.game-page .inv-corpo { grid-template-columns: 284px 330px minmax(0, 1fr) 302px; column-gap: 16px; }
+  body.game-page .dia-corpo { grid-template-columns: 284px minmax(0, 1fr); column-gap: 18px; }
+  body.game-page .lot-corpo { grid-template-columns: minmax(0, 1fr) 384px; column-gap: 18px; }
+  .map-esq-rola { margin: 0 -8px; padding: 2px 8px 4px; }
+  body.game-page .map-esq .lcl-lista { gap: 7px; margin-bottom: 13px; }
+  body.game-page .map-esq .lcl-secao { margin-bottom: 8px; letter-spacing: 1.5px; white-space: nowrap; }
+  body.game-page .map-novo { min-height: 40px; margin-top: 0; }
+  body.game-page .map-modos { margin: 10px 0 13px; }
+  body.game-page #map-sem-bloco { margin-bottom: 12px; }
+  .map-nota { margin-top: 8px; font-size: 13px; line-height: 1.35; }
+  body.game-page .msn-esq { width: 274px; height: calc(100% - 10px); }
+  .msn-sel > .msn-dentro, .msn-vazio { left: 302px; }
+  .msn-sel > .msn-dentro { gap: 18px; }
+  body.game-page .shp-lista { padding-bottom: 14px; }
+  /* O laço e a relação com o grupo lado a lado: a lista de quem convive com a
+     pessoa, que é o que mais se procura aqui, sobe para a vista. */
+  body.game-page #psn-frame .lcl-corpo-pessoas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 0 16px; align-content: start; }
+  #psn-frame .lcl-corpo-pessoas > :is(#psn-regras, #psn-entre-bloco, #psn-relacao-bloco, #psn-laco:empty) { grid-column: 1 / -1; }
+  #psn-frame #psn-laco:not(:empty):not(:has(+ .hidden)) + #psn-relacao-bloco { grid-column: auto; }
+  #psn-frame #psn-laco:not(:empty):has(+ .hidden) { grid-column: 1 / -1; }
+  /* Relações e O Mundo: cada assunto na sua bandeja, e elas enchem a mesa. */
+  body.game-page .rel-corpo:has(.rel-segredos-grupo) { padding: 0; margin: 0; }
+  body.game-page .rel-corpo:has(.rel-segredos-grupo) > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 10px; align-items: stretch; min-height: 100%; }
+  body.game-page .rel-segredos-grupo { margin-top: 5px; }
+  body.game-page .mnd-lista[data-aba="renome"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) !important; grid-template-rows: auto minmax(0, 1fr); }
+  .mnd-lista[data-aba="renome"] > :first-child { grid-column: 1 / -1; }
+  body.game-page .mnd-lista[data-aba="renome"] > :first-child .rel-segredos-lista { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 1001px) and (max-width: 1250px) {
+  body.game-page .tl-corpo { grid-template-columns: 234px minmax(0, 1fr); column-gap: 12px; }
+  body.game-page :is(.tl-corpo.tl-tres, #psn-frame .tl-corpo.tl-tres) { grid-template-columns: 234px minmax(0, 1fr) 250px; column-gap: 12px; }
+  body.game-page .map-corpo { grid-template-columns: 220px minmax(0, 1fr) 244px; column-gap: 10px; }
+  body.game-page .hro-corpo { grid-template-columns: 226px minmax(0, 1fr) 224px; column-gap: 8px; }
+  body.game-page .hro-topo { grid-template-columns: minmax(0, 154px) minmax(0, 1fr) minmax(0, 154px); gap: 10px 8px; }
+  body.game-page .hro-atributo { padding-right: 4px; column-gap: 7px; }
+  body.game-page .hro-cartao { padding: 12px; }
+  body.game-page .hro-laco { grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: 8px; }
+  body.game-page .hro-laco > .ms-rosto { --tam: 30px; }
+  body.game-page .hro-laco-disco { width: 32px; height: 32px; }
+  body.game-page .map-esq .lcl-secao { white-space: normal; }
+  body.game-page .inv-itens .inv-item-frente { flex-wrap: wrap; row-gap: 5px; }
+  body.game-page .inv-item-cabeca { flex: 1 1 100%; }
+  body.game-page .inv-item-frente > .inv-item-pe { flex-direction: row; margin: 0 0 0 auto; }
+  body.game-page .inv-itens { grid-auto-rows: max-content; }
+  body.game-page .inv-item-frente { height: auto; }
+  body.game-page .hro-atributo-sigla { font-size: 11px; }
+  body.game-page .shp-quem .shp-carga-topo { white-space: normal; }
+  body.game-page .shp-quem .shp-carga-topo > :last-child { flex: 0 1 auto; }
+  body.game-page .hro-laco-quem { grid-column: 2 / 4; }
+  body.game-page .hro-laco-faixa { grid-column: 2; }
+  body.game-page .hro-laco-valor { grid-column: 3; grid-row: 2; }
+  .hro-dir { padding: 16px; }
+  body.game-page #shp-frame { grid-template-columns: 244px minmax(0, 1fr) 262px; column-gap: 12px; }
+  body.game-page .inv-corpo { grid-template-columns: 214px 250px minmax(0, 1fr) 232px; column-gap: 8px; }
+  .inv-item-on > .inv-item-dentro { width: 232px; }
+  /* Sem largura para o nome e o selo: o aro já diz quem está escolhido. */
+  body.game-page .shp-quem-marca { display: none; }
+  body.game-page .dia-corpo { grid-template-columns: 234px minmax(0, 1fr); column-gap: 12px; }
+  body.game-page .msn-esq { width: 226px; }
+  .msn-sel > .msn-dentro, .msn-vazio { left: 248px; }
+  .msn-sel > .msn-dentro { gap: 12px; }
+  body.game-page :is(.tl-esq, .map-esq, .msn-esq, .hro-esq, .hro-meio, .shp-esq, .shp-meio, .inv-esq, .inv-corpo-itens, .dia-indice) { padding: 10px; }
+}
+
+/* Coluna estreita: os números do ataque descem, em vez de partir o nome dele. */
+@media (min-width: 1001px) {
+  .hro-pares > div { container-type: inline-size; }
+  @container (max-width: 340px) {
+    body.game-page .hro-ataque { grid-template-columns: 44px minmax(0, 1fr); grid-template-areas: "ic nome" "ic alc" "num num" "nota nota"; }
+    body.game-page .hro-ataque-numeros { flex-flow: row wrap; align-items: baseline; gap: 2px 14px; margin-top: 8px; text-align: left; }
+  }
+}
+/* No celular não há bandeja: a lista do mapa e a estrada ganham papel. */
+@media (max-width: 1000px) {
+  body.game-page .map-arvore-secao { padding: 14px; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); }
+  .msn-estrada { padding: 14px 16px; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); }
+}
+
+/* ── O renome: a faixa larga do alto ────────────────────────────────── */
+body.game-page .mnd-renome .rel-valor { font-family: var(--tb-titulo); font-weight: 900; font-size: 24px; color: var(--tb-tinta); }
+body.game-page .mnd-renome .rel-intensidade { height: 16px; border-radius: 8px; }
+body.game-page .mnd-renome .rel-historico { display: flex; flex-flow: row wrap; gap: 8px; margin-top: 8px; }
+
+/* ── O resumo das relações, na ficha do herói ───────────────────────── */
+body.game-page #hro-relacao { gap: 0; align-items: stretch; }
+.hro-laco { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; column-gap: 11px; align-items: center; padding: 11px 0; border-top: 1px solid var(--tb-linha); }
+.hro-laco:first-child { padding-top: 2px; border-top: 0; }
+.hro-laco > :first-child { grid-row: 1 / 3; align-self: start; }
+.hro-laco > .ms-rosto { --tam: 34px; border-width: 2px; margin: 2px; }
+.hro-laco-disco { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; box-sizing: border-box; border: 2px solid var(--tb-naval); border-radius: 50%; color: var(--tb-naval); background: var(--tb-mesa-luz); }
+.hro-laco-quem { overflow-wrap: break-word; font-family: var(--tb-titulo); font-weight: 700; font-size: 15px; line-height: 1.25; color: var(--tb-tinta); }
+.hro-laco-valor { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--tom); }
+.hro-laco-faixa { grid-column: 2 / 4; font-size: 13.5px; line-height: 1.3; color: var(--tom); }
+.hro-laco-faixa::first-letter { text-transform: uppercase; }
+body.game-page .hro-laco .psn-barra { grid-column: 1 / 4; height: 7px; margin: 9px 7px 5px; }
+body.game-page .hro-laco .psn-barra-marca { width: 14px; height: 14px; border-width: 2px; }
+.hro-laco-motivo { grid-column: 1 / 4; margin: 4px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--tb-tinta-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hro-laco { --tom: var(--tb-tinta-2); }
+.hro-laco[data-tom="bom"] { --tom: var(--lcl-green); }
+.hro-laco[data-tom="ruim"] { --tom: var(--tb-vermelho); }
+.hro-laco-mais { margin: 0; padding: 9px 0 2px; border-top: 1px solid var(--tb-linha); font-size: 13.5px; color: var(--tb-tinta-2); }
+
+/* As linhas que ficavam soltas entre os cartões da ficha do personagem. */
+body.game-page #psn-laco > :is(.rel-seg-linha, .rel-segs, .rel-momentos),
+body.game-page #psn-relacao > :is(.rel-segs, .rel-encontros, .rel-tensoes, .rel-momentos, .psn-gestos, .psn-vinculo) { padding: 10px 16px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); }
+body.game-page #psn-laco > .psn-ajustar { margin: 0 0 4px; }
+body.game-page #psn-frame .lcl-corpo-pessoas > div > .psn-subsecao { margin: 16px 0 6px; font-family: var(--tb-titulo); color: var(--tb-tinta); }
+
+/* As cenas: letra miúda e cinza precisa de papel embaixo. */
+body.game-page #psn-cenas .psn-cenas-lista { display: flex; flex-direction: column; gap: 9px; }
+body.game-page #psn-cenas .psn-cenas-lista li { padding: 11px 14px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); }
+body.game-page #psn-cenas :is(.psn-cena-topo, .psn-cenas-total) { font-size: 12.5px; color: var(--tb-tinta-2); }
+body.game-page #psn-cenas .psn-cena-resumo { font-size: 14.5px; line-height: 1.45; color: var(--tb-tinta); }
+body.game-page #psn-cenas .psn-cena-conseq { font-size: 13.5px; line-height: 1.4; color: var(--tb-tinta-2); }
+
+/* ── Como se dá com os outros: um cartão por pessoa ─────────────────── */
+.psn-entre-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 13px; align-items: start; }
+body.game-page .psn-entre-item { gap: 0; padding: 14px 16px; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); box-shadow: 0 4px 10px rgba(var(--tb-sombra), .06); }
+.psn-entre-topo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+.psn-entre-topo > .ms-rosto { --tam: 42px; grid-row: 1 / 3; margin: 2px; }
+body.game-page .psn-entre-nome { align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--tb-titulo); font-size: 16px; color: var(--tb-tinta); }
+body.game-page .psn-entre-topo .psn-atitude-valor { grid-row: 1 / 3; grid-column: 3; color: var(--tom); }
+body.game-page .psn-entre-topo .psn-atitude-rotulo { grid-column: 2; align-self: start; font-family: var(--tb-texto); font-weight: 400; font-size: 14px; text-transform: none; color: var(--tom); }
+.psn-entre-item { --tom: var(--tb-tinta-2); }
+.psn-entre-item[data-tom="bom"] { --tom: var(--lcl-green); }
+.psn-entre-item[data-tom="ruim"] { --tom: var(--tb-vermelho); }
+body.game-page .psn-entre-item .psn-barra { margin: 13px 9px 9px; }
+body.game-page .psn-entre-item .psn-historico { margin-top: 5px; gap: 6px; }
+body.game-page .psn-entre-item .psn-historico li { padding: 6px 11px; background: var(--tb-mesa-luz); font-size: 14px; }
+body.game-page .psn-entre-item .psn-conduta { margin: 4px 0; }
+body.game-page .psn-entre-acoes { gap: 8px; margin-top: 11px; }
+body.game-page .psn-entre-acoes .lcl-btn { align-self: stretch; min-height: 34px; margin: 0; padding: 4px 14px; font-size: 14px; }
+body.game-page .psn-entre-novo { margin-top: 13px; }
+
+/* ── Mover tocando na zona ────────────────────────────────────────────── */
+body.game-page .cbt-zona.cbt-zona-ir { cursor: pointer; box-shadow: inset 0 0 0 4px var(--tb-ouro), inset 0 0 44px rgba(201, 166, 74, .5); }
+body.game-page .cbt-zona.cbt-zona-ir[data-dash="1"] { box-shadow: inset 0 0 0 4px var(--tb-roxo), inset 0 0 44px color-mix(in srgb, var(--tb-roxo) 38%, transparent); }
+body.game-page .cbt-zona.cbt-zona-ir:is(:hover, :focus-visible) { filter: brightness(1.06) saturate(1.15); outline: none; }
+body.game-page .cbt-zona.cbt-zona-ir:focus-visible { box-shadow: inset 0 0 0 7px var(--tb-roxo); }
+body.game-page .cbt-zona.cbt-zona-longe { filter: saturate(.45) brightness(.97); }
+.cbt-zona-convite { display: flex; align-items: center; justify-content: center; gap: 8px; width: max-content; max-width: 100%; box-sizing: border-box; margin: 6px auto 0; padding: 3px 14px 3px 4px; border-radius: 20px; background: var(--tb-naval); color: var(--tb-sobre-naval); font-size: 13.5px; line-height: 1.2; text-align: left; box-shadow: 0 4px 10px rgba(var(--tb-sombra), .28); }
+.cbt-zona-convite .ms-rosto { --tam: 30px; border-width: 2px; margin: 0; flex-shrink: 0; }
+.cbt-zona-convite small { font-size: 12px; }
+.cbt-convite-curto { display: none; }
+@media (min-width: 1001px) {
+  /* No lugar do nome: mais embaixo, a ficha de quem está lá o cobria. */
+  .cbt-zona-ir .cbt-zona-nome { visibility: hidden; }
+  .cbt-zona-convite { position: absolute; z-index: 1; top: 7px; left: 8px; right: 8px; margin: 0 auto; max-width: calc(100% - 16px); padding-block: 1px; font-weight: 700; }
+  .cbt-zona-convite .ms-rosto { --tam: 26px; }
+}
+@media (max-width: 1000px) {
+  .cbt-zona-convite { justify-content: center; margin: 3px 0 4px; width: 100%; padding: 2px 6px; font-size: 12.5px; }
+  .cbt-zona-convite .ms-rosto, .cbt-convite-longo { display: none; }
+  .cbt-convite-curto { display: inline; }
+  body.game-page .cbt-zona.cbt-zona-ir { box-shadow: inset 0 0 0 2px var(--tb-ouro); }
+  body.game-page .cbt-zona.cbt-zona-ir[data-dash="1"] { box-shadow: inset 0 0 0 2px var(--tb-roxo); }
+}
+.cbt-zona-ir[data-dash="1"] .cbt-zona-convite { background: var(--tb-roxo); color: var(--tb-papel); }
+.cbt-tgt-title small { font-weight: 400; font-size: 13px; color: var(--tb-tinta-2); }

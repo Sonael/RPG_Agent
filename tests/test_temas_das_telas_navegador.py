@@ -17,6 +17,7 @@ Depende do Playwright, que não está em requirements-dev.txt. Sem ele o arquivo
 """
 import copy
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -49,8 +50,13 @@ TELAS = [
     ("mundo", "#mundo-overlay", "() => window.Mundo._abrir()"),
 ]
 
+# O papel do tema padrão (o Tabuleiro, data-theme="pergaminho").
+PAPEL_PADRAO = "#ffffff"
+
 # Mede cada elemento com texto próprio: a cor do texto contra o primeiro
-# fundo opaco dos ancestrais. Devolve os piores casos.
+# fundo opaco dos ancestrais. Um fundo em degradê conta pelas suas cores, e
+# vale a pior delas. As letras dos rostos (aria-hidden, com o nome escrito ao
+# lado) são enfeite. Devolve os piores casos.
 MEDIR = """
 (seletor) => {
   // rgb(...) vem de 0 a 255; o color-mix sai como color(srgb ...), de 0 a 1.
@@ -62,12 +68,25 @@ MEDIR = """
     const c = [r, g, b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   };
-  const fundo = (el) => {
+  const opaca = (c) => c.length >= 3 && (c.length < 4 || c[3] > 0.5);
+  const fundos = (el) => {
     for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
-      const c = rgb(getComputedStyle(e).backgroundColor);
-      if (c.length >= 3 && (c.length < 4 || c[3] > 0.5)) return c;
+      const st = getComputedStyle(e);
+      if (st.backgroundImage.includes('gradient')) {
+        // Uma camada por vez: um fio de 3px (o filete de ouro da moldura) não
+        // é fundo de texto nenhum.
+        const camadas = st.backgroundImage.split(/,\\s*(?=(?:url|[a-z-]*gradient)\\()/), tam = st.backgroundSize.split(/,\\s*(?![^(]*\\))/);
+        const cheias = camadas.filter((c, i) => c.includes('gradient') && !/(^| )[0-6](\\.\\d+)?px( |$)/.test(tam[i %% tam.length]));
+        // A de cima que for toda opaca esconde as de baixo (a moldura, no border-box).
+        const coresDe = (c) => (c.match(/rgba?\\([^)]*\\)|color\\(srgb[^)]*\\)/g) || []).map(rgb);
+        const cobre = cheias.find(c => { const k = coresDe(c); return k.length && k.every(opaca); });
+        const cores = ((cobre || cheias.join(' ')).match(/rgba?\\([^)]*\\)|color\\(srgb[^)]*\\)/g) || []).map(rgb);
+        if (cores.length && cores.every(opaca)) return cores;
+      }
+      const c = rgb(st.backgroundColor);
+      if (opaca(c)) return [c];
     }
-    return [255, 255, 255];
+    return [[255, 255, 255]];
   };
   const raizes = [...document.querySelectorAll(seletor)];
   const raiz = raizes[0];
@@ -79,9 +98,16 @@ MEDIR = """
     if (!proprio || !el.getClientRects().length) continue;
     const st = getComputedStyle(el);
     if (st.visibility === 'hidden' || Number(st.opacity) < 0.6) continue;
-    if (el.closest(':disabled, [disabled]')) continue;
-    const a = lum(rgb(st.color)), b = lum(fundo(el));
-    const razao = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (el.closest(':disabled, [disabled], [aria-hidden="true"]')) continue;
+    // Escrito sobre um desenho de cor fixa (o escudo da CA, a barra de vida,
+    // que é irmã do número) ou só para leitor de tela: o fundo não é o do pai.
+    if (st.backgroundImage.includes('url(') || st.clipPath !== 'none'
+        || el.closest('.inv-ca, .cbt-quem-linha .cbt-bar-num')) continue;
+    // Cor de todo transparente é texto escondido de propósito: o número da casa
+    // em que o peão está parado.
+    if (rgb(st.color)[3] === 0) continue;
+    const a = lum(rgb(st.color));
+    const razao = Math.min(...fundos(el).map(lum).map(b => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)));
     medidos++;
     if (razao < %s) ruins.push([razao.toFixed(2), el.className || el.tagName, el.textContent.trim().slice(0, 40)]);
   }
@@ -137,7 +163,12 @@ def _medir(pg, seletor, abrir):
     return pg.evaluate(MEDIR, seletor)
 
 
-@pytest.mark.parametrize("tema", ["noite-tinta", "sangue-dragao", "floresta", "oceano", "pergaminho"])
+# Todos os temas: é a conferência de quem cria um tema novo.
+TODOS_OS_TEMAS = re.findall(r'"([a-z-]+)"', re.search(
+    r"^TEMAS = \[(.*?)\]", (RAIZ / "scripts" / "capturar_telas.py").read_text(encoding="utf-8"), re.S | re.M).group(1))
+
+
+@pytest.mark.parametrize("tema", TODOS_OS_TEMAS)
 def test_texto_legivel_em_todas_as_telas_novas(app_no_ar, tema):
     pg, erros, fechar = _abrir_no_tema(app_no_ar, tema)
     try:
@@ -208,16 +239,16 @@ def test_combate_loja_e_grimorio_seguem_o_tema(app_no_ar, tema):
                     "([o, v]) => getComputedStyle(document.querySelector(o)).getPropertyValue(v).trim()",
                     [overlay, papel])
                 if tema == "pergaminho":
-                    assert cor == "#fffbf0", (overlay, cor)
+                    assert cor == PAPEL_PADRAO, (overlay, cor)
                     continue
-                assert cor != "#fffbf0", f"{overlay} ignorou o tema {tema}"
-                # O destaque é a tinta do tema nas três telas. O combate e a
-                # loja usavam o vermelho da paleta antiga, que no Floresta virava
-                # marrom e deixava a tela com cara de pergaminho.
+                assert cor != PAPEL_PADRAO, f"{overlay} ignorou o tema {tema}"
+                # O título é escrito na cor do texto do tema nas três telas, sobre
+                # a placa. O combate e a loja usavam o vermelho da paleta antiga,
+                # que no Floresta virava marrom.
                 titulo_cor, tinta = pg.evaluate(
                     """([o, t]) => {
                       const i = document.createElement('i');
-                      i.style.color = 'var(--ink-user)';
+                      i.style.color = 'var(--text-main)';
                       document.body.append(i);
                       const tinta = getComputedStyle(i).color;
                       i.remove();
@@ -243,9 +274,9 @@ def test_papel_segue_o_tema_e_o_pergaminho_nao_muda(app_no_ar):
         finally:
             fechar()
     # O pergaminho é o padrão: as cores de sempre.
-    assert papeis["pergaminho"] == "#fffbf0"
+    assert papeis["pergaminho"] == PAPEL_PADRAO
     # No escuro, o papel é a página do tema.
-    assert papeis["noite-tinta"] != "#fffbf0"
+    assert papeis["noite-tinta"] != PAPEL_PADRAO
 
 
 # (estado, tela, variável do papel, como abrir). Nível, descanso e saque abrem
@@ -282,9 +313,9 @@ def test_nivel_mochila_descanso_e_saque_seguem_o_tema(app_no_ar, tema):
                 pg.wait_for_timeout(600)
                 cor = _papel(pg, overlay, papel)
                 if tema == "pergaminho":
-                    assert cor == "#fffbf0", (overlay, cor)
+                    assert cor == PAPEL_PADRAO, (overlay, cor)
                     continue
-                assert cor != "#fffbf0", f"{overlay} ignorou o tema {tema}"
+                assert cor != PAPEL_PADRAO, f"{overlay} ignorou o tema {tema}"
                 r = pg.evaluate(MEDIR, overlay)
                 assert r["medidos"] > 5, (overlay, r)
                 assert not r["ruins"], f"{overlay} no tema {tema}: {r['ruins'][:6]}"
@@ -295,11 +326,58 @@ def test_nivel_mochila_descanso_e_saque_seguem_o_tema(app_no_ar, tema):
         requests.post(f"{app_no_ar[0]}/__estado", json=copy.deepcopy(cap.CIDADE), timeout=10)
 
 
+@pytest.mark.parametrize("tema", ["pergaminho", "noite-tinta", "sangue-dragao", "oceano"])
+def test_no_celular_tudo_se_le(app_no_ar, tema):
+    """
+    O celular tem desenho próprio (a faixa das zonas com a conta de cada lado,
+    os cartões em linha): a conta dos inimigos sumia no Noite de Tinta, e os
+    testes de cima, só no desktop, não viam.
+    """
+    import capturar_telas as cap
+    import requests
+
+    celular = {"width": 390, "height": 844}
+    ruins = {}
+
+    def anotar(tela, r):
+        # O X fica sobre a faixa azul do título, que é irmã dele; os
+        # separadores são enfeite.
+        maus = [x for x in r["ruins"] if x[2] not in ("✕", "·", "→", "›", "—")]
+        if maus:
+            ruins[tela] = maus[:5]
+
+    try:
+        pg, erros, fechar = _abrir_no_tema(app_no_ar, tema)
+        try:
+            pg.set_viewport_size(celular)
+            for tela, seletor, abrir in TELAS:
+                anotar(tela, _medir(pg, seletor, abrir))
+            assert not erros, erros[:3]
+        finally:
+            fechar()
+        for estado, overlay, abrir in [("COMBATE_MAGIAS", "#combat-overlay", None), ("LOJA", "#shop-overlay", None),
+                                       *((e, o, a) for e, o, _, a in TELAS_DAS_FICHAS)]:
+            pg, erros, fechar = _abrir_estado(app_no_ar, copy.deepcopy(getattr(cap, estado)), tema)
+            try:
+                pg.set_viewport_size(celular)
+                if abrir:
+                    pg.evaluate(abrir)
+                pg.wait_for_selector(f"{overlay}:not(.hidden)", timeout=10000)
+                pg.wait_for_timeout(600)
+                anotar(overlay, pg.evaluate(MEDIR, overlay))
+                assert not erros, erros[:3]
+            finally:
+                fechar()
+        assert not ruins, (tema, ruins)
+    finally:
+        requests.post(f"{app_no_ar[0]}/__estado", json=copy.deepcopy(cap.CIDADE), timeout=10)
+
+
 @pytest.mark.parametrize("tema", ["noite-tinta", "sangue-dragao", "floresta", "pergaminho"])
 def test_editar_do_jogo_segue_o_tema(app_no_ar, tema):
     """
-    O "Editar" do jogo usa a moldura (.moldura-tela), que redefinia as
-    variáveis do tema para desenhar sempre em pergaminho.
+    O "Editar" do jogo já desenhou sempre em pergaminho, por redefinir as
+    variáveis do tema. Hoje usa as da mesa (tabuleiro-editores.css).
     """
     pg, erros, fechar = _abrir_no_tema(app_no_ar, tema)
     try:
@@ -310,11 +388,11 @@ def test_editar_do_jogo_segue_o_tema(app_no_ar, tema):
         }""")
         pg.wait_for_selector("#edit-overlay:not(.hidden)", timeout=5000)
         pg.wait_for_timeout(400)
-        cor = _papel(pg, "#edit-overlay", "--tl-paper")
+        cor = _papel(pg, "#edit-overlay", "--tb-papel")
         if tema == "pergaminho":
-            assert cor == "#fffbf0", cor
+            assert cor == PAPEL_PADRAO, cor
             return
-        assert cor != "#fffbf0", f"o Editar ignorou o tema {tema}"
+        assert cor != PAPEL_PADRAO, f"o Editar ignorou o tema {tema}"
         r = pg.evaluate(MEDIR, "#edit-overlay .edit-box")
         assert r["medidos"] > 5, r
         assert not r["ruins"], f"Editar no tema {tema}: {r['ruins'][:6]}"
@@ -349,13 +427,17 @@ def test_wizard_e_editor_do_menu_seguem_o_tema(app_no_ar, tema):
             pg.wait_for_function("() => typeof edChars !== 'undefined' && edChars.length > 0", timeout=8000)
             pg.evaluate("() => { editGoTo(2); edChars[0]._open = true; edRenderChars(); }")
             pg.wait_for_timeout(300)
+            # O número do passo troca de cor numa transição: medir no meio dela,
+            # com a máquina ocupada, dava texto da cor do fundo.
+            pg.wait_for_function("() => !document.getAnimations().some(a => a instanceof CSSTransition"
+                                 " && a.playState === 'running')", timeout=8000)
             medidas["editor"] = ("#edit-overlay", pg.evaluate(MEDIR, "#edit-overlay .edit-campaign-box"))
             for tela, (overlay, r) in medidas.items():
-                cor = _papel(pg, overlay, "--tl-paper")
+                cor = _papel(pg, overlay, "--tb-papel")
                 if tema == "pergaminho":
-                    assert cor == "#fffbf0", (tela, cor)
+                    assert cor == PAPEL_PADRAO, (tela, cor)
                     continue
-                assert cor != "#fffbf0", f"{tela} ignorou o tema {tema}"
+                assert cor != PAPEL_PADRAO, f"{tela} ignorou o tema {tema}"
                 assert r["medidos"] > 5, (tela, r)
                 assert not r["ruins"], f"{tela} no tema {tema}: {r['ruins'][:6]}"
             assert not erros, erros[:3]

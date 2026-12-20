@@ -1403,6 +1403,16 @@ o próximo passo pendente, e aparecem na barra lateral do jogo.
 - `advance_time(horas, motivo)` / `get_world_time`. O relógio é grosso de
   propósito: **dia e hora, sem minutos**. Numa mesa narrativa o que importa é
   "amanheceu" e "vocês estão acordados há 20 horas".
+- **A hora que a narração mostra acerta o relógio** (`rpg/hora_narrada.py`, no
+  fechamento do turno). Só com duração, a conta era do mestre, e ele errava:
+  narrava o amanhecer e o sol a pino, escrevia "2h de viagem" e a barra ficava
+  em "Dia 1, 22h". Agora "o sol nasce", "na manhã seguinte" ou "a noite cai"
+  são o ponto de chegada, e o relógio anda até lá com tudo o que
+  `advance_time` faz. Fala de personagem, pergunta ao jogador, plano
+  ("antes do amanhecer"), lembrança e comparação não contam; uma menção solta
+  ("a tarde quente") só vale se o tempo já andou no turno; em combate não
+  confere. A linha `tempo:` também aceita a chegada: "até o amanhecer", "até
+  as 18h".
 - `add_exhaustion` / `remove_exhaustion`, os seis níveis do 5e com só os
   efeitos que o motor consegue cobrar:
 
@@ -1959,16 +1969,28 @@ Uso do modelo não são do jogador.
   que pedem atenção: condição (com as outras na dica), caído ou morto,
   sobrecarregado ou imóvel e **nível**, o mesmo selo de antes, que abre o aviso
   de subir de nível (ou a tela de nível, se é escolha pendente). Os números vêm
-  do motor, por `/api/party/overview`; em campanha sem regras aparecem só o
-  nome e o papel;
+  do motor, por `/api/party/overview`. Sem as regras aparecem o nome, o papel
+  e, se a pessoa não está bem, o estado dela ("ferido", "desaparecido"). No
+  romance o cartão mostra o estágio da relação, o afeto e a confiança;
 - a missão principal com o progresso ("2/3"), que abre a tela de missões nela.
   A principal é a ativa do capítulo mais recente; no empate, a mais adiantada.
   Não dá para usar a ordem da lista: o banco guarda as missões num objeto, e a
-  ordem das chaves não é a de criação;
+  ordem das chaves não é a de criação. O rótulo fala a língua do gênero (Trama,
+  Caso, Contrato) e, embaixo do título, vai o próximo objetivo por cumprir;
+- **Aqui na cena**: os vivos que estão no mesmo lugar e não são do grupo
+  (`lugar.pessoas` em `/api/memory`), cada um abrindo a sua ficha;
 - os avisos do verificador, só quando há algum: um botão discreto com a
   contagem (em vermelho se há erro) que abre a lista, com dispensar e
   "Limpar todos". Antes era uma seção fixa da aba Mundo, e um erro trocava a
   aba.
+
+As duas colunas são **painéis encaixados no tampo**, da altura da folha: sem
+eles, o grupo e os botões pareciam soltos sobre o desenho do tema. A cor sai da
+estante de cada tema. No da direita, o nome de cada tela fica embaixo do disco
+(dentro dele, "Sobreviventes" e "Companhia" passavam da borda), o botão que
+sobra na última fila fica no centro, e o pé leva o emblema do gênero. Quando
+falta altura, `caber()` tira do painel da esquerda primeiro quem está na cena,
+depois o próximo passo, e por fim encolhe os cartões; só então ele rola.
 
 **Os atalhos**, logo abaixo: Grupo, Missões, Mapa, Diário, Personagens e
 Mochila (só em campanha D&D; em campanha sem regras, Grupo leva ao índice de
@@ -2059,6 +2081,26 @@ NPC) foram todas pegas, e também as da área visível: sem o `min-height: 0`,
 gaveta em `85vh`, diário, loja ou engrenagem em `100vh`, teclado que não
 esconde a barra, teclado detectado só pelo foco, barra sem a margem segura e pílula sem
 acompanhar a barra de baixo.
+
+### A mesma bandeja nas outras telas
+
+As colunas das telas (filtros, lugares a um passo, grupo, mochila, relações)
+tinham título e aviso escritos direto no tampo, e na taverna o texto sumia no
+meio dos veios. Cada coluna agora pousa numa bandeja encaixada, a mesma da tela
+principal; as largas usam um tom mais leve, para o painel não pesar mais que o
+conteúdo. O texto que fica nela tem contraste de pelo menos 4,5 nos onze temas.
+
+- **O Mundo**: cada assunto na sua bandeja. O renome vai de ponta a ponta no
+  alto, com facções e títulos embaixo, e as três enchem a mesa.
+- **O que cada um sente** (ficha do herói): era um parágrafo por pessoa, com
+  nome, faixa, número e motivo na mesma frase. Virou uma linha por pessoa: o
+  rosto, a faixa, o número na cor dela, a barra de -100 a 100 e o motivo
+  embaixo, em até duas linhas. Mostra quatro; o botão abre o resto.
+- **Como se dá com os outros** (ficha do personagem): um cartão por pessoa. O
+  motivo não se repete quando já é a última linha do histórico.
+
+Testes: `tests/test_bandejas_navegador.py`. A regra está em "A bandeja", no fim
+de `static/css/tabuleiro-telas.css`.
 
 ## Tela de nível ("A Ascensão")
 
@@ -3360,8 +3402,11 @@ luta), e essa escolha era do mestre, não do jogador.
   o que vai levar, a **carga atual e a prevista** (com o estado: livre,
   sobrecarregado, imóvel) e as moedas que recebe.
 - `loot_action`:
-  - `dar` / `devolver` (item por id ou nome, uma unidade por vez; morto e
+  - `dar` / `devolver` (item por id ou nome, na quantidade pedida; morto e
     quem não é do grupo não levam);
+  - `dar_tudo` (o que resta de um item, ou do chão inteiro, para uma pessoa) e
+    `repartir` (por igual entre os vivos; a unidade que sobra vai para quem
+    está com a menor fração da carga ocupada);
   - `moedas` (`igual`, com o resto de cada moeda uma unidade para cada um dos
     primeiros; ou tudo para uma pessoa);
   - `concluir` (os itens entram nos inventários, empilhando como o
@@ -3380,7 +3425,14 @@ luta), e essa escolha era do mestre, não do jogador.
   moedas com a escolha de divisão. À direita **quem leva**: a barra de carga
   com o peso atual, a parte que o saque acrescenta em cor mais forte, a marca
   da metade e o estado que piora em vermelho ("livre → sobrecarregado"), além
-  do que cada um leva com "Devolver".
+  do que cada um leva com "Devolver" (a pilha inteira).
+- **Em lote.** Dar dez flechas eram dez toques, cada um esperando o servidor.
+  A pilha agora vai inteira, com − e + para dar só parte; o alto da lista
+  entrega **tudo o que está no chão** a uma pessoa ou reparte entre todos.
+- **A espera aparece.** O rosto tocado pulsa até a resposta; no Concluir o dado
+  gira com "Guardando nas mochilas…" (`window.guardando`, em `utils.js`, que a
+  Fogueira também usa), cada um guarda o que ganhou, e só então a tela sai. Se
+  a gravação falha, o botão volta.
 - **Concluir** diz quantos itens ficam para trás, põe tudo nas fichas e manda
   `[SAQUE RESOLVIDO NA TELA]` com quem ficou com o quê; **Deixar tudo para
   trás** manda `[SAQUE DEIXADO NA TELA]`. As duas são mensagens internas: não
@@ -3630,6 +3682,18 @@ em cada ponto — o destaque marca a zona de quem joga agora:
 │ Helena  Natasha │   │ Stelar ◀ é a vez│   │ Victoria        │
 └─────────────────┘   └─────────────────┘   └─────────────────┘
 ```
+
+**Mover é tocar na zona**, como atacar é tocar no alvo: escolhido o Mover, as
+zonas ao alcance acendem com "Ir para…" e valem por inteiro, mesmo em cima de
+quem já está lá (roxa, quando custa a Ação da Disparada). O teclado chega
+nelas com Tab, e a lista de botões continua ao lado.
+
+**O golpe final é visto antes do resultado.** `end_combat` apagava a ordem de
+iniciativa antes de responder, e a tela recebia o último lance com o campo
+vazio: sem peça para animar, o painel de vitória abria na hora, por cima de
+tudo. Agora o fim leva o último retrato do campo (`result.quadro`, que o
+`combat_snapshot` devolve até o mestre receber o resumo), a cena corre inteira
+e o painel espera um respiro depois dela, com as animações ligadas ou não.
 
 ### Submenu Atacar, escolha de arma
 
@@ -4163,17 +4227,21 @@ ferramentas do mestre.
 
 ## Frontend
 
-4 páginas estáticas + 5 scripts JS (+ os assets de PWA):
+4 páginas estáticas, um script por tela e os assets do PWA:
 
 ### Páginas
 
-- **`static/login.html`**, login/cadastro (book/tome theme, Caveat font),
-  confirma e-mail via hash do Supabase.
-- **`static/menu.html`**, lista de campanhas, wizard de criação (mundo +
-  personagens), edição, importação por prompt, escolha de modelo e chave
-  de API.
-- **`static/game.html`**, chat principal + barra lateral (relance e atalhos,
-  `barra.js`) + dice tray + tela de combate (`combat.js`).
+- **`static/login.html`**, login/cadastro no visual de tabuleiro (uma peça por
+  gênero), confirma e-mail via hash do Supabase.
+- **`static/menu.html`**, a prateleira de campanhas (cada uma é uma peça, a
+  última jogada já vem escolhida, com o resumo de `rpg/vitrine.py`), wizard de
+  criação (mundo + personagens), edição, importação por prompt e a janela
+  **Ajustes do Mestre** (modelo e chaves de API).
+- **`static/game.html`**, a mesa do jogo: o grupo de um lado, a cena no meio e
+  os atalhos do outro (`barra.js`), com a bandeja de dados e a tela de combate
+  (`combat.js`). No celular, a faixa do alto e a barra de baixo.
+- O visual de todas elas é o **tabuleiro** (veja [Tema](#tema)): claro, com
+  moldura azul-noite, filete dourado e peças redondas no lugar de retratos.
 - **`static/offline.html`**, tela "Acordando o servidor…" do PWA (CSS/JS
   inline, autossuficiente), exibida pelo service worker durante o cold
   start do Render; faz polling em `/healthz` e recarrega sozinha quando o
@@ -4182,10 +4250,11 @@ ferramentas do mestre.
 ### Scripts
 
 - **`utils.js`**, `authFetch` com refresh silencioso, sistema de toast/
-  dialog, temas (Pergaminho, Noite de Tinta, Ardósia…), fontes
+  dialog, os 11 temas (veja [Tema](#tema)), fontes
   configuráveis, painel de configurações unificado, guia de ajuda "Como
   Jogar" (com a seção **"Instalar como aplicativo"**, que aciona o
   instalador nativo no Android e mostra instruções do Safari no iOS).
+- **`animacoes.js`**, tudo o que se move (veja [Animações](#animações)).
 - **`auth.js`**, login/registro/refresh, processamento do link de
   confirmação Supabase.
 - **`menu.js`** (~4290 linhas), wizard de campanha (etapa 1 mundo, etapa
@@ -4220,8 +4289,15 @@ ferramentas do mestre.
   corrido, eventos, personagens, locais e missões ligados).
 - **`grupo.js`**, a visão geral do grupo (heróis lado a lado, resumo de
   descanso e carga, pedir descanso).
-- **`mapa.js`**, o mapa do mundo (árvore de lugares, quem está onde, o que está
-  a um passo e busca).
+- **`mapa.js`**, o mapa do mundo em dois modos: **Desenho** (a região como um
+  disco, com cada lugar numa peça; clicar escolhe, "Ver por dentro" entra) e
+  **Lista** (a árvore de lugares, com busca). O celular e a busca usam a lista.
+- **`oficina.js`**, as peças das telas de criar e editar (Nova campanha, Editar
+  campanha, Importar e o Editar do jogo): os hexágonos de gênero, o elenco com
+  uma ficha aberta por vez, a trilha dos passos, a busca de magias e o relógio
+  do mundo. O que é da campanha continua em `menu.js` e `game.js`.
+- **`mesa.js`**, as peças comuns às telas: o rosto redondo de cada personagem,
+  os desenhos de lugar e de item. **`pecas.js`**, as peças do login e do menu.
   Mesma regra: renderizam o snapshot do motor e despacham intenções. A fila
   que decide qual abre primeiro (combate, nível, grimório, saque, descanso,
   loja; a Mochila, as fichas, as missões, o mapa, a visão geral do grupo, o diário e o índice de personagens só abrem pelo clique) e o empilhamento das
@@ -4229,9 +4305,90 @@ ferramentas do mestre.
 
 ### Tema
 
-`static/css/style.css`, visual de livro/tomo (Lora, Playfair Display,
-Caveat) + tela de combate "Pergaminho Épico", 7 temas alternáveis, totalmente
-responsivo (`--app-height` cobre o quirk do iOS Safari).
+O visual é o **tabuleiro**, em folhas carregadas por cima de
+`static/css/style.css` (que guarda a estrutura e o celular):
+
+| Folha | O que veste |
+| --- | --- |
+| `tabuleiro.css` | os tokens `--tb-*`, login, menu e configurações |
+| `tabuleiro-editores.css` | criar, editar e importar campanha, o Editar do jogo e o guia (nas duas páginas) |
+| `tabuleiro-jogo.css` | a tela principal: grupo, cena, atalhos, celular |
+| `tabuleiro-telas.css` | combate, loja, mochila, mapa, missões, fichas, nível, grimório, descanso, saque, diário e as demais |
+| `temas.css` | as outras dez mesas. **Gerada** por `scripts/gerar_temas.py`: não edite à mão |
+| `animacoes.css` | o que se move só com CSS |
+
+As telas só usam os tokens `--tb-*`. Cor fixa em cima de cor de tema é o
+defeito mais fácil de criar aqui: `tests/test_temas_das_telas_navegador.py` mede
+o contraste de cada texto em todos os temas.
+
+**Um tema é uma mesa diferente, não uma paleta.** Além das cores, cada um troca
+o material da moldura, o desenho do tampo, a ferragem dos cantos, a letra dos
+títulos, o que se move em volta e o jeito de chegar quando é escolhido:
+
+| Tema | A mesa | O que se move | Como chega |
+| --- | --- | --- | --- |
+| Tabuleiro (padrão) | moldura azul e filete de ouro | | uma casa sextavada que cresce |
+| Mesa da Taverna | tábuas de carvalho, ferro | a luz da lareira | tábua por tábua |
+| Clareira Antiga | casca de árvore e folhas | vaga-lumes | a copa abrindo |
+| Festival das Cerejeiras | laca vermelha, asanoha | pétalas caindo | uma flor de cinco pétalas |
+| Carta Náutica | corda e rosa dos ventos | | a maré sobe |
+| Caravana do Deserto | azulejos, sóis e dunas | areia no vento | a areia varre |
+| Reino do Gelo | prata e cristais | neve | o gelo racha em estrela |
+| Observatório (escuro) | latão e constelações | estrelas piscando | a noite desce em arco |
+| Covil do Dragão (escuro) | escamas, garras, lava | brasas | as labaredas sobem |
+| Vitral da Catedral (escuro) | vidro e chumbo | feixes de luz | a rosácea gira |
+| Estação Orbital (escuro) | casco e painéis | sinais de radar | a tela liga |
+
+Para criar outro: um item em `TEMAS` no gerador (ele recusa contraste abaixo de
+4,5), o mesmo `id` em `THEMES` (`utils.js`), em `MATERIA` e `CHEGADA_DO_TEMA`
+(`animacoes.js`) e em `capturar_telas.py`. `tests/test_temas.py` falha se um
+dos lugares ficar para trás. Os ids são os antigos (`pergaminho`, `ardosia`…)
+para a escolha guardada de cada jogador continuar valendo.
+
+**Os avisos e janelas** ("Pausar a aventura?", confirmar, escrever) são uma
+placa só (`showConfirm`, `showAlert`, `showPrompt` em `utils.js`), com um selo
+no alto que diz do que se trata. Sair da campanha mostra onde a partida parou.
+
+### Animações
+
+`static/js/animacoes.js` (`window.Anim`) e `static/css/animacoes.css`. A ideia é
+uma só: tudo é **peça em cima de uma mesa**. As coisas caem, pulam, rolam e
+tombam, e o que voa pelo ar é o material do tema (pétala, brasa, floco, moeda).
+
+| Onde | O que acontece |
+| --- | --- |
+| Login | as peças caem na mesa, o d20 rola até o 20 (clicar rola de novo), a recusa balança o painel |
+| Menu | a peça escolhida bate na mesa e os peões pulam nela; iniciar mergulha na peça |
+| Jogo | a mesa é posta; o dado rola de verdade até o número; os peões pulam enquanto o Mestre escreve; o capítulo novo chega numa casa do tabuleiro; a placa vira quando o lugar muda; o sol ou a lua cruza a mesa quando amanhece, anoitece ou passa um dia |
+| Acontecimentos | o que muda no meio do turno é encenado na peça: pode subir de nível, XP, condição que chega ou passa, queda, morte, quem entra ou sai do grupo, item, ouro, missão, objetivo, lugar, pessoa e diário |
+| Combate | as espadas se cruzam e as fichas são postas; cada evento do log é encenado (golpe, flecha, magia na cor do elemento, cura, defesa, queda); vitória com confete do tema |
+| Mapa | as peças saem do centro; "Ir até lá" leva os peões até o lugar, e a mensagem segue quando eles chegam |
+| Criar e editar | o tabuleiro se desdobra e os hexágonos caem; o peão pula de casa a cada passo; a peça da placa vira quando o gênero muda; a ficha desliza do lado de quem foi escolhido; o dado do Oráculo gira enquanto a IA escreve; o JSON que serve ganha um carimbo; o guia vira a página |
+| Outras telas | cada uma abre do seu jeito (o mapa desenrola, o grimório abre com o círculo mágico, o saque estoura em moedas); comprar, vestir, dar, aprender, subir de nível e cumprir objetivo têm a sua cena; no espólio concluído cada um recolhe o que ganhou, e o que fica para trás cai no pó |
+
+**Os acontecimentos** moram em `static/js/acontecimentos.js`. A barra, depois de
+desenhar, chama `Acontecimentos.ver(mem, grupo)`; `comparar` acha o que mudou
+desde o estado anterior e cada tipo tem a sua entrada em `CENAS` (o recado, o
+desenho do selo e o gesto). Notícia importante também vira um recado curto com
+selo, que aparece mesmo com as animações desligadas. Com uma tela aberta por
+cima, o gesto espera ela fechar. Para avisar de algo novo: compare em
+`comparar`, dê um peso na ordem e escreva a cena.
+
+As regras da casa, que `tests/test_animacoes_navegador.py` cobra:
+
+- **O estado certo aparece na hora.** A animação é só o caminho até ele; cortada
+  no meio, nada fica fora do lugar nem escondido.
+- **O combate é encenado a partir do log do motor** (`eventosNovos` acha o
+  trecho novo). Evento desconhecido não quebra: só não tem cena.
+- **Desligadas, nada roda.** Vale a escolha em Configurações ou, em "Seguir o
+  sistema", o *reduzir movimento* do aparelho. `html.anim-on` é posto no
+  `<head>`, antes do primeiro desenho.
+- **Nada recebe clique, foco nem leitor de tela.**
+
+### Espaço, altura e emoji
+
+A altura no celular vem de `--app-height` (a área visível), nunca de `100dvh`:
+com o teclado aberto, `100dvh` deixa o campo de texto atrás dele.
 
 **Escala de espaçamento.** Havia 34 valores distintos de padding/margin/gap em
 428 declarações e nenhuma variável de espaçamento: 10, 11 e 12px faziam o

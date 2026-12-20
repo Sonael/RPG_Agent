@@ -280,8 +280,10 @@ def test_magia_que_so_fere_hostis_nao_pede_confirmacao(celular):
         "   .some(b => b.textContent === 'Atacar' && b.disabled)",
         timeout=8000)
     assert pg.locator("#cbt-targets .cbt-area-aviso").count() == 0
+    # O botão desliga já no clique; o diário só muda com a resposta do motor.
+    pg.wait_for_function("() => document.getElementById('cbt-log').textContent.includes('Radiância')",
+                         timeout=8000)
     assert _vida(pg, "Stelar") == stelar
-    assert "Radiância" in pg.inner_text("#cbt-log")
     assert not erros, erros[:3]
 
 

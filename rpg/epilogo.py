@@ -151,6 +151,48 @@ _TEMPO_RE = re.compile(
     r"\s*[—–:-]?\s*(?P<motivo>.*)$", re.IGNORECASE)
 
 
+# "até o amanhecer — viagem", "até as 6h — vigília": a hora de chegada, para o
+# mestre não ter de fazer a conta de horas (ver rpg/hora_narrada.py).
+_ATE_RE = re.compile(
+    r"^\s*ate (?:o |a |as |ao )?(?:(?P<hora>\d{1,2})\s*(?:h|hs|horas?)\b"
+    r"|(?P<nome>amanhecer|alvorecer|alvorada|raiar do (?:sol|dia)|nascer do (?:sol|dia)|manha(?: seguinte)?"
+    r"|dia seguinte|meio-?\s?dia|tarde|entardecer|crepusculo|por do sol|anoitecer|noite|meia-?\s?noite|madrugada)\b)")
+_NOME_DA_HORA = {"alvorecer": "amanhecer", "alvorada": "amanhecer", "manha seguinte": "manha",
+                 "dia seguinte": "manha", "crepusculo": "entardecer", "por do sol": "entardecer"}
+
+
+def _horas_ate(valor: str) -> int | None:
+    """Quantas horas faltam para a hora que a linha pede; None se ela não pede hora."""
+    from rpg import hora_narrada, tools_dnd as td
+    m = _ATE_RE.match(_norm(valor))
+    if not m:
+        return None
+    agora = td._agora_em_horas()
+    if m.group("hora"):
+        return (int(m.group("hora")) - agora) % 24 if int(m.group("hora")) <= 24 else None
+    nome = re.sub(r"(meio|meia)-?\s?(dia|noite)", r"\1-\2", m.group("nome"))
+    if nome.startswith(("raiar", "nascer")):
+        nome = "amanhecer"
+    return hora_narrada.ate(agora, _NOME_DA_HORA.get(nome, nome))
+
+
+def _acertar_o_relogio(narracao: str, antes: int | None) -> str:
+    """
+    Anda o relógio até a hora que a narração mostra, quando ele a contradiz.
+    Devolve o registro do que fez ("" quando já estavam de acordo).
+    """
+    from rpg import hora_narrada, tools_dnd as td
+    if antes is None or td._em_combate():
+        return ""
+    horas, nome = hora_narrada.acerto(narracao, antes, td._agora_em_horas())
+    if not horas:
+        return ""
+    motivo = f"a narração chegou a: {nome}"
+    td.advance_time(horas, motivo)
+    memory.campaign["relogio"]["minutos"] = 0
+    return f"advance_time({horas}, {motivo!r})"
+
+
 def _minutos_da_linha(m) -> int:
     """Quantos minutos a linha pede, somando horas e minutos escritos juntos."""
     if m.group("m") is not None:
@@ -368,10 +410,11 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
     # ---- tempo ------------------------------------------------------------
     for valor in campos.get("tempo", [])[:TETO["tempo"]]:
         m = _TEMPO_RE.match(valor)
-        if not m:
+        horas_ate = None if m else _horas_ate(valor)
+        if not m and horas_ate is None:
             recusa("tempo", valor, "não dá para ler as horas")
             continue
-        minutos = _minutos_da_linha(m)
+        minutos = _minutos_da_linha(m) if m else horas_ate * 60
         # "0h — ajuste de laços" é o mestre dizendo que a cena não gastou
         # tempo. Isso não é erro: é a resposta certa para uma conversa de dois
         # minutos. Era recusado e entrava na conta de registro falhado.
@@ -380,7 +423,7 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
         if minutos > 24 * 60:
             recusa("tempo", valor, "mais de 24 horas num turno só")
             continue
-        motivo = (m.group("motivo") or "").strip() or "o tempo da cena"
+        motivo = ((m.group("motivo") or "").strip() if m else valor.strip()) or "o tempo da cena"
 
         # O relógio do mundo conta HORAS. Os minutos que sobram ficam guardados
         # e viram hora quando se somam: duas cenas de 30m fazem o relógio andar
@@ -690,7 +733,8 @@ def _desfazer(criados: list[tuple], campo: str) -> None:
                                             if e is not item]
 
 
-def processar(texto: str, ja_chamadas=(), anterior: dict | None = None) -> tuple[str, dict]:
+def processar(texto: str, ja_chamadas=(), anterior: dict | None = None,
+              relogio_antes: int | None = None) -> tuple[str, dict]:
     """
     O caminho inteiro: tira o bloco do texto, aplica o que ele pediu e devolve
     (narração limpa, relatório). Usado pelo servidor a cada turno.
@@ -700,6 +744,9 @@ def processar(texto: str, ja_chamadas=(), anterior: dict | None = None) -> tuple
     anterior:    o relatório da resposta reprovada, quando esta é a correção
                  dela. O tempo e a relação já contados não contam outra vez; a
                  cena e o diário da resposta nova SUBSTITUEM os da velha.
+    relogio_antes: o relógio no começo do turno, em horas absolutas. Com ele, a
+                 hora que a narração mostra acerta o relógio no fim; None não
+                 confere.
     """
     limpo, campos = extrair(texto)
     relatorio = {"tinha_bloco": bool(campos) or ABRE.strip("[]") in (texto or "").lower(),
@@ -729,6 +776,12 @@ def processar(texto: str, ja_chamadas=(), anterior: dict | None = None) -> tuple
         relatorio["tinha_bloco"] = relatorio["tinha_bloco"] or bool(anterior.get("tinha_bloco"))
     if campos:
         relatorio.update(aplicar(campos, limpo))
+    try:
+        acerto = _acertar_o_relogio(limpo, relogio_antes)
+        if acerto:
+            relatorio["feitos"] = list(relatorio["feitos"]) + [acerto]
+    except Exception as e:                                       # nunca derruba o turno
+        relatorio["recusados"] = list(relatorio["recusados"]) + [f"hora narrada: falhou: {e}"]
     if anterior:
         relatorio["avisos"] = avisos_velhos + [a for a in relatorio["avisos"] if a not in avisos_velhos]
         relatorio["criados"] = criados_velhos + relatorio["criados"]

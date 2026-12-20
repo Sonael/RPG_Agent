@@ -72,6 +72,17 @@ def _cartao(titulo):
     return f"#missoes-overlay .msn-cartao[data-titulo='{titulo}']"
 
 
+def _escolher(pg, titulo):
+    """A lista só escolhe: objetivos e botões ficam na missão aberta ao lado."""
+    if not pg.locator(f"{_cartao(titulo)}.msn-sel").count():
+        pg.click(f"{_cartao(titulo)} .msn-frente")
+        pg.wait_for_selector(f"{_cartao(titulo)}.msn-sel", timeout=3000)
+
+
+def _abas(pg):
+    return " ".join(pg.inner_text("#msn-abas").split())
+
+
 def _esperar_lista(pg):
     pg.wait_for_selector("#missoes-overlay:not(.hidden) .msn-cartao, #missoes-overlay:not(.hidden) .msn-vazio",
                          timeout=5000)
@@ -82,9 +93,10 @@ def test_atalho_abre_nas_ativas(pagina):
     pg.click("#sb-atalho-missoes")
     _esperar_lista(pg)
     assert pg.inner_text("#sb-atalho-missoes .sb-atalho-conta") == "3", "o contador são as ativas"
-    abas = pg.inner_text("#msn-abas")
+    abas = _abas(pg)
     assert "Ativas 3" in abas and "Concluídas 1" in abas and "Falhadas e abandonadas 1" in abas
     assert pg.locator("#msn-lista .msn-cartao").count() == 3
+    _escolher(pg, "Escoltar a Princesa Elara")
     princesa = pg.inner_text(_cartao("Escoltar a Princesa Elara"))
     assert "2/3" in princesa and "200 po" in princesa and "Elara" in princesa
     assert not erros, erros[:3]
@@ -121,7 +133,7 @@ def test_marcar_objetivo_e_avisar_o_mestre_ao_fechar(pagina):
     pg.wait_for_function(
         "() => /1\\/1/.test(document.getElementById('sb-missao').textContent)", timeout=5000)
 
-    pg.click("#missoes-overlay .lcl-fechar")
+    pg.click("#missoes-overlay .lcl-close")
     pg.wait_for_function("() => window.__enviados.length === 1", timeout=5000)
     aviso = pg.evaluate("() => window.__enviados[0]")
     assert aviso.startswith("[MISSÕES ATUALIZADAS NA TELA]")
@@ -130,7 +142,7 @@ def test_marcar_objetivo_e_avisar_o_mestre_ao_fechar(pagina):
     # Reabrir e fechar sem mexer não manda nada.
     pg.evaluate("() => window.Missoes._abrir('')")
     _esperar_lista(pg)
-    pg.click("#missoes-overlay .lcl-fechar")
+    pg.click("#missoes-overlay .lcl-close")
     pg.wait_for_timeout(600)
     assert pg.evaluate("() => window.__enviados.length") == 1
     assert not erros, erros[:3]
@@ -166,7 +178,7 @@ def test_abandonar_pede_confirmacao(pagina):
     pg.click(botao)
     pg.wait_for_function("() => document.querySelectorAll('#msn-lista .msn-cartao').length === 2",
                          timeout=5000)
-    assert "Falhadas e abandonadas 2" in pg.inner_text("#msn-abas")
+    assert "Falhadas e abandonadas 2" in _abas(pg)
 
 
 # ---------------------------------------------------------------------------
@@ -176,6 +188,7 @@ def test_abandonar_pede_confirmacao(pagina):
 def _editar(pg, titulo):
     pg.evaluate("() => window.Missoes._abrir('')")
     _esperar_lista(pg)
+    _escolher(pg, titulo)
     pg.click(f"{_cartao(titulo)} .msn-editar")
     pg.wait_for_selector("#msn-ed-titulo", timeout=5000)
 
@@ -235,9 +248,9 @@ def test_criar_missao_propria_e_avisar_o_mestre_ao_fechar(pagina):
     pg.wait_for_selector(cartao, timeout=5000)
     assert "Perguntar na taverna" in pg.inner_text(cartao)
     assert pg.locator(f"{cartao} .msn-objetivo").count() == 2
-    assert "Ativas 4" in pg.inner_text("#msn-abas")
+    assert "Ativas 4" in _abas(pg)
 
-    pg.click("#missoes-overlay .lcl-fechar")
+    pg.click("#missoes-overlay .lcl-close")
     pg.wait_for_function("() => window.__enviados.length === 1", timeout=5000)
     aviso = pg.evaluate("() => window.__enviados[0]")
     assert "criou a missão 'Achar um mestre de armas'" in aviso, aviso
@@ -283,11 +296,29 @@ def test_nova_missao_nao_bate_no_fechar_nem_nas_abas(pagina):
 
     for outro in caixas[1:]:
         assert not encostam(nova, outro), (nova, outro)
-    # E está dentro do cabeçalho.
-    cab = pg.evaluate("""() => { const r = document.querySelector('#msn-frame .lcl-header')
+    # E fica na coluna das missões, embaixo da última, à vista.
+    col = pg.evaluate("""() => { const r = document.querySelector('#msn-frame .msn-esq')
         .getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom}; }""")
-    assert cab["l"] <= nova["l"] and nova["r"] <= cab["r"] + 1, (nova, cab)
-    assert cab["t"] <= nova["t"] and nova["b"] <= cab["b"] + 1, (nova, cab)
+    assert col["l"] - 1 <= nova["l"] and nova["r"] <= col["r"] + 1, (nova, col)
+    assert col["t"] - 1 <= nova["t"] and nova["b"] <= col["b"] + 1, (nova, col)
+
+
+def test_escolher_outra_missao_troca_a_estrada(pagina):
+    """Uma missão aberta por vez: os passos dela, o próximo marcado e a recompensa no fim."""
+    pg, erros = pagina
+    pg.evaluate("() => window.Missoes._abrir('')")
+    _esperar_lista(pg)
+    _escolher(pg, "Escoltar a Princesa Elara")
+    assert pg.locator("#msn-lista .msn-sel").count() == 1
+    estrada = f"{_cartao('Escoltar a Princesa Elara')} .msn-estrada"
+    assert pg.is_visible(estrada)
+    assert pg.locator(f"{estrada} .msn-objetivo").count() == 3
+    assert pg.locator(f"{estrada} .msn-feito").count() == 2
+    assert "200 po" in pg.inner_text(estrada)
+    _escolher(pg, "A dívida de Torbin")
+    assert pg.is_hidden(estrada)
+    assert pg.locator("#msn-lista .msn-sel").count() == 1
+    assert not erros, erros[:3]
 
 
 def test_recusa_no_formulario_novo_nao_apaga_o_que_foi_escrito(pagina):

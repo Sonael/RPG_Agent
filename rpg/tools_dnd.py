@@ -11177,6 +11177,13 @@ def _ataque_da_ficha(char: dict, arma: str) -> dict:
     }
 
 
+def _vida_e_mana(char: dict) -> dict:
+    s = char.get("sheet") or {}
+    return {"nome": char.get("name", ""),
+            "vida": int(s.get("vida_atual", 0) or 0), "vida_max": int(s.get("vida_max", 0) or 0),
+            "mana": int(s.get("mana_atual", 0) or 0), "mana_max": int(s.get("mana_max", 0) or 0)}
+
+
 def hero_snapshot(char_name: str = "") -> dict:
     """Ficha de leitura de um membro do grupo para a tela (JSON-serializável)."""
     grupo = _grupo_com_ficha()
@@ -11185,6 +11192,8 @@ def hero_snapshot(char_name: str = "") -> dict:
         alvo = next((c for c in grupo
                      if _norm_txt(c.get("name", "")) == _norm_txt(char_name)), None)
     base = {"tem_personagem": bool(alvo), "grupo": [c.get("name", "") for c in grupo],
+            # Vida e mana de cada um, para a coluna do grupo.
+            "vidas": [_vida_e_mana(c) for c in grupo],
             "personagem": None}
     if not alvo:
         return base
@@ -11703,6 +11712,8 @@ def inventory_snapshot(char_name: str = "") -> dict:
                      if _norm_txt(c.get("name", "")) == _norm_txt(char_name)), None)
     alvo = alvo or (grupo[0] if grupo else None)
     base = {"tem_personagem": bool(alvo), "grupo": [c.get("name", "") for c in grupo],
+            # As moedas e o peso de cada um, para saber com quem dividir a carga.
+            "bolsas": [_bolsa_e_carga(c) for c in grupo],
             "personagem": None}
     if not alvo:
         return base
@@ -11761,6 +11772,7 @@ def inventory_snapshot(char_name: str = "") -> dict:
         itens.append({
             "nome": nome, "qtd": qtd, "descricao": it.get("descricao", ""),
             "peso": round(peso, 2), "peso_total": round(peso * qtd, 2),
+            "ficha": _itens.ficha(nome),
             "custom": bool(it.get("custom")),
             # O nome oficial, em português, só depois de identificado.
             "nome_srd": ((it.get("srd") or {}).get("nome") or "") if it.get("identificado") else "",
@@ -12615,6 +12627,27 @@ def _linha_de_venda(char: dict, item: dict, loja: dict) -> dict | None:
     }
 
 
+def _bolsa_e_carga(char: dict) -> dict:
+    """As moedas e o peso de um personagem, como a loja e a mochila mostram."""
+    sh = char.get("sheet") or {}
+    estado, carga, cap = _estado_de_carga(char)
+    return {
+        "nome":    char.get("name", ""),
+        "ouro":    int(sh.get("ouro", 0) or 0),
+        "prata":   int(sh.get("prata", 0) or 0),
+        "cobre":   int(sh.get("cobre", 0) or 0),
+        "platina": int(sh.get("platina", 0) or 0),
+        "electro": int(sh.get("electro", 0) or 0),
+        "bolsa_em_cobre": _cobre_total(sh),
+        "bolsa_texto":  _fmt_pc(_cobre_total(sh)),
+        "carga":        round(carga, 1),
+        "capacidade":   round(cap, 1),
+        "carga_leve":   round(cap / 3, 1),
+        "carga_pesada": round(cap * 2 / 3, 1),
+        "estado_carga": estado,
+    }
+
+
 def shop_snapshot(shop_name: str = "", buyer: str = "") -> dict:
     """Estado completo da loja para a tela (JSON-serializável)."""
     from rpg import locais as _locais
@@ -12648,31 +12681,21 @@ def shop_snapshot(shop_name: str = "", buyer: str = "") -> dict:
     if not comprador:
         comprador = grupo[0] if grupo else None
 
-    dados_comprador, inventario = None, []
+    dados_comprador, inventario, sem_avaliacao = None, [], []
     if comprador:
-        sh = comprador.get("sheet") or {}
-        estado, carga, cap = _estado_de_carga(comprador)
-        dados_comprador = {
-            "nome":   comprador.get("name", ""),
-            "ouro":   int(sh.get("ouro", 0) or 0),
-            "prata":  int(sh.get("prata", 0) or 0),
-            "cobre":  int(sh.get("cobre", 0) or 0),
-            "platina": int(sh.get("platina", 0) or 0),
-            "electro": int(sh.get("electro", 0) or 0),
-            "bolsa_em_cobre": _cobre_total(sh),
-            "bolsa_texto": _fmt_pc(_cobre_total(sh)),
-            "carga":      round(carga, 1),
-            "capacidade": round(cap, 1),
-            "carga_leve": round(cap / 3, 1),
-            "carga_pesada": round(cap * 2 / 3, 1),
-            "estado_carga":   estado,
-        }
+        dados_comprador = _bolsa_e_carga(comprador)
         if escolhida:
             for it in (comprador.get("inventario") or []):
                 if isinstance(it, dict):
                     linha = _linha_de_venda(comprador, it, escolhida)
                     if linha:
+                        equip = (comprador.get("sheet") or {}).get("equipamentos") or {}
+                        linha["no_corpo"] = min(len(_slots_ocupados_por(equip, linha["nome"])),
+                                                linha["qtd"])
+                        linha["ficha"] = _itens.ficha(linha["nome"])
                         inventario.append(linha)
+                    elif it.get("nome"):
+                        sem_avaliacao.append(it["nome"])
 
     estoque = []
     if escolhida:
@@ -12697,6 +12720,7 @@ def shop_snapshot(shop_name: str = "", buyer: str = "") -> dict:
                 # SRD, e o próprio gerador põe na loja do templo e na arcana.
                 "custom":    not (_itens.comum(i["nome"]) or _itens.magico(i["nome"])
                                   or _magia_do_pergaminho(i["nome"])),
+                "ficha":     _itens.ficha(i["nome"]),
             })
 
     return {
@@ -12730,9 +12754,13 @@ def shop_snapshot(shop_name: str = "", buyer: str = "") -> dict:
         "lojas":     [{"nome": l.get("nome", ""), "local": l.get("local", "")}
                       for l in lojas.values()],
         "grupo":     [c.get("name", "") for c in grupo],
+        # A bolsa e a carga de cada um: a tela mostra o grupo lado a lado.
+        "bolsas":    [_bolsa_e_carga(c) for c in grupo],
         "comprador": dados_comprador,
         "estoque":   estoque,
         "inventario": inventario,
+        # O que ele carrega e esta loja não sabe quanto vale.
+        "sem_avaliacao": sem_avaliacao,
         "local_atual": local,
         # A tela guarda este número ao abrir e, ao encerrar, pede o resumo do
         # que foi negociado depois dele (shop_recap_payload).
@@ -14509,12 +14537,26 @@ def next_turn() -> str:
     return "Todos os personagens estão fora de combate.\nCombate encerrado automaticamente."
 
 
+# O que o cartão da tela tática desenha de cada um depois que a luta acabou.
+_NO_QUADRO_FINAL = ("name", "status", "is_party", "lado", "zona", "hp", "hp_max", "hp_temp", "mp", "mp_max",
+                    "ca", "nivel", "classe", "condicoes", "condicoes_turnos", "is_current")
+
+
 def end_combat() -> str:
     """
     Encerra o combate atual, limpa a ordem de iniciativa e desativa o rastreador de turnos.
     Chame após a derrota de todos os inimigos ou fuga do combate.
     """
     cs = memory.campaign.get("combat_state", {})
+    # O último retrato do campo, antes de a ordem ser apagada: sem ele a tela
+    # recebia o golpe final com o campo vazio, não havia peça para animar, e o
+    # resultado abria por cima sem ninguém ver o que aconteceu.
+    if isinstance(cs.get("result"), dict) and cs.get("initiative_order"):
+        _fim = combat_snapshot()
+        cs["result"]["quadro"] = {
+            **{k: _fim[k] for k in ("order", "turn_index", "current", "round", "zonas", "zona_desc", "zonas_efeito")},
+            "combatants": [{k: c.get(k) for k in _NO_QUADRO_FINAL if k in c} for c in _fim["combatants"]],
+        }
     _log_combat_event("combat_end", msg="Combate encerrado")
     from rpg import criaturas
     criaturas.limpar(fim_do_combate=True)
@@ -19354,6 +19396,12 @@ def combat_snapshot() -> dict:
             snap["is_current"] = (order.index(nm) == idx) if nm in order else False
             combatants.append(snap)
     current = order[idx] if order else ""
+    resultado = cs.get("result")
+    quadro = {}
+    if isinstance(resultado, dict):
+        # A luta acabou e a ordem já foi apagada: vale o último retrato dela.
+        quadro = (resultado.get("quadro") or {}) if not cs.get("is_active") and not order else {}
+        resultado = {k: v for k, v in resultado.items() if k != "quadro"}
     return {
         "combat_mode": "tela",          # o único modo de combate
         "is_active":   bool(cs.get("is_active")),
@@ -19378,11 +19426,12 @@ def combat_snapshot() -> dict:
                              for k in ("npc", "quem", "chave", "nome", "texto")}
                             if cs.get("reacao_pendente") else None),
         "log":         list(cs.get("log", []) or [])[-60:],
-        "result":      cs.get("result"),   # painel de fim (None até acabar)
+        "result":      resultado,          # painel de fim (None até acabar)
         "turn_economy": dict(cs.get("turn_economy") or
                              {"acao_usada": False, "bonus_usada": False,
                               "movimento_usado": False}),
         "alcance":     _alcance_do_turno(current) if cs.get("is_active") else {},
+        **quadro,
     }
 
 

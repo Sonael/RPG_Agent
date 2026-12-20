@@ -71,15 +71,20 @@
                   aria-label="Fechar"
                   title="Fechar — as escolhas continuam pendentes">✕</button>
           <h1 class="lvl-title">A Ascensão <span id="lvl-quem">—</span></h1>
-          <div id="lvl-sub" class="lvl-sub"></div>
-          <div class="lvl-xp">
-            <div class="lvl-xp-barra"><div id="lvl-xp-fill" class="lvl-xp-fill"></div></div>
-            <div id="lvl-xp-num" class="lvl-xp-num"></div>
-          </div>
         </header>
 
-        <div id="lvl-atributos" class="lvl-atributos"></div>
-        <div id="lvl-corpo" class="lvl-corpo"></div>
+        <div class="tl-corpo">
+          <aside class="tl-esq">
+            <div id="lvl-quens"></div>
+            <div id="lvl-sub" class="lvl-sub"></div>
+            <div class="lvl-xp">
+              <div class="lvl-xp-barra"><div id="lvl-xp-fill" class="lvl-xp-fill"></div></div>
+              <div id="lvl-xp-num" class="lvl-xp-num"></div>
+            </div>
+            <div id="lvl-atributos" class="lvl-atributos"></div>
+          </aside>
+          <div id="lvl-corpo" class="lvl-corpo tl-painel"></div>
+        </div>
 
         <div class="lvl-rodape">
           <div id="lvl-msg" class="lvl-msg"></div>
@@ -94,7 +99,7 @@
       pill.id = 'lvl-reopen';
       pill.className = 'hidden';
       pill.onclick = () => window.LevelUp._abrir();
-      document.body.appendChild(pill);
+      (document.getElementById('neste-lugar') || document.body).appendChild(pill);
     }
   }
 
@@ -266,16 +271,13 @@
     }
 
     const grupo = _last.grupo || [];
-    q('lvl-quem').textContent = `— ${p.nome}`;
+    q('lvl-quem').textContent = p.nome;
+    window.Mesa.placa(document.querySelector('#lvl-frame .lvl-title'), p.nome);
+    q('lvl-quens').innerHTML = window.Mesa.quens(grupo, p.nome, 'window.LevelUp._trocar', 'lvl-quem-sel',
+      n => ((_last.devendo || []).includes(n) ? 'escolha pendente' : 'nada pendente'));
+    window.Mesa.mostrarEscolhido(q('lvl-quens').querySelector('.tl-quens'));
     q('lvl-sub').innerHTML =
-      (grupo.length > 1
-        ? `<select class="lvl-quem-sel" aria-label="Personagem"
-                   onchange="window.LevelUp._trocar(this.value)">`
-          + grupo.map(n => `<option value="${esc(n)}" ${n === p.nome ? 'selected' : ''}>`
-                         + `${esc(n)}${(_last.devendo || []).includes(n) ? ' (pendente)' : ''}</option>`).join('')
-          + `</select>`
-        : '')
-      + `<span class="lvl-classe">${esc(p.classe)} · nível <b data-num="lvl:${esc(p.nome)}:nivel">${p.nivel}</b>`
+      `<span class="lvl-classe">${esc(p.classe)} · nível <b data-num="lvl:${esc(p.nome)}:nivel">${p.nivel}</b>`
       + ` · CA ${p.ca} · PV ${p.vida_max} · prof. +${p.proficiencia}</span>`;
 
     q('lvl-xp-fill').style.width = `${p.xp_pct}%`;
@@ -290,7 +292,7 @@
     // que subiram contam até o valor novo.
     const antes = _pendenciasAntes[p.nome];
     _pendenciasAntes[p.nome] = pend.length;
-    if (antes !== undefined && pend.length < antes && window.destacar) window.destacar(q('lvl-frame'), 'lvl-escolha-feita');
+    if (antes !== undefined && pend.length < antes && window.Anim) window.Anim.escolheu(q('lvl-frame'));
     if (window.animarNumeros) window.animarNumeros(q('levelup-overlay'));
 
     // Sem incremento pendente, o rascunho não pode sobreviver. Depois de
@@ -304,7 +306,7 @@
     if (!pend.length) {
       q('lvl-corpo').innerHTML = `
         <div class="lvl-vazio">
-          <div class="lvl-ok">✓</div>
+          <div class="lvl-ok">${window.Mesa.icone('certo', 44)}</div>
           Nada pendente para ${esc(p.nome)}.
           <small>As escolhas aparecem aqui quando um nível novo as concede.</small>
         </div>`;

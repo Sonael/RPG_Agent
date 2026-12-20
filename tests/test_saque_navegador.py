@@ -126,13 +126,21 @@ def test_concluir_poe_nas_fichas_e_avisa_o_mestre(navegador):
     pg, erros = navegador()
     pg.click(f"{_item('Poção de Cura')} .lot-btn-dar[data-para='Stelar']")
     _esperar_msg(pg, "para Stelar")
+    # O servidor demora: o botão diz que está guardando e não aceita outro toque.
+    pg.evaluate("() => { const f = window.authFetch; window.__solta = null;"
+                " window.authFetch = async (u, o) => { if (/loot.action/.test(u))"
+                " await new Promise(r => { window.__solta = r; }); return f(u, o); }; }")
     pg.click("#lot-concluir")
+    pg.wait_for_selector("#lot-concluir.guardando[aria-busy='true']:disabled", timeout=3000)
+    assert "Guardando nas mochilas" in pg.inner_text("#lot-concluir")
+    assert pg.is_visible("#loot-overlay")
+    pg.evaluate("() => window.__solta()")
     pg.wait_for_selector("#loot-overlay", state="hidden", timeout=5000)
     pg.wait_for_function("() => window.__enviado !== null", timeout=5000)
 
     enviado = pg.evaluate("() => window.__enviado")
     assert enviado.startswith("[SAQUE RESOLVIDO NA TELA]")
-    assert "Stelar: Poção de Cura" in enviado and "Ficaram para trás" in enviado
+    assert "Stelar: 2x Poção de Cura" in enviado and "Ficaram para trás" in enviado
     mochila = pg.evaluate(
         "async () => (await (await authFetch((window.API || '') + "
         "'/api/inventory/state?personagem=Stelar')).json()).personagem.itens.map(i => i.nome)")
@@ -169,3 +177,51 @@ def test_nao_abre_por_cima_da_ficha_do_heroi(navegador):
 
     pg.evaluate("() => window.Herois._fechar()")
     pg.wait_for_selector("#loot-overlay:not(.hidden)", timeout=5000)
+
+
+def test_a_pilha_vai_inteira_ou_na_quantidade_escolhida(navegador, app_no_ar):
+    pg, erros = navegador(app_no_ar[2].SAQUE_PILHAS)
+    flecha = _item("Flecha")
+    assert pg.inner_text(f"{flecha} .lot-quantos-n") == "10"
+    for _ in range(3):
+        pg.click(f"{flecha} .lot-passo[data-d='-1']")
+    pg.click(f"{flecha} .lot-btn-dar[data-para='Helena']")
+    _esperar_msg(pg, "Flecha ×7 para Helena")
+    assert "3 de 10 no chão" in pg.inner_text(flecha)
+    assert pg.inner_text(f"{flecha} .lot-quantos-n") == "3", "o que resta volta a ir inteiro"
+    pg.click(f"{flecha} .lot-btn-dar[data-para='Stelar']")
+    _esperar_msg(pg, "Flecha ×3 para Stelar")
+    assert "tudo distribuído" in pg.inner_text(flecha)
+
+    pg.click(f"{_cartao('Helena')} .lot-btn-devolver")
+    _esperar_msg(pg, "voltou para o chão")
+    assert "7 de 10 no chão" in pg.inner_text(flecha), "devolver tira a pilha inteira"
+    assert not erros, erros[:3]
+
+
+def test_o_monte_inteiro_de_uma_vez(navegador, app_no_ar):
+    pg, erros = navegador(app_no_ar[2].SAQUE_PILHAS)
+    pg.click("#lot-lote .lot-btn-dar[data-para='Natasha']")
+    _esperar_msg(pg, "21 itens para Natasha")
+    assert "10x Flecha" in pg.inner_text(_cartao("Natasha"))
+    assert pg.is_hidden("#lot-lote"), "não sobrou nada para dar"
+    assert pg.inner_text("#lot-concluir").lower() == "concluir divisão"
+    assert not erros, erros[:3]
+
+
+def test_repartir_entre_todos(navegador, app_no_ar):
+    pg, _ = navegador(app_no_ar[2].SAQUE_PILHAS)
+    pg.click("#lot-lote .lot-repartir-tudo")
+    _esperar_msg(pg, "21 itens repartidos entre 3 pessoas")
+    for nome in ("Helena", "Stelar", "Natasha"):
+        assert "Cimitarra" in pg.inner_text(_cartao(nome))
+
+
+def test_falha_ao_concluir_devolve_o_botao(navegador):
+    pg, _ = navegador()
+    pg.evaluate("() => { const f = window.authFetch; window.authFetch = (u, o) =>"
+                " /loot.action/.test(u) ? Promise.reject(new Error('rede')) : f(u, o); }")
+    pg.click("#lot-concluir")
+    _esperar_msg(pg, "Falha de conexão")
+    assert pg.is_enabled("#lot-concluir") and "Concluir" in pg.text_content("#lot-concluir")
+    assert pg.is_visible("#loot-overlay")

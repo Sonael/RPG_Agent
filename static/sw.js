@@ -18,7 +18,7 @@
  */
 // Subir o nome descarta o cache antigo de quem já tem o SW (activate apaga
 // os outros). O ?v= dos scripts já vem do conteúdo (server._com_versoes).
-const CACHE = "rpg-agent-v3";
+const CACHE = "rpg-agent-v7";
 
 // Quanto esperar pela rede numa navegação antes de mostrar a tela de
 // despertar. O servidor quente devolve o HTML em <1s; 4.5s evita falsos
@@ -30,6 +30,10 @@ const NAV_TIMEOUT_MS = 4500;
 const PRECACHE = [
   "/offline.html",
   "/static/css/style.css",
+  "/static/css/tabuleiro.css",
+  "/static/css/temas.css",
+  "/static/css/tabuleiro-editores.css",
+  "/static/css/animacoes.css",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
   "/static/icons/apple-touch-icon.png",

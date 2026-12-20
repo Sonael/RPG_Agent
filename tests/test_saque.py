@@ -170,3 +170,44 @@ def test_rotas(grupo):
                                          json={"action": "dar", "item": "Adaga", "char": "Lyra"}):
         corpo = server.loot_action_route.__wrapped__().get_json()
     assert corpo["ok"] is True
+
+
+def test_dar_tudo_e_repartir(grupo):
+    """Dar dez flechas eram dez toques, cada um esperando o servidor."""
+    saque.offer_loot("Flecha:10; Adaga:3; Cota de Malha", gold=0, source="os goblins")
+    vivos = [c["name"] for c in saque._vivos()]
+    assert len(vivos) >= 2
+
+    r = saque.loot_action("repartir", item="Flecha")
+    flecha = next(i for i in r["snapshot"]["saque"]["itens"] if i["nome"] == "Flecha")
+    assert r["ok"] and flecha["sobra"] == 0
+    partes = [flecha["divisao"].get(n, 0) for n in vivos]
+    assert sum(partes) == 10 and max(partes) - min(partes) <= 1
+
+    r = saque.loot_action("dar_tudo", char=vivos[0])
+    assert r["ok"] and r["snapshot"]["saque"]["sobrando"] == 0
+    leva = next(p for p in r["snapshot"]["grupo"] if p["nome"] == vivos[0])["recebe"]
+    assert {i["nome"]: i["qtd"] for i in leva}["Adaga"] == 3
+
+    assert saque.loot_action("repartir")["message"].startswith("Aviso: Não sobrou nada")
+    assert saque.loot_action("dar_tudo", item="Espada que não há", char=vivos[0])["message"].startswith("Erro:")
+
+
+def test_dar_tudo_recusa_quem_nao_leva_e_nao_mexe_em_nada(grupo):
+    saque.offer_loot("Flecha:10", gold=0, source="os goblins")
+    r = saque.loot_action("dar_tudo", char="Ninguém")
+    assert not r["ok"] and r["snapshot"]["saque"]["sobrando"] == 10
+
+
+def test_repartir_poe_o_peso_em_quem_esta_mais_leve(grupo):
+    vivos = saque._vivos()
+    cheio, leve = vivos[0], vivos[1]
+    for c in vivos:
+        c["sheet"]["forca"] = 10
+        c["inventario"] = []
+    cheio["inventario"] = [{"nome": "Baú de ferro", "qtd": 1, "peso": 30}]
+    for outro in vivos[2:]:
+        outro["inventario"] = [{"nome": "Baú de ferro", "qtd": 1, "peso": 30}]
+    saque.offer_loot("Cota de Malha", gold=0, source="os goblins")
+    r = saque.loot_action("repartir")
+    assert r["snapshot"]["saque"]["itens"][0]["divisao"] == {leve["name"]: 1}

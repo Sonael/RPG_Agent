@@ -105,6 +105,58 @@ def test_alvo_de_outra_zona_aparece_fora_de_alcance(abrir_jogo):
     assert not erros, erros[:3]
 
 
+def _zona_de(pg, nome):
+    return pg.evaluate("""async (n) => { const s = await (await authFetch((window.API || '')
+        + '/api/combat/state')).json(); return (s.combatants || []).find(c => c.name === n).zona; }""", nome)
+
+
+def test_mover_tocando_na_zona_do_mapa(abrir_jogo):
+    """Como no ataque: o alvo está no mapa, e é nele que se toca."""
+    abrir, cap = abrir_jogo
+    pg, erros = abrir(copy.deepcopy(cap.COMBATE_ZONAS))   # Stelar no Pátio
+    assert pg.locator(".cbt-zona-ir").count() == 0, "fora do Mover a zona não é botão"
+
+    pg.evaluate("() => window.Combat._sel('move')")
+    assert pg.locator(".cbt-zona-ir").count() == 2
+    assert "cbt-zona-ir" not in pg.get_attribute(".cbt-zona-aqui", "class")
+    assert "Victoria" in pg.get_attribute(".cbt-zona[data-zona='Sacada']", "aria-label")
+
+    pg.evaluate("() => window.Combat._cancel()")
+    assert pg.locator(".cbt-zona-ir, .cbt-zona-convite, .cbt-movendo").count() == 0
+
+    # O toque vale mesmo em cima de quem já está lá (a Helena, no Portão).
+    pg.evaluate("() => window.Combat._sel('move')")
+    c = pg.locator(".cbt-card[data-nome='Helena'] .cbt-ficha").bounding_box()
+    pg.mouse.click(c["x"] + c["width"] / 2, c["y"] + c["height"] / 2)
+    pg.wait_for_function("() => /Portão/.test(document.querySelector('.cbt-zona-aqui')?.dataset.zona || '')",
+                         timeout=8000)
+    assert _zona_de(pg, "Stelar") == "Portão"
+    assert pg.locator(".cbt-zona-ir").count() == 0
+    assert not erros, erros[:3]
+
+
+def test_mover_pela_zona_com_o_teclado(abrir_jogo):
+    abrir, cap = abrir_jogo
+    pg, erros = abrir(copy.deepcopy(cap.COMBATE_ZONAS))
+    pg.evaluate("() => window.Combat._sel('move')")
+    pg.focus(".cbt-zona[data-zona='Sacada']")
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => document.querySelector('.cbt-zona-aqui')?.dataset.zona === 'Sacada'",
+                         timeout=8000)
+    assert _zona_de(pg, "Stelar") == "Sacada"
+    assert not erros, erros[:3]
+
+
+def test_mover_tocando_na_zona_no_celular(abrir_jogo):
+    abrir, cap = abrir_jogo
+    pg, _ = abrir(copy.deepcopy(cap.COMBATE_ZONAS))
+    pg.set_viewport_size({"width": 390, "height": 844})
+    pg.evaluate("() => window.Combat._sel('move')")
+    pg.click(".cbt-zona[data-zona='Portão']")
+    pg.wait_for_function("() => document.querySelector('.cbt-zona-aqui')?.dataset.zona === 'Portão'",
+                         timeout=8000)
+
+
 def test_seletor_aberto_nao_corta_o_titulo_do_turno(abrir_jogo):
     """
     O seletor não cabe no painel de ação e ele rola por dentro. O título
@@ -112,10 +164,12 @@ def test_seletor_aberto_nao_corta_o_titulo_do_turno(abrir_jogo):
     topo do painel, inteiro e por cima dos cartões.
 
     Com as linhas compactas da tela nova, o seletor de alvo da espada cabe
-    sem rolar; quem rola é a folha de habilidades de uma conjuradora.
+    sem rolar; quem rola é a folha de habilidades de uma conjuradora, e no
+    celular: no desktop ela abre numa grade, ao lado do título.
     """
     abrir, cap = abrir_jogo
     pg, erros = abrir(copy.deepcopy(cap.COMBATE_MAGIAS))
+    pg.set_viewport_size({"width": 390, "height": 740})
 
     pg.evaluate("() => window.Combat._sel('ability')")
     pg.wait_for_selector("#cbt-targets .cbt-hab")
@@ -165,3 +219,65 @@ def test_diario_do_estado_de_exemplo_cita_a_arma_equipada():
     ataques = [e["msg"] for e in cap.COMBATE_ATIVO["combat_state"]["log"]
                if e.get("actor") == "Stelar" and e.get("type") == "attack"]
     assert ataques and all(arma in m for m in ataques), ataques
+
+
+def _golpe_final(cap):
+    """Stelar ao lado da Victoria, que está por um fio."""
+    estado = copy.deepcopy(cap.COMBATE_ZONAS)
+    estado["combat_state"]["posicoes"].update({"stelar": "Sacada", "victoria": "Sacada"})
+    estado["characters"].setdefault("victoria", {}).setdefault("sheet", {}).update(vida_atual=1, ca=1)
+    return estado
+
+
+VIGIA = """() => {
+  window.__fim = []; const ini = performance.now();
+  const olhar = () => {
+    const painel = document.getElementById('cbt-end-overlay');
+    window.__fim.push({ t: performance.now() - ini, aberto: !painel.classList.contains('hidden'),
+      pecas: document.querySelectorAll('#combat-overlay .cbt-card[data-nome]').length,
+      caida: !!document.querySelector(".cbt-card[data-nome='Victoria'].cbt-out"),
+      decidida: /decidida/.test(document.getElementById('cbt-action-title').textContent),
+      faixa: document.getElementById('cbt-faixa').textContent });
+    if (window.__fim.length < 400) setTimeout(olhar, 40);
+  };
+  olhar();
+}"""
+
+
+@pytest.mark.parametrize("animacoes", ["ligadas", "desligadas"])
+def test_o_golpe_final_aparece_antes_do_resultado(abrir_jogo, animacoes, monkeypatch):
+    # O servidor roda neste processo: com o dado no máximo, o golpe acerta. No
+    # 1 natural ele errava, a vez passava adiante e o teste esperava à toa.
+    monkeypatch.setattr("random.randint", lambda a, b: b)
+    abrir, cap = abrir_jogo
+    pg, erros = abrir(_golpe_final(cap))
+    pg.evaluate("(v) => localStorage.setItem('rpg_animacoes', v)", animacoes)
+    pg.reload(wait_until="networkidle")
+    pg.wait_for_selector("#combat-overlay:not(.hidden) #cbt-buttons button", timeout=8000)
+    pg.wait_for_timeout(2600)               # a abertura do combate
+    pg.evaluate(VIGIA)
+    pg.evaluate("() => window.Combat._act({action: 'attack', actor: 'Stelar', target: 'Victoria'})")
+    pg.wait_for_selector("#cbt-end-overlay:not(.hidden)", timeout=15000)
+    quadros = pg.evaluate("() => window.__fim")
+    vendo = [q for q in quadros if q["decidida"] and not q["aberto"]]
+    assert vendo, "o resultado abriu junto com o golpe"
+    assert vendo[-1]["t"] - vendo[0]["t"] > 1200, "não deu tempo de ver"
+    assert all(q["pecas"] == 4 for q in vendo), "o campo esvaziou antes do resultado"
+    assert vendo[-1]["caida"], "a queda não apareceu"
+    assert "encerrado" not in vendo[-1]["faixa"] and "decidido" not in vendo[-1]["faixa"]
+    assert not erros, erros[:3]
+
+    # Outra leitura do mesmo fim não pisca nem refaz o painel aberto.
+    pg.evaluate("() => { window.__modal = document.querySelector('.cbt-end-modal'); return window.Combat.sync(); }")
+    assert pg.is_visible("#cbt-end-overlay")
+    assert pg.evaluate("() => window.__modal === document.querySelector('.cbt-end-modal')")
+
+
+def test_quem_recarrega_com_a_luta_acabada_segue_o_jogo(abrir_jogo):
+    abrir, cap = abrir_jogo
+    pg, erros = abrir(copy.deepcopy(cap.COMBATE_ZONAS))
+    pg.evaluate("() => window.Combat._act({action: 'end', actor: 'Stelar'})")
+    pg.wait_for_selector("#cbt-end-overlay:not(.hidden)", timeout=3000)   # encerrou no botão: sem espera
+    pg.evaluate("() => window.Combat._closeOnly()")
+    assert pg.is_hidden("#combat-overlay")
+    assert not erros, erros[:3]

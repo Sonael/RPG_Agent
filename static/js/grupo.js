@@ -34,13 +34,16 @@
         <header class="lcl-header">
           <button class="lcl-close" onclick="window.Grupo._fechar()" aria-label="Fechar" title="Fechar">✕</button>
           <h1 class="lcl-title" id="grp-titulo">O Grupo</h1>
-          <div id="grp-hora" class="grp-hora"></div>
         </header>
 
-        <section id="grp-resumo" class="grp-resumo" aria-label="Resumo do grupo"></section>
-
-        <div class="grp-corpo">
-          <div id="grp-cartoes" class="grp-cartoes"></div>
+        <div class="tl-corpo">
+          <aside class="tl-esq">
+            <div id="grp-hora" class="grp-hora"></div>
+            <section id="grp-resumo" class="grp-resumo" aria-label="Resumo do grupo"></section>
+          </aside>
+          <div class="grp-corpo">
+            <div id="grp-cartoes" class="grp-cartoes"></div>
+          </div>
         </div>
 
         <div class="lcl-rodape">
@@ -117,6 +120,7 @@
       <article class="grp-cartao grp-cartao-sem-ficha${p.morto ? ' grp-cartao-morto' : ''}"
                data-nome="${esc(p.nome)}">
         <header class="grp-cartao-cabeca">
+          ${window.Mesa.rosto(p.nome)}
           <button class="grp-nome" onclick="window.Grupo._tela('${nome}','personagem')"
                   title="Abrir a ficha do personagem">${esc(p.nome)}</button>
           <span class="grp-sub">${esc(p.papel || 'sem ficha de regras')}</span>
@@ -142,6 +146,7 @@
       <article class="grp-cartao${h.morto ? ' grp-cartao-morto' : ''}${h.precisa.length ? ' grp-cartao-precisa' : ''}"
                data-nome="${esc(h.nome)}">
         <header class="grp-cartao-cabeca">
+          ${window.Mesa.rosto(h.nome)}
           <button class="grp-nome" onclick="window.Grupo._tela('${nome}','ficha')" title="Abrir a ficha">${esc(h.nome)}</button>
           <span class="grp-sub">${esc(maiuscula(h.classe))} · nível ${h.nivel} · CA ${h.ca}</span>
           ${nivel}

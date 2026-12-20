@@ -594,6 +594,10 @@ def list_campaigns(user_id: str) -> list[dict]:
     """
     Lista todas as campanhas de um usuário com metadados resumidos.
     """
+    # Importado aqui: a vitrine lê as regras de gênero de memory, que importa
+    # este módulo.
+    from rpg import vitrine
+
     result = (
         _scoped_select(user_id, "name, data")
         .order("updated_at", desc=True)
@@ -617,6 +621,9 @@ def list_campaigns(user_id: str) -> list[dict]:
             # `or` para a campanha ainda no formato antigo.
             "has_history": bool(d.get("_n_historico")
                                 or d.get("conversation_history")),
+            # Gênero, grupo, hora do mundo, missão e último acontecimento:
+            # sai do mesmo data, sem consulta a mais.
+            **vitrine.resumo(d),
         })
     return out
 

@@ -69,9 +69,6 @@
     recolher: '<polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>',
     aviso: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>'
       + '<line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
-    sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4'
-      + 'M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-    lua: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
   };
 
   const ehDnd = () => _mem.dnd_mode === true || _mem.campaign_type === 'dnd';
@@ -85,11 +82,15 @@
     { id: 'missoes', rotulo: 'Missões', dica: 'O livro de missões' },
     { id: 'mapa', rotulo: 'Mapa', dica: 'Os lugares e quem está onde' },
     { id: 'diario', rotulo: 'Diário', dica: 'A história, capítulo a capítulo' },
-    { id: 'personagens', rotulo: 'Personagens', dica: 'Todos os personagens, com busca' },
+    { id: 'personagens', rotulo: 'Pessoas', dica: 'Todos os personagens, com busca' },
     { id: 'mochila', rotulo: 'Mochila', dica: 'O equipamento do grupo', soDnd: true },
     // Fantasia e dark fantasy: renome, companheiros, lendas, bestiário, mudanças.
     { id: 'mundo', rotulo: 'Mundo', dica: 'Renome, companheiros, lendas e bestiário', soTela: 'mundo' },
   ];
+
+  // A marca gravada no painel das telas, uma por gênero.
+  const EMBLEMA = { fantasia: 'escudo', dark_fantasy: 'caveira', romance: 'coracao', horror: 'lua',
+    misterio: 'lupa', scifi: 'nave', faroeste: 'ferradura' };
 
   // O nome e a dica de cada atalho no gênero da campanha.
   function atalho(t) {
@@ -137,27 +138,35 @@
     };
   }
 
+  // Só troca o que mudou: um turno redesenha a barra várias vezes, e trocar uma
+  // peça igual por outra cortava no meio o gesto que ela estava fazendo.
+  function desenhar(el, html) {
+    if (el._html === html && el.childElementCount) return;
+    el._html = html;
+    el.innerHTML = html;
+  }
+
   function renderAtalhos() {
     const nav = q('sb-atalhos');
     if (!nav) return;
     const conta = contadores();
     const dnd = ehDnd();
     const telas = ((_mem.campaign_config || window._campaignConfig || {}).telas) || {};
-    nav.innerHTML = TELAS.filter(t => (!t.soDnd || dnd) && (!t.soTela || telas[t.soTela]))
+    desenhar(nav, TELAS.filter(t => (!t.soDnd || dnd) && (!t.soTela || telas[t.soTela]))
       .map(atalho).map(t => {
       const c = conta[t.id];
       return `<button id="sb-atalho-${t.id}" class="sb-atalho${c ? ' sb-atalho-com-conta' : ''}" type="button" data-tela="${t.id}"
                       onclick="window.Barra.abrir('${t.id}')" title="${esc(c ? `${t.rotulo}: ${c.dica}` : t.dica)}"
                       aria-label="${esc(c ? `${t.rotulo}, ${c.dica}` : t.rotulo)}">
-        ${svg(ICONES[t.icone || t.id])}<span class="sb-atalho-rotulo">${esc(t.rotulo)}</span>
+        <span class="sb-atalho-disco">${svg(ICONES[t.icone || t.id])}</span><span class="sb-atalho-rotulo">${esc(t.rotulo)}</span>
         ${c ? `<span class="sb-atalho-conta${c.alerta ? ' sb-atalho-alerta' : ''}" data-num="sb:conta:${t.id}">${c.n}</span>` : ''}
       </button>`;
-    }).join('');
+    }).join('') + `<span class="sb-emblema" aria-hidden="true">${window.Mesa.icone(EMBLEMA[_mem.campaign_type] || 'escudo', 96)}</span>`);
 
     // Barra inferior do celular: as quatro telas mais usadas e "Mais".
     const inferior = q('barra-inferior');
     if (inferior) {
-      inferior.innerHTML = ['grupo', 'missoes', 'mapa', 'diario'].map(id => {
+      desenhar(inferior, ['grupo', 'missoes', 'mapa', 'diario'].map(id => {
         const t = atalho(TELAS.find(x => x.id === id));
         const c = conta[id];
         return `<button class="bi-botao" type="button" data-tela="${id}" onclick="window.Barra.abrir('${id}')"
@@ -167,7 +176,7 @@
       }).join('') + `
         <button id="bi-mais" class="bi-botao" type="button" data-tela="mais" aria-label="Mais: o painel da campanha"
                 onclick="window.toggleSidebar && window.toggleSidebar()">
-          <span class="bi-icone">${svg(ICONES.mais, 22)}</span><span class="bi-rotulo">Mais</span></button>`;
+          <span class="bi-icone">${svg(ICONES.mais, 22)}</span><span class="bi-rotulo">Mais</span></button>`);
     }
   }
 
@@ -180,6 +189,9 @@
     return `Dia ${relogio.dia}, ${String(Number(relogio.hora || 0)).padStart(2, '0')}h`;
   }
 
+  // O céu do disco na placa: nasce, fica alto, se põe, e vem a lua.
+  const ceuDaHora = (h) => (h < 6 || h >= 18 ? 'noite' : h < 8 ? 'alvorada' : h < 16 ? 'dia' : 'poente');
+
   function periodoDaHora(relogio) {
     const h = Number((relogio || {}).hora || 0);
     return (PERIODOS.find(([a, b]) => h >= a && h < b) || [0, 0, ''])[2];
@@ -189,25 +201,21 @@
   // undefined é "ainda não desenhou" (a primeira carga não destaca nada).
   let _ondeAntes;
 
-  // O dia virou: um sol (de manhã à tarde) ou uma lua (à noite) cruza o
-  // relógio em arco e some.
-  function astro(tempo, hora) {
-    const dia = hora >= 6 && hora < 18;
-    const el = document.createElement('span');
-    el.className = `sb-astro ${dia ? 'sb-astro-sol' : 'sb-astro-lua'}`;
-    el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = svg(ICONES[dia ? "sol" : "lua"], 20);
-    el.addEventListener('animationend', () => el.remove());
-    tempo.querySelectorAll('.sb-astro').forEach(a => a.remove());
-    tempo.appendChild(el);
-  }
-
   function renderOnde() {
     const local = _mem.current_location || '';
     const nome = q('sb-location-nome');
     if (nome) nome.textContent = local || 'Local não definido';
     const botaoLocal = q('sb-location');
     if (botaoLocal) botaoLocal.title = local ? `Ver o local: ${local}` : 'Ver o local';
+    const medalhao = q('sb-medalhao');
+    if (medalhao) {
+      const desenho = window.Mesa.doLugar(local);
+      medalhao.dataset.lugar = desenho;
+      medalhao.innerHTML = window.Mesa.icone(desenho, 30);
+    }
+    if (nome) nome.className = local.length > 30 ? 'muito-longo' : (local.length > 17 ? 'longo' : '');
+    const pai = q('sb-lugar-pai');
+    if (pai) pai.textContent = (_mem.lugar || {}).dentro_de || '';
     const cap = q('ws-chapter-num');
     if (cap) cap.textContent = _mem.chapter || 1;
     const hora = textoDaHora(_mem.relogio);
@@ -217,16 +225,28 @@
       q('sb-tempo-texto').textContent = hora;
       tempo.title = hora ? `${hora} (${periodoDaHora(_mem.relogio)}): veja quem pode descansar` : '';
     }
+    const ceu = q('sb-ceu');
+    if (ceu) {
+      const h = Number((_mem.relogio || {}).hora || 0);
+      ceu.classList.toggle('hidden', !hora);
+      ceu.classList.toggle('noite', h < 6 || h >= 18);
+      ceu.dataset.ceu = ceuDaHora(h);
+    }
     const r = _mem.relogio || {};
     const agora = { local, capitulo: _mem.chapter || 1, hora, dia: r.dia, h: Number(r.hora || 0) };
     const antes = _ondeAntes;
     _ondeAntes = agora;
     if (!antes || !window.destacar) return;
-    if (local !== antes.local) window.destacar(botaoLocal, 'sb-mudou');
+    // Lugar novo: a placa vira. Anoiteceu, amanheceu ou passou um dia: a lua ou
+    // o sol cruza a mesa. O disco da placa gira a cada céu novo.
+    const A = window.Anim;
+    if (local !== antes.local && A) A.virarPlaca();
     if (agora.capitulo !== antes.capitulo) window.destacar(cap && cap.closest('button'), 'sb-mudou');
     if (hora && antes.hora && hora !== antes.hora) {
       window.destacar(q('sb-tempo-texto'), 'sb-hora-mudou');
-      if (agora.dia !== antes.dia && window.animacoesLigadas && window.animacoesLigadas()) astro(tempo, agora.h);
+      const noite = (h) => h < 6 || h >= 18;
+      if (A && (agora.dia !== antes.dia || noite(agora.h) !== noite(antes.h))) A.passarODia(noite(agora.h));
+      if (A && ceuDaHora(agora.h) !== ceuDaHora(antes.h)) A.virarOCeu();
     }
   }
 
@@ -269,6 +289,11 @@
   function renderHerois() {
     const alvo = q('sb-herois');
     if (!alvo) return;
+    window.Mesa.grupo((_mem.party || []).map(p => p.name));
+    const rotulo = q('sb-herois-titulo');
+    if (rotulo) rotulo.textContent = window.nomeDaTela ? window.nomeDaTela('grupo', 'Grupo') : 'Grupo';
+    // Com quatro ou mais, os cartões encolhem para todos caberem sem rolar.
+    alvo.classList.toggle('cheio', (_mem.party || []).length > 3);
     let linhas;
     if (ehDnd()) {
       const herois = (_grupo && _grupo.herois) || null;
@@ -276,6 +301,7 @@
         // Primeira resposta ainda não chegou: nomes do grupo, sem números.
         linhas = (_mem.party || []).map(p => `
           <div class="sb-heroi" data-nome="${esc(p.name)}">
+            ${window.Mesa.rosto(p.name)}
             <button class="sb-heroi-nome" type="button" onclick="window.Barra.verHeroi('${aspas(p.name)}')">${esc(p.name)}</button>
           </div>`);
       } else {
@@ -284,6 +310,7 @@
         // ficha do personagem. Antes ele sumia da barra.
         const semFicha = ((_grupo && _grupo.sem_ficha) || []).map(p => `
           <div class="sb-heroi sb-heroi-sem-ficha" data-nome="${esc(p.nome)}">
+            ${window.Mesa.rosto(p.nome)}
             <button class="sb-heroi-nome" type="button" onclick="window.Barra.verHeroi('${aspas(p.nome)}')"
                     title="Abrir a ficha de ${esc(p.nome)}">${esc(p.nome)}</button>
             ${p.papel ? `<span class="sb-heroi-papel">${esc(p.papel)}</span>` : ''}
@@ -294,8 +321,10 @@
         // barra vazia.
         linhas = herois.map(h => `
           <div class="sb-heroi${h.morto ? ' sb-heroi-morto' : ''}" data-nome="${esc(h.nome)}">
+            ${window.Mesa.rosto(h.nome, window.Mesa.losango(h.vida))}
             <button class="sb-heroi-nome" type="button" onclick="window.Barra.verHeroi('${aspas(h.nome)}')"
                     title="Abrir a ficha de ${esc(h.nome)}">${esc(h.nome)}</button>
+            <span class="sb-heroi-rotulos" aria-hidden="true"><i>Vida</i>${h.mana && h.mana.max ? '<i>Mana</i>' : ''}</span>
             <span class="sb-heroi-barras">
               <span class="sb-heroi-vida ${classeDaVida(h)}" role="img"
                     aria-label="Vida ${h.vida.atual} de ${h.vida.max}"><span data-barra="${esc(`sb:${h.nome}:vida`)}"
@@ -313,14 +342,61 @@
           </div>`).concat(semFicha);
       }
     } else {
+      // Sem as regras não há vida para mostrar. No romance, o que importa é o
+      // que a pessoa sente; nos outros, quem ela é e se está bem.
       linhas = (_mem.party || []).map(p => `
-        <div class="sb-heroi sb-heroi-sem-ficha" data-nome="${esc(p.name)}">
+        <div class="sb-heroi sb-heroi-sem-ficha${p.relacao ? ' sb-heroi-relacao' : ''}${/^mort[oa]$/i.test(p.status || '') ? ' sb-heroi-morto' : ''}" data-nome="${esc(p.name)}">
+          ${window.Mesa.rosto(p.name)}
           <button class="sb-heroi-nome" type="button" onclick="window.Barra.verHeroi('${aspas(p.name)}')">${esc(p.name)}</button>
           ${p.role ? `<span class="sb-heroi-papel">${esc(p.role)}</span>` : ''}
+          ${p.relacao ? sentimentos(p.relacao)
+            : (p.status && !/^viv[oa]$/i.test(p.status) ? `<span class="sb-heroi-marcas"><span class="sb-marca sb-marca-perigo">${esc(p.status)}</span></span>` : '')}
         </div>`);
     }
-    alvo.innerHTML = linhas.length ? linhas.join('')
-      : `<span class="empty-state sb-vazio">${esc(window.frase ? window.frase('ninguem', 'Ninguém no grupo ainda.') : 'Ninguém no grupo ainda.')}</span>`;
+    desenhar(alvo, linhas.length ? linhas.join('')
+      : `<span class="empty-state sb-vazio">${esc(window.frase ? window.frase('ninguem', 'Ninguém no grupo ainda.') : 'Ninguém no grupo ainda.')}</span>`);
+  }
+
+  // Afeto e confiança vão de -100 a 100: a barra parte do meio.
+  function sentimentos(r) {
+    const eixo = (nome, e) => {
+      const v = Math.max(-100, Math.min(100, Number(e.valor) || 0));
+      return `<span class="sb-sente" role="img" title="${esc(`${nome}: ${e.rotulo}`)}" aria-label="${esc(`${nome}: ${e.rotulo}`)}">
+        <i>${nome}</i><span class="sb-sente-trilho"><span class="${v < 0 ? 'contra' : ''}" style="left:${v < 0 ? 50 + v / 2 : 50}%;width:${Math.abs(v) / 2}%"></span></span></span>`;
+    };
+    return `<span class="sb-heroi-sente">${eixo('Afeto', r.afeto)}${eixo('Confiança', r.confianca)}</span>
+      <span class="sb-heroi-marcas"><span class="sb-marca sb-marca-estagio">${esc(r.estagio)}</span></span>`;
+  }
+
+  // Quem está no mesmo lugar e não é do grupo. Só o que couber no painel.
+  const NA_CENA = 5;
+  function renderAqui() {
+    const caixa = q('sb-aqui');
+    if (!caixa) return;
+    const gente = ((_mem.lugar || {}).pessoas) || [];
+    caixa.classList.toggle('hidden', !gente.length);
+    desenhar(caixa, !gente.length ? '' : `
+      <h3 class="sb-rotulo">Aqui na cena</h3>
+      <div class="sb-aqui-gente">${gente.slice(0, NA_CENA).map(n => `
+        <button type="button" title="Abrir a ficha de ${esc(n)}" onclick="window.Barra.verHeroi('${aspas(n)}')">${window.Mesa.rosto(n)}<span>${esc(n)}</span></button>`).join('')}
+        ${gente.length > NA_CENA ? `<button type="button" class="sb-aqui-mais" onclick="window.Locais && window.Locais._abrir('')">e mais ${gente.length - NA_CENA}</button>` : ''}
+      </div>`);
+  }
+
+  // O painel da esquerda não rola por causa de um extra: sem espaço, sai
+  // primeiro quem está na cena, depois o próximo passo da missão, e por fim os
+  // cartões encolhem para uma linha, como num grupo grande.
+  function caber() {
+    const painel = q('sb-relance');
+    if (!painel) return;
+    const herois = q('sb-herois'), muitos = (_mem.party || []).length > 3;
+    painel.classList.remove('aperto-1', 'aperto-2');
+    herois.classList.toggle('cheio', muitos);
+    if (window.innerWidth <= 900) return;       // na gaveta do celular, rola
+    const sobra = () => painel.scrollHeight > painel.clientHeight + 1;
+    if (sobra()) painel.classList.add('aperto-1');
+    if (sobra()) painel.classList.add('aperto-2');
+    if (sobra()) herois.classList.add('cheio');
   }
 
   // Qual missão mostrar: a ativa do capítulo mais recente; no empate, a mais
@@ -347,13 +423,16 @@
     if (!m) { botao.innerHTML = ''; return; }
     const objs = m.objetivos || [];
     const feitos = objs.filter(o => o.feito).length;
+    const proximo = objs.find(o => !o.feito && o.texto);
     const pct = objs.length ? Math.round((feitos / objs.length) * 100) : 0;
     botao.dataset.titulo = m.titulo || '';
     botao.title = `Abrir a missão: ${m.titulo || ''}`;
     botao.innerHTML = `
-      <span class="sb-missao-rotulo">${svg(ICONES.missoes, 16)} Missão</span>
+      <span class="sb-missao-rotulo">${svg(ICONES.missoes, 16)} ${esc(maiuscula(window.nomeDaTela ? window.nomeDaTela('uma_missao', 'missão') : 'missão'))}</span>
       <span class="sb-missao-titulo">${esc(m.titulo || '')}</span>
-      ${objs.length ? `<span class="sb-missao-progresso"><span class="sb-missao-trilho"><span data-barra="${esc(`sb:missao:${m.titulo}`)}" style="width:${pct}%"></span></span>`
+      ${proximo ? `<span class="sb-missao-passo">${esc(proximo.texto)}</span>` : ''}
+      ${objs.length ? `<span class="sb-missao-progresso">${objs.length <= 6
+        ? `<span class="sb-missao-pontos" aria-hidden="true">${objs.map(o => `<i${o.feito ? ' class="feito"' : ''}></i>`).join('')}</span>` : ''}<span class="sb-missao-trilho${objs.length <= 6 ? ' com-pontos' : ''}"><span data-barra="${esc(`sb:missao:${m.titulo}`)}" style="width:${pct}%"></span></span>`
         + `<span class="sb-missao-conta" data-num="${esc(`sb:missao:${m.titulo}`)}" data-valor="${feitos}">${feitos}/${objs.length}</span></span>` : ''}`;
     // Outra missão passou a ser a principal: a barra destaca a troca.
     if (_missaoAntes !== undefined && _missaoAntes !== m.titulo && window.destacar) window.destacar(botao, 'sb-mudou');
@@ -397,16 +476,16 @@
     const hora = textoDaHora(_mem.relogio);
     const herois = (_grupo && _grupo.herois) || [];
     const vidas = ehDnd() ? herois.filter(h => !h.morto).map(h => `
-      <span class="faixa-heroi" title="${esc(h.nome)}: ${h.vida.atual}/${h.vida.max}">
+      <span class="faixa-heroi" data-nome="${esc(h.nome)}" data-num="${esc(`faixa:${h.nome}:vida`)}" data-valor="${h.vida.atual}" title="${esc(h.nome)}: ${h.vida.atual}/${h.vida.max}">
         <span class="faixa-inicial">${esc(h.nome.charAt(0))}</span>
         <span class="sb-heroi-vida ${classeDaVida(h)}"><span data-barra="${esc(`faixa:${h.nome}:vida`)}" style="width:${h.vida.pct}%"></span></span>
       </span>`).join('') : '';
     // A hora fica fora do texto do local: dentro dele, um nome longo a cortava
     // nas reticências.
-    faixa.innerHTML = `
+    desenhar(faixa, `
       <span class="faixa-onde">${esc(_mem.current_location || 'Local não definido')}</span>
       ${hora ? `<span class="faixa-hora">${esc(hora)}</span>` : ''}
-      ${vidas ? `<span class="faixa-vidas">${vidas}</span>` : ''}`;
+      ${vidas ? `<span class="faixa-vidas">${vidas}</span>` : ''}`);
   }
 
   // ---- Avisos do verificador ------------------------------------------
@@ -478,7 +557,7 @@
 
   // ---- Render ---------------------------------------------------------
   async function carregarGrupo() {
-    if (!ehDnd()) { _grupo = null; return; }
+    if (!ehDnd()) { _grupo = null; contar(); return; }
     const meu = ++_pedido;
     try {
       const f = window.authFetch || fetch;
@@ -487,9 +566,11 @@
       if (meu !== _pedido) return;
       _grupo = dados;
       renderHerois();
+      caber();
       renderAtalhos();
       renderFaixa();
       animar();
+      contar();
     } catch (_) { /* a barra nunca derruba o turno */ }
   }
 
@@ -500,15 +581,20 @@
     ['sidebar', 'faixa-relance', 'barra-inferior'].forEach(id => window.animarNumeros(q(id)));
   }
 
+  // O que aconteceu desde o último estado é encenado nas peças (acontecimentos.js).
+  function contar() { if (window.Acontecimentos) window.Acontecimentos.ver(_mem, _grupo); }
+
   function render(mem) {
     _mem = mem || {};
     renderOnde();
     renderHerois();
     renderMissao();
     renderEncontro();
+    renderAqui();
     renderAtalhos();
     renderFaixa();
     renderAvisos();
+    caber();
     animar();
     carregarGrupo();
   }
@@ -527,7 +613,7 @@
     montarConfiguracoes,
     limparAvisos: () => { _avisos = []; renderAvisos(); },
     dispensarAviso: (i) => { _avisos.splice(i, 1); renderAvisos(); },
-    alternarAvisos: () => { _avisosAbertos = !_avisosAbertos; renderAvisos(); },
+    alternarAvisos: () => { _avisosAbertos = !_avisosAbertos; renderAvisos(); caber(); },
     verHeroi: (nome) => {
       if (document.getElementById('sidebar')?.classList.contains('active') && window.toggleSidebar) window.toggleSidebar(true);
       const h = ((_grupo && _grupo.herois) || []).find(x => x.nome === nome);
@@ -550,7 +636,24 @@
     _estado: () => ({ grupo: _grupo, avisos: _avisos.slice() }),
   };
 
+  // A coluna do grupo termina onde o campo de escrever começa, e ele cresce
+  // com o texto: a altura é medida, não adivinhada.
+  function medirCompositor() {
+    const area = q('input-area');
+    if (!area || !window.ResizeObserver) return;
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--mesa-comp', `${Math.round(area.getBoundingClientRect().height)}px`);
+    }).observe(area);
+    if (q('sb-relance')) new ResizeObserver(caber).observe(q('sb-relance'));
+    // Cada tema tem a sua letra, e com ela a altura dos cartões.
+    const medir = () => { caber(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(caber); };
+    new MutationObserver(medir).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', caber);
+    medir();
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    medirCompositor();
     let recolhida = false;
     try { recolhida = localStorage.getItem(CHAVE_RECOLHIDA) === '1'; } catch (_) { /* sem armazenamento */ }
     aplicarRecolhida(recolhida);

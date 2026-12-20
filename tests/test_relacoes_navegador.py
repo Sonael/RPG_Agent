@@ -181,7 +181,7 @@ def test_nome_abre_a_ficha_com_a_relacao(jogo):
     pg.click(".rel-cartao[data-nome='Lucas'] .rel-nome")
     pg.wait_for_selector("#pessoa-overlay:not(.hidden)", timeout=8000)
     pg.wait_for_function("() => document.getElementById('psn-nome').textContent === 'Lucas'", timeout=8000)
-    assert pg.inner_text("#psn-relacao-titulo") == "Relação com você"
+    assert pg.text_content("#psn-relacao-titulo").strip() == "Relação com você"
     # Duas barras: afeto e confiança (a escada do estágio é outra coisa).
     assert pg.locator("#psn-relacao .psn-barra").count() == 2
     assert "Mentiu sobre a carta" in pg.inner_text("#psn-relacao")
@@ -361,8 +361,8 @@ def test_no_romance_as_telas_falam_de_voce_e_nao_do_grupo(jogo):
     pg, erros = jogo(ROMANCE)
     pg.evaluate("() => window.Personagens._abrir('Lucas')")
     pg.wait_for_function("() => document.getElementById('psn-nome')?.textContent === 'Lucas'", timeout=8000)
-    assert pg.inner_text("#psn-sabe-titulo") == "O que você sabe"
-    assert pg.inner_text("#psn-cenas-titulo") == "Últimas cenas com Lucas"
+    assert pg.text_content("#psn-sabe-titulo").strip() == "O que você sabe"
+    assert pg.text_content("#psn-cenas-titulo").strip() == "Últimas cenas com Lucas"
     assert "Do seu círculo" in pg.inner_text("#psn-onde")
     pg.evaluate("() => window.Personagens._fechar()")
     pg.evaluate("() => window.Locais._abrir('')")
@@ -396,8 +396,8 @@ def test_fora_do_romance_as_frases_continuam(jogo, app_no_ar):
     pg, erros = jogo(estado)
     pg.evaluate("() => window.Personagens._abrir('Brom')")
     pg.wait_for_function("() => document.getElementById('psn-nome')?.textContent === 'Brom'", timeout=8000)
-    assert pg.inner_text("#psn-sabe-titulo") == "O que o grupo sabe"
-    assert pg.inner_text("#psn-cenas-titulo") == "Últimas cenas com Brom"
+    assert pg.text_content("#psn-sabe-titulo").strip() == "O que o grupo sabe"
+    assert pg.text_content("#psn-cenas-titulo").strip() == "Últimas cenas com Brom"
     # Com D&D o rótulo do gênero é "Classe", que é a ficha: o campo continua
     # sendo a função no grupo.
     campos = pg.evaluate("() => buildEditFields('character', {name: 'Brom', role: '', conhecido: []})")

@@ -254,7 +254,7 @@ def _retangulos(pg):
 
 def test_celular_o_resumo_rola_junto_com_os_cartoes(pagina):
     """No celular o resumo fixo ocupava um quarto da tela e os cartões rolavam
-    só no resto. Agora a tela inteira rola e o rodapé fica preso embaixo."""
+    só no resto. Agora a tela inteira rola, e o X do alto continua à mão."""
     pg, _, _ = pagina
     pg.set_viewport_size({"width": 390, "height": 844})
     _abrir(pg)
@@ -263,14 +263,15 @@ def test_celular_o_resumo_rola_junto_com_os_cartoes(pagina):
     pg.wait_for_timeout(200)
     r = _retangulos(pg)
     assert r["resumo"]["bottom"] <= 0, "o resumo continuou na tela depois de rolar até o fim"
-    assert r["rodape"]["bottom"] <= r["altura"] + 1 and r["rodape"]["top"] < r["altura"], \
-        "o rodapé com Fechar saiu da tela"
-    assert r["ultimo"]["bottom"] <= r["rodape"]["top"] + 1, "o último cartão ficou atrás do rodapé"
-    pg.click("#grupo-overlay .lcl-fechar")
+    assert r["ultimo"]["bottom"] <= r["altura"] + 1, "o último cartão não cabe inteiro na tela"
+    x = pg.locator("#grupo-overlay .lcl-close").bounding_box()
+    assert 0 <= x["y"] and x["y"] + x["height"] <= r["altura"], f"o X saiu da tela: {x}"
+    pg.click("#grupo-overlay .lcl-close")
     assert pg.is_hidden("#grupo-overlay")
 
 
 def test_desktop_so_os_cartoes_rolam(pagina):
+    # A moldura não recorta (a placa do título passa da borda), nem rola.
     pg, _, _ = pagina
     pg.set_viewport_size({"width": 1440, "height": 560})
     _abrir(pg)
@@ -278,7 +279,8 @@ def test_desktop_so_os_cartoes_rolam(pagina):
         frame: getComputedStyle(document.getElementById('grp-frame')).overflowY,
         corpo: getComputedStyle(document.querySelector('#grupo-overlay .grp-corpo')).overflowY,
     })""")
-    assert estilos == {"frame": "hidden", "corpo": "auto"}
+    assert estilos == {"frame": "visible", "corpo": "auto"}
+    assert pg.evaluate("() => { const f = document.getElementById('grupo-overlay'); return f.scrollHeight <= f.clientHeight + 1; }")
     pg.evaluate("() => { const c = document.querySelector('#grupo-overlay .grp-corpo'); c.scrollTop = c.scrollHeight; }")
     pg.wait_for_timeout(200)
     assert _retangulos(pg)["resumo"]["top"] >= 0, "no desktop o resumo fica no alto"

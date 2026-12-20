@@ -214,6 +214,7 @@ def campanha():
     memory.campaign.pop("encantos", None)
     memory.campaign.pop("relogio", None)
     memory.campaign.pop("descanso_proposto", None)
+    memory.campaign.pop("saque_proposto", None)
     memory.campaign.pop("descansos_oferecidos", None)
     return memory.campaign
 

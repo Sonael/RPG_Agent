@@ -19,6 +19,7 @@
   let _busy = false;
   let _last = {};
   let _quem = '';
+  let _item = '';      // o item aberto no painel
 
   const esc = (s) => (window.escapeHtml ? window.escapeHtml(s) : String(s == null ? '' : s));
   const q   = (id) => document.getElementById(id);
@@ -37,25 +38,31 @@
         <header class="inv-header">
           <button class="inv-close" onclick="window.Inventory._close()"
                   aria-label="Fechar" title="Fechar">✕</button>
-          <h1 class="inv-title">A Mochila <span id="inv-quem"></span></h1>
-          <div id="inv-sub" class="inv-sub"></div>
-          <div id="inv-resumo" class="inv-resumo"></div>
+          <h1 class="inv-title"><b id="inv-titulo">Mochila de <i id="inv-quem"></i></b>
+            <span id="inv-sub" class="inv-sub"></span></h1>
         </header>
 
         <div class="inv-corpo">
+          <aside class="inv-esq" aria-label="Grupo">
+            <h2 class="inv-secao">De quem</h2>
+            <div id="inv-bolsas" class="shp-bolsa inv-bolsas"></div>
+            <div id="inv-alerta" class="inv-alerta hidden"></div>
+            <div id="inv-sintonia" class="inv-sintonia"></div>
+          </aside>
           <section class="inv-corpo-equip" aria-label="Equipado">
             <h2 class="inv-secao">No corpo</h2>
             <div id="inv-slots" class="inv-slots"></div>
           </section>
           <section class="inv-corpo-itens" aria-label="Mochila">
-            <h2 class="inv-secao">Na mochila</h2>
+            <h2 class="inv-secao">Na mochila <span id="inv-conta"></span></h2>
             <div id="inv-itens" class="inv-itens"></div>
           </section>
+          <div class="inv-painel-fundo" aria-hidden="true"></div>
         </div>
 
         <div class="inv-rodape">
           <div id="inv-msg" class="inv-msg" aria-live="polite"></div>
-          <button class="inv-fechar" onclick="window.Inventory._close()">Fechar</button>
+          <button class="inv-ficha" onclick="window.Inventory._ficha()">Abrir a ficha</button>
         </div>
       </div>`;
     document.body.appendChild(o);
@@ -90,45 +97,78 @@
     return p.length ? p.join(' · ') : `${b('ouro', 0)} po`;
   }
 
-  function resumo(p) {
-    // A barra de carga com as marcas de 1/3 e 2/3, como na loja: acima da
-    // segunda o personagem luta com desvantagem, e é isso que faz o peso ser
-    // escolha.
-    const c = p.carga;
-    const pct = c.capacidade > 0 ? Math.max(0, Math.min(100, (c.kg / c.capacidade) * 100)) : 0;
-    const cls = c.estado === 'imovel' ? ' inv-carga-imovel'
-              : (/sobrecarregado/.test(c.estado) ? ' inv-carga-cheia' : '');
-    // O motor manda a chave ("muito_sobrecarregado"); a tela escreve a palavra.
-    const rotulo = ROTULO_CARGA[c.estado] || c.estado;
-    return `
-      <div class="inv-ca" title="Classe de Armadura">
-        <span class="inv-ca-num" id="inv-ca-num" data-num="inv:${esc(p.nome)}:ca">${p.ca}</span><span class="inv-ca-rotulo">CA</span>
-      </div>
-      <div class="inv-carga">
-        <div class="inv-carga-topo">
-          <span>Carga</span>
-          <span class="inv-num"><span data-num="inv:${esc(p.nome)}:kg">${c.kg}</span> / ${c.capacidade} kg — ${esc(rotulo)}</span>
-        </div>
-        <div class="inv-carga-barra">
-          <div class="inv-carga-fill${cls}" data-barra="inv:${esc(p.nome)}:carga" style="width:${pct}%"></div>
-          <div class="inv-carga-meio" style="left:33.3%"
-               title="1/3 da capacidade (${c.leve} kg): acima daqui, -3 m"></div>
-          <div class="inv-carga-meio" style="left:66.7%"
-               title="2/3 da capacidade (${c.pesado} kg): acima daqui, -6 m e desvantagem"></div>
-        </div>
-      </div>
-      <div class="inv-moedas">${moedas(p.moedas, `inv:${p.nome}`)}</div>`;
+  // Sem a coluna do painel, o item abre dentro do cartão: nenhum vem aberto.
+  const estreita = () => window.matchMedia('(max-width: 1000px)').matches;
+  const numero = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+
+  // Um cartão por pessoa do grupo, como na loja: as marcas de 1/3 e 2/3 da
+  // barra são onde o peso começa a custar, e é isso que faz dele escolha.
+  function bolsas(snap, p) {
+    const todos = (snap.bolsas || []);
+    q('inv-bolsas').classList.toggle('cheia', todos.length > 3);
+    q('inv-bolsas').innerHTML = todos.map(b => {
+      const eu = b.nome === p.nome;
+      const id = eu ? `inv:${esc(b.nome)}` : '';
+      const pct = b.capacidade > 0 ? Math.max(0, Math.min(100, (b.carga / b.capacidade) * 100)) : 0;
+      const cls = b.estado_carga === 'imovel' ? ' inv-carga-imovel shp-carga-imovel'
+                : (/sobrecarregado/.test(b.estado_carga) ? ' inv-carga-cheia shp-carga-cheia' : '');
+      // O motor manda a chave ("muito_sobrecarregado"); a tela escreve a palavra.
+      const rotulo = ROTULO_CARGA[b.estado_carga] || b.estado_carga;
+      return `<button type="button" class="shp-quem inv-quem-sel${eu ? ' shp-quem-on' : ''}" aria-pressed="${eu}"
+                data-nome="${esc(b.nome)}" onclick="window.Inventory._trocar(this.dataset.nome)">
+          ${window.Mesa.rosto(b.nome)}
+          <span class="shp-quem-nome">${esc(b.nome)}</span>
+          <span class="shp-quem-marca">aberta</span>
+          <span class="shp-moedas${eu ? ' inv-moedas' : ''}">${moedas(b, id)}</span>
+          <span class="shp-carga">
+            <span class="shp-carga-topo${eu ? ' inv-carga-topo' : ''}"><span>Carga</span>
+              <span class="inv-num"><span${id ? ` data-num="${id}:kg"` : ''}>${b.carga}</span> / ${b.capacidade} kg · <em class="shp-estado${cls.replace(/inv-carga-\w+/, '')}">${esc(rotulo)}</em></span></span>
+            <span class="shp-carga-barra">
+              <span class="shp-carga-fill${cls}"${id ? ` data-barra="${id}:carga"` : ''} style="width:${pct}%"></span>
+              <span class="shp-carga-meio" style="left:33.3%" title="1/3 da capacidade (${b.carga_leve} kg): acima daqui, -3 m"></span>
+              <span class="shp-carga-meio" style="left:66.7%" title="2/3 da capacidade (${b.carga_pesada} kg): acima daqui, -6 m e desvantagem"></span>
+            </span>
+          </span>
+        </button>`;
+    }).join('');
+    window.Mesa.mostrarEscolhido(q('inv-bolsas'));
   }
 
-  function slot(e) {
+  // O que o peso está custando agora, e quanto tirar para parar de custar.
+  function alerta(p) {
+    const c = p.carga, el = q('inv-alerta');
+    const passou = (lim) => numero(Math.max(0.1, Math.round((c.kg - lim) * 10) / 10));
+    const txt = c.estado === 'imovel'
+      ? `${p.nome} não sai do lugar: ${passou(c.capacidade)} kg acima do que aguenta.`
+      : (c.estado === 'muito_sobrecarregado'
+          ? `${p.nome} está ${passou(c.pesado)} kg acima de 2/3 do limite: anda 6 m a menos por turno e luta com desvantagem.`
+          : (c.estado === 'sobrecarregado'
+              ? `${p.nome} passou ${passou(c.leve)} kg de 1/3 do limite e anda 3 m a menos por turno.` : ''));
+    el.textContent = txt;
+    el.classList.toggle('hidden', !txt);
+  }
+
+  const ICONE_DO_SLOT = { armadura: 'armadura', escudo: 'escudo', arma_principal: 'espada', arma_secundaria: 'espada',
+                          amuleto: 'amuleto', anel_1: 'anel', anel_2: 'anel', capa: 'capa', botas: 'botas',
+                          luvas: 'luvas', cabeca: 'cabeca', cinto: 'cinto' };
+
+  // `cabe`: o item aberto entra neste espaço (a opção veio do motor).
+  function slot(e, cabe) {
     const ocupado = !!e.item;
+    const desenho = ocupado ? window.Mesa.doItem(e.item) : '';
+    const icone = window.Mesa.icone(ocupado && desenho !== 'saco' ? desenho : (ICONE_DO_SLOT[e.slot] || 'saco'), 25);
+    const disco = cabe
+      ? `<button type="button" class="inv-slot-disco inv-slot-por" title="Pôr ${esc(_item)} aqui${cabe.substitui ? `, no lugar de ${esc(cabe.substitui)}` : ''}"
+                 onclick="window.Inventory._equipar('${aspas(_item)}','${aspas(e.slot)}')">${icone}</button>`
+      : `<span class="inv-slot-disco">${icone}</span>`;
     return `
-      <div class="inv-slot${ocupado ? '' : ' inv-slot-vazio'}" data-slot="${esc(e.slot)}">
+      <div class="inv-slot${ocupado ? '' : ' inv-slot-vazio'}${cabe ? ' inv-slot-cabe' : ''}" data-slot="${esc(e.slot)}">
+        ${disco}
         <span class="inv-slot-rotulo">${esc(e.rotulo)}</span>
-        <span class="inv-slot-item">${ocupado ? esc(e.item) : 'vazio'}</span>
+        <span class="inv-slot-item">${ocupado ? esc(e.item) : (cabe ? 'cabe aqui' : 'vazio')}</span>
         ${e.detalhe ? `<span class="inv-slot-detalhe">${esc(e.detalhe)}</span>` : ''}
         ${e.fora_da_mochila ? '<span class="inv-slot-aviso" title="Equipado na ficha, mas não está no inventário">fora da mochila</span>' : ''}
-        ${ocupado ? `<button class="inv-btn inv-btn-tirar"
+        ${ocupado ? `<button class="inv-btn inv-btn-tirar" aria-label="Tirar ${esc(e.item)}" title="Tirar"
                             onclick="window.Inventory._desequipar('${aspas(e.slot)}')">Tirar</button>` : ''}
       </div>`;
   }
@@ -195,15 +235,42 @@
                       onclick="window.Inventory._equipar('${aspas(i.nome)}','${aspas(o.slot)}')">`
            + `${esc(o.rotulo)}${previa}</button>`;
     }).join('');
+    const on = i.nome === _item;
+    const f = i.ficha || {};
+    const par = (k, v) => (v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '');
+    const desenho = window.Mesa.doItem(i.nome, f.tipo);
+    // O cartão e o painel são o mesmo elemento: no computador, o miolo do item
+    // aberto ocupa a coluna da direita; no celular, abre embaixo do nome.
     return `
-      <div class="inv-item" data-nome="${esc(i.nome)}">
-        <div class="inv-item-cabeca">
-          <span class="inv-item-nome">${esc(i.nome)}${i.qtd > 1 ? ` <small>×${i.qtd}</small>` : ''}</span>
-          <span class="inv-item-peso">${i.peso_total} kg</span>
+      <div class="inv-item${on ? ' inv-item-on' : ''}${i.a_identificar || f.magico ? ' inv-item-magico' : ''}" data-nome="${esc(i.nome)}">
+        <div class="inv-item-frente" role="button" tabindex="0" aria-expanded="${on}"
+             onclick="window.Inventory._escolher(this.parentNode.dataset.nome)"
+             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.Inventory._escolher(this.parentNode.dataset.nome)}">
+          <div class="inv-item-cabeca">
+            <span class="inv-item-icone">${window.Mesa.icone(desenho, 23)}</span>
+            <span class="inv-item-nome">${esc(i.nome)}${i.qtd > 1 ? ` <small>×${i.qtd}</small>` : ''}</span>
+          </div>
+          <div class="inv-item-pe">
+            <span class="inv-item-peso">${numero(i.peso_total)} kg</span>
+            ${i.a_identificar ? '<span class="inv-selo inv-selo-roxo">a identificar</span>'
+              : (i.equipado_em.length ? '<span class="inv-selo inv-selo-corpo">no corpo</span>'
+                : (i.efeito_desconhecido ? '<span class="inv-selo inv-selo-aviso">sem descrição</span>' : ''))}
+          </div>
         </div>
-        ${marcas ? `<div class="inv-marcas">${marcas}</div>` : ''}
-        ${i.descricao ? `<p class="inv-item-desc">${esc(i.descricao)}</p>` : ''}
-        ${i.sintonia && i.sintonia.efeito ? `<p class="inv-item-efeito">${esc(i.sintonia.efeito)}</p>` : ''}
+        <div class="inv-item-dentro">
+          <span class="shp-painel-disco">${window.Mesa.icone(desenho, 42)}</span>
+          <h3 class="shp-painel-nome">${esc(i.nome)}</h3>
+          ${f.tipo ? `<p class="inv-item-tipo">${esc(f.tipo)}</p>` : ''}
+          ${marcas ? `<div class="inv-marcas">${marcas}</div>` : ''}
+          <div class="inv-item-miolo">
+            ${i.descricao ? `<p class="inv-item-desc">${esc(i.descricao)}</p>` : ''}
+            ${i.sintonia && i.sintonia.efeito ? `<p class="inv-item-efeito">${esc(i.sintonia.efeito)}</p>` : ''}
+            <dl class="shp-dados">
+              ${par('Dano', f.dano)}${par('Defesa', f.defesa)}${par('Alcance', f.alcance)}
+              ${par((f.propriedades || []).length > 1 ? 'Propriedades' : 'Propriedade', (f.propriedades || []).join(', '))}
+              ${i.qtd > 1 ? par('Quantidade', String(i.qtd)) + par('Peso', `${numero(i.peso)} kg cada`) : ''}
+            </dl>
+          </div>
         <div class="inv-item-acoes">
           ${usos(i)}
           ${botoes}
@@ -224,6 +291,7 @@
           <button class="inv-btn inv-btn-largar" title="Largar uma unidade"
                   onclick="window.Inventory._largar('${aspas(i.nome)}')">Largar 1</button>
         </div>
+        </div>
       </div>`;
   }
 
@@ -232,33 +300,42 @@
     ensureDom();
     const p = _last.personagem;
     if (!p) {
-      q('inv-quem').textContent = '';
-      q('inv-sub').textContent = '';
-      q('inv-resumo').innerHTML = '';
-      q('inv-slots').innerHTML = '';
+      q('inv-titulo').firstChild.textContent = 'A Mochila';
+      ['inv-quem', 'inv-sub', 'inv-conta', 'inv-alerta'].forEach(id => { q(id).textContent = ''; });
+      ['inv-bolsas', 'inv-slots', 'inv-sintonia'].forEach(id => { q(id).innerHTML = ''; });
+      window.Mesa.placa(document.querySelector('#inv-frame .inv-title'), '');
       q('inv-itens').innerHTML = '<div class="inv-vazio">Nenhum personagem com ficha no grupo.</div>';
       return;
     }
-    const grupo = _last.grupo || [];
-    q('inv-quem').textContent = `— ${p.nome}`;
-    q('inv-sub').innerHTML =
-      (grupo.length > 1
-        ? `<select class="inv-quem-sel" aria-label="Personagem"
-                   onchange="window.Inventory._trocar(this.value)">`
-          + grupo.map(n => `<option value="${esc(n)}" ${n === p.nome ? 'selected' : ''}>${esc(n)}</option>`).join('')
-          + '</select>'
-        : '')
-      + `<span><span class="inv-classe">${esc(p.classe)}</span> · nível ${p.nivel} · FOR ${p.forca}</span>`;
-    q('inv-resumo').innerHTML = resumo(p);
+    window.Mesa.grupo(_last.grupo || []);
+    window.Mesa.placa(document.querySelector('#inv-frame .inv-title'), p.nome);
+    q('inv-titulo').firstChild.textContent = 'Mochila de ';
+    q('inv-quem').textContent = p.nome;
+    q('inv-sub').innerHTML = `<span class="inv-classe">${esc(p.classe)}</span> · nível ${p.nivel} · FOR ${p.forca}`;
+    bolsas(_last, p);
+    alerta(p);
+
+    if (!p.itens.some(i => i.nome === _item)) _item = estreita() ? '' : (p.itens[0] || {}).nome || '';
+    const aberto = p.itens.find(i => i.nome === _item);
+    const cabe = (nome) => ((aberto || {}).opcoes_de_equipar || []).find(o => o.slot === nome);
+    const s = p.sintonizados || { usados: 0, limite: 3 };
     // Os doze espaços, vazios inclusive: escondidos, o jogador não sabia que
-    // tinha onde pôr o anel ou as botas. O botão de vestir está no item.
-    q('inv-slots').innerHTML = p.equipados.map(slot).join('')
-      + (p.sintonizados && p.sintonizados.usados
-          ? `<div class="inv-sintonia-conta" title="Itens mágicos sintonizados (no máximo ${p.sintonizados.limite})">Sintonia: ${p.sintonizados.usados}/${p.sintonizados.limite}</div>`
-          : '');
-    q('inv-itens').innerHTML = p.itens.length
+    // tinha onde pôr o anel ou as botas.
+    q('inv-slots').innerHTML = `<div class="inv-peao">${window.Mesa.peao(p.nome)}
+        <div class="inv-ca" title="Classe de Armadura"><span class="inv-ca-rotulo">CA</span><span class="inv-ca-num" id="inv-ca-num" data-num="inv:${esc(p.nome)}:ca">${p.ca}</span></div></div>`
+      + p.equipados.map(e => slot(e, cabe(e.slot))).join('');
+    q('inv-sintonia').innerHTML = `<h3 class="inv-secao">Sintonia</h3>
+      <div class="inv-sintonia-conta" title="Itens mágicos sintonizados (no máximo ${s.limite})">${
+        Array.from({ length: s.limite }, (_, k) => `<i class="${k < s.usados ? 'cheia' : ''}"></i>`).join('')
+      }<span>Sintonia: ${s.usados}/${s.limite}</span></div>
+      <p>Alguns itens mágicos só funcionam sintonizados, até ${s.limite} por herói.</p>`;
+    const n = p.itens.length;
+    q('inv-conta').textContent = n ? `${n} ${n === 1 ? 'item' : 'itens'} · ${numero(p.carga.kg)} kg` : '';
+    const topo = q('inv-itens').scrollTop;
+    q('inv-itens').innerHTML = n
       ? p.itens.map(i => item(i, p.ca)).join('')
       : '<div class="inv-vazio">Mochila vazia.</div>';
+    q('inv-itens').scrollTop = topo;
     // Um redesenho vindo da fila (o mestre mexeu no inventário) no meio de
     // uma ação não pode reabilitar os botões antes da resposta chegar.
     ocupar(_busy);
@@ -298,6 +375,12 @@
     el.textContent = txt || '';
     el.classList.toggle('inv-msg-erro', !ok);
     el.classList.toggle('inv-msg-carregando', !!carregando);
+  }
+
+  function escolher(nome) {
+    // No celular, tocar de novo fecha.
+    _item = (estreita() && _item === nome) ? '' : nome;
+    if (!_busy) render(_last);
   }
 
   // Enquanto uma ação está no ar, a tela inteira espera. Antes o clique extra
@@ -345,6 +428,7 @@
     _busy = true;
     ocupar(true);
     if (opts.aoComecar) opts.aoComecar();
+    const foto = window.Anim && payload.action === 'equipar' ? window.Anim.fotoDoItem('#inventory-overlay', '.inv-item', payload.item) : null;
     try {
       const res = await doAction({ char: p.nome, ...payload });
       _busy = false;
@@ -361,6 +445,10 @@
       }
       if (res.snapshot) render(res.snapshot); else ocupar(false);
       if (payload.item && payload.action === 'identificar') destacarItem(payload.item);
+      if (window.Anim && res.ok !== false) {
+        if (payload.action === 'equipar') window.Anim.vestiu(foto, payload.item);
+        else if (payload.action === 'usar' && /cura|recuper|vida|PV/i.test(texto[0] || '')) window.Anim.bebeu();
+      }
       if (res.ok !== false && typeof window.refreshMemory === 'function') window.refreshMemory();
     } catch (_) {
       _busy = false;
@@ -396,7 +484,14 @@
     sync,
     _abrir: abrir,
     _close: fechar,
-    _trocar: (n) => { _quem = n; getState().then(render).catch(() => {}); },
+    _escolher: escolher,
+    _ficha: () => {
+      const nome = (_last.personagem || {}).nome;
+      if (!nome || !window.Herois) return;
+      fechar();
+      window.Herois._abrir(nome);
+    },
+    _trocar: (n) => { _quem = n; _item = ''; getState().then(render).catch(() => {}); },
     _equipar: (item, slot) => agir({ action: 'equipar', item, slot }),
     _desequipar: (slot) => agir({ action: 'desequipar', slot }),
     _largar: (item) => agir({ action: 'largar', item }),

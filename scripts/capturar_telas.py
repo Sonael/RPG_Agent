@@ -66,8 +66,8 @@ EMAIL = "capturas@exemplo.local"
 TOKEN = "token-de-captura"
 
 TEMAS = [
-    "pergaminho", "noite-tinta", "ardosia", "floresta",
-    "oceano", "sangue-dragao", "poeira-ouro",
+    "pergaminho", "noite-tinta", "ardosia", "floresta", "oceano", "sangue-dragao",
+    "poeira-ouro", "cerejeiras", "orbita", "vitral", "taverna",
 ]
 
 VIEWPORTS = {
@@ -124,6 +124,7 @@ def _instalar_dubles(campanha: dict, nome_campanha: str) -> None:
     from rpg import auth
     from rpg import database
     from rpg import memory
+    from rpg import vitrine
 
     _trocar(auth, "_client", lambda: _ClienteAuthFalso())
 
@@ -133,6 +134,8 @@ def _instalar_dubles(campanha: dict, nome_campanha: str) -> None:
         "location": campanha.get("current_location", ""),
         "characters": len(campanha.get("characters", {})),
         "events": len(campanha.get("events", [])),
+        "has_history": True,
+        **vitrine.resumo(campanha),
     }
     # Uma segunda campanha só para a lista do menu não ficar com um item só.
     outra = {
@@ -141,6 +144,8 @@ def _instalar_dubles(campanha: dict, nome_campanha: str) -> None:
         "location": "Portos de Vharn",
         "characters": 2,
         "events": 1,
+        "has_history": False,
+        **vitrine.resumo({"campaign_type": "dark_fantasy", "relogio": {"dia": 1, "hora": 19}}),
     }
 
     _trocar(database, "list_campaigns", lambda user_id: [resumo, outra])
@@ -707,6 +712,20 @@ SAQUE = {
 }
 
 
+# O monte grande: pilhas de várias unidades, para o "dar tudo" e o "repartir".
+SAQUE_PILHAS = {**SAQUE, "saque_proposto": {
+    **SAQUE["saque_proposto"], "id": 8, "origem": "os goblins da estrada", "proximo_item": 7,
+    "itens": [
+        {"id": 1, "nome": "Flecha", "qtd": 10, "descricao": "", "peso": 0.02, "divisao": {}},
+        {"id": 2, "nome": "Cimitarra", "qtd": 3, "descricao": "", "peso": 1.36, "divisao": {}},
+        {"id": 3, "nome": "Arco Curto", "qtd": 3, "descricao": "", "peso": 0.91, "divisao": {}},
+        {"id": 4, "nome": "Armadura de Couro", "qtd": 2, "descricao": "", "peso": 4.54, "divisao": {}},
+        {"id": 5, "nome": "Poção de Cura", "qtd": 2, "descricao": "", "peso": 0.25, "divisao": {}},
+        {"id": 6, "nome": "Cota de Malha", "qtd": 1, "descricao": "do líder do bando", "peso": 24.95,
+         "divisao": {}},
+    ]}}
+
+
 # LOJA ARCANA. O preço de item mágico sai da raridade (o SRD não dá preço),
 # em cobre; a Lyssa gosta do grupo (atitude 45), então o pedido fica abaixo
 # da tabela e a linha mostra as duas coisas ("de 315 po"). A Helena não
@@ -809,6 +828,26 @@ GRUPO = {
                         {"nome": "Adaga", "qtd": 2, "descricao": ""},
                     ]},
     },
+}
+
+# RELAÇÕES. O que cada um sente pelos outros, com o motivo que o mestre escreve
+# no fechamento do turno: frases inteiras, do tamanho que aparece em jogo.
+_SENTE = {
+    "stelar": ("Stelar", -25, [(-25, "tomou a decisão sozinho e deixou o resto do grupo do lado de fora", 2)]),
+    "natasha": ("Natasha", 45, [(20, "ficou de vigia a noite inteira para o grupo poder dormir", 1),
+                                (25, "devolveu o amuleto sem perguntar de onde ele vinha", 2)]),
+    "capitão dos guardas": ("Capitão dos Guardas", 10,
+                            [(10, "demonstrou franqueza ao falar dos próprios homens, sem esconder o que deu errado", 1)]),
+    "princesa elara": ("Princesa Elara", 65, [(65, "confiou a ela o selo da coroa", 2)]),
+    "torbin": ("Torbin", -5, [(-5, "cobrou caro pelo reparo do escudo", 1)]),
+}
+RELACOES = {
+    "characters": {"helena": {
+        "atitude": 20, "lealdade": 90,
+        "entre": {ch: {"nome": nome, "valor": valor, "motivo": passos[-1][1],
+                       "historico": [{"delta": d, "motivo": m, "cap": c} for d, m, c in passos]}
+                  for ch, (nome, valor, passos) in _SENTE.items()},
+    }},
 }
 
 # O DIÁRIO COMO LIVRO. As entradas e os eventos do temp.json, com o capítulo de
@@ -1143,7 +1182,7 @@ ROMANCE = {
                    "atitude": -20, "estagio": "rompimento", "estagio_antes": "namoro"},
         "marina": {"name": "Marina", "description": "Amiga de infância.", "status": "vivo",
                    "atitude": 70, "confianca": 60},
-        "tomas": {"name": "Tomás", "description": "O professor de dança.", "status": "vivo",
+        "tomas": {"name": "Tomás", "description": "O professor de dança.", "status": "vivo", "local": "Café Aurora",
                   "atitude": 30, "estagio": "flerte"},
         "helena r": {"name": "Helena Rocha", "description": "A ex de Lucas.", "status": "vivo"},
     },
@@ -1154,6 +1193,11 @@ ROMANCE = {
         "lucas|marina": {"a": "Marina", "b": "Lucas", "tipo": "ciume", "intensidade": 30, "percebida": False,
                          "cap": 3, "historico": [{"delta": 30, "motivo": "Marina escondeu o bilhete", "cap": 3}]},
     },
+    "current_location": "Café Aurora",
+    "quests": {"a carta sem assinatura": {
+        "titulo": "A carta sem assinatura", "descricao": "Alguém sabe o que houve em Lisboa.", "status": "ativa", "cap_inicio": 3,
+        "objetivos": [{"texto": "Reconhecer a letra", "feito": True},
+                      {"texto": "Perguntar a Marina quem mais leu", "feito": False}]}},
     "party": [{"name": "Lucas", "role": "interesse romântico"}, {"name": "Marina", "role": "melhor amiga"}],
     "segredos": {
         "a bolsa em lisboa": {
@@ -1174,9 +1218,41 @@ ROMANCE = {
 }
 
 
+# O lugar, o elenco e a missão de cada gênero: a tela principal sem as regras
+# não tem vida nem mana, e é com gente e texto de verdade que se vê se ela
+# fica vazia. (nome, papel, estado) do grupo; nomes de quem está na cena.
+CENA_DO_GENERO = {
+    "dark_fantasy": ("Capela Afundada", [("Ysolde", "caçadora de bruxas", "ferida"), ("Irmão Corvin", "clérigo renegado", "vivo")],
+                     ["Abadessa Merrin"], "O sino que toca sozinho", ["Descer à cripta", "Calar o sino antes da lua cheia"]),
+    "horror": ("Hospital Santa Inês", [("Dora", "enfermeira", "vivo"), ("Caio", "cético", "ferido"), ("Seu Amâncio", "vigia da noite", "vivo"),
+                                       ("Bel", "irmã de Caio", "vivo"), ("Doutor Teles", "especialista", "desaparecido")],
+               ["Paciente do leito 9"], "Sair antes do amanhecer", ["Achar a chave do portão dos fundos", "Ligar o gerador"]),
+    "misterio": ("Mansão Albuquerque", [("Inspetora Rosa", "parceira", "vivo")],
+                 ["Dona Celeste", "Mordomo Anselmo", "Sobrinho Otávio", "Cozinheira Zuleica"],
+                 "Quem matou o barão", ["Ouvir o mordomo", "Examinar a taça", "Confrontar o herdeiro"]),
+    "scifi": ("Nave Aurora-7", [("Vex", "piloto", "vivo"), ("Doutora Ílion", "médica de bordo", "vivo"), ("K-9 Tanque", "segurança", "danificado")],
+              ["Contrabandista Juno"], "Carga sem registro", ["Abrir o contêiner 12", "Sair do setor"]),
+    "faroeste": ("Saloon Dois Corvos", [("Jeremias", "pistoleiro", "vivo"), ("Conchita", "rastreadora", "vivo")],
+                 ["Xerife Bastos", "Pianista Lino"], "O trem das seis", ["Descobrir quem vendeu o horário"]),
+}
+
+
 def _no_genero(genero: str) -> dict:
     """A campanha de exemplo noutro gênero, sem as regras: a barra fala a língua dele."""
-    return {"campaign_type": genero, "dnd_mode": False}
+    lugar, grupo, na_cena, missao, passos = CENA_DO_GENERO[genero]
+    pessoas = {n.lower(): {"name": n, "description": p, "status": s} for n, p, s in grupo}
+    pessoas.update({n.lower(): {"name": n, "description": "", "status": "vivo", "local": lugar} for n in na_cena})
+    return {
+        "campaign_type": genero, "dnd_mode": False, "current_location": lugar, "relogio": {"dia": 2, "hora": 21},
+        "party": [{"name": n, "role": p, "status": s} for n, p, s in grupo], "characters": pessoas,
+        "quests": {missao.lower(): {"titulo": missao, "descricao": "", "status": "ativa", "cap_inicio": 2,
+                                    "objetivos": [{"texto": p, "feito": i == 0 and len(passos) > 1} for i, p in enumerate(passos)]}},
+    }
+
+
+# Um herói só, com as regras: a coluna do grupo mais vazia que existe.
+HEROI_SOZINHO = {**copy.deepcopy(MUNDO_ONDA4), "party": [{"name": "Stelar", "role": "guerreiro"}],
+                 "characters": {"kaelen": {"local": "Palácio Real de Luminas - Ante-sala de Prata"}}}
 
 
 # O assistente até o passo 3, o mundo do gênero (só a fantasia e o romance
@@ -1252,7 +1328,7 @@ TELAS = [
      "js": "openWizard()"},
     {"nome": "menu-wizard-1-ia", "pagina": "/menu.html",
      "exigir": "#wizard-overlay:not(.hidden)",
-     "js": "openWizard(); document.getElementById('wz-ai-toggle').click();"},
+     "js": "openWizard(); document.getElementById('wz-ai-prompt').value = 'Um reino em que a lua parou de nascer';"},
     {"nome": "menu-wizard-1-preenchido", "pagina": "/menu.html",
      "exigir": "#wizard-overlay:not(.hidden) .wz-loc-card",
      "js": """
@@ -1465,6 +1541,12 @@ TELAS = [
     {"nome": "jogo-configuracoes", "pagina": "/game.html",
      "exigir": "#settings-panel.open",
      "js": "toggleSettingsPanel()"},
+    {"nome": "jogo-sair-da-campanha", "pagina": "/game.html",
+     "exigir": "#dialog-overlay:not(.hidden)", "js": "exitGame(false)"},
+    {"nome": "jogo-sair-do-sistema", "pagina": "/game.html",
+     "exigir": "#dialog-overlay:not(.hidden)", "js": "exitGame(true)"},
+    {"nome": "jogo-recado", "pagina": "/game.html", "exigir": ".toast", "espera": 100,
+     "js": "showToast('Diário exportado: cronicas-de-oakhaven.md')"},
     {"nome": "jogo-guia", "pagina": "/game.html",
      "exigir": "#guide-overlay",
      "js": "openGuide()"},
@@ -1655,7 +1737,8 @@ TELAS = [
     {"nome": "mapa-mundo", "pagina": "/game.html",
      "estado": MAPA, "espera": 800,
      "js": "window.Mapa._abrir('')",
-     "exigir": "#mapa-overlay:not(.hidden) .map-no-grupo"},
+     # No celular o mapa é só a lista; na tela larga, o desenho.
+     "exigir": "#mapa-overlay:not(.hidden) :is(.map-no-grupo, .map-peca-grupo)"},
     # Busca por pessoa: só o ramo onde o Brom está, aberto e destacado.
     {"nome": "mapa-busca", "pagina": "/game.html",
      "estado": MAPA, "espera": 800,
@@ -1715,6 +1798,9 @@ TELAS = [
      "estado": ROMANCE, "espera": 800,
      "js": "window.Personagens._abrir('Lucas')",
      "exigir": "#pessoa-overlay:not(.hidden) .psn-gestos"},
+
+    {"nome": "heroi-sozinho", "pagina": "/game.html", "estado": HEROI_SOZINHO, "espera": 800,
+     "js": "if (window.innerWidth <= 900) toggleSidebar();", "exigir": "#sb-herois .sb-heroi-vida"},
 
     # ── A barra em cada gênero ───────────────────────────────────────
     # Cada gênero dá nome às telas (Companhia, Sobreviventes, Casos,
@@ -1776,6 +1862,21 @@ TELAS = [
      "estado": SAQUE, "espera": 900,
      "js": "window.Loot._dar('1', 'Helena').then(() => window.Loot._dar('2', 'Stelar'))",
      "exigir": "#loot-overlay:not(.hidden) .lot-estado-piora"},
+    # Pilhas: o monte inteiro de uma vez, ou a pilha com a quantidade.
+    {"nome": "saque-pilhas", "pagina": "/game.html",
+     "estado": SAQUE_PILHAS, "espera": 900,
+     "exigir": "#loot-overlay:not(.hidden) .lot-quantos"},
+    {"nome": "saque-repartido", "pagina": "/game.html",
+     "estado": SAQUE_PILHAS, "espera": 1600,
+     "js": "window.Loot._repartir('')",
+     "exigir": "#loot-overlay:not(.hidden) .lot-recebe"},
+    # A espera do Concluir: o servidor demora, o dado gira.
+    {"nome": "saque-guardando", "pagina": "/game.html",
+     "estado": SAQUE_PILHAS, "espera": 500,
+     "js": "window.Loot._repartir('').then(() => { const f = window.authFetch;"
+           " window.authFetch = (u, o) => /loot.action/.test(u) ? new Promise(() => {}) : f(u, o);"
+           " window.Loot._concluir(); })",
+     "exigir": "#lot-concluir.guardando"},
 
     # ── Ficha do herói ───────────────────────────────────────────────
     # Abre pelo cartão do grupo. Leitura: todo número vem do motor.
@@ -1788,6 +1889,17 @@ TELAS = [
      "estado": HEROI, "espera": 800,
      "js": "window.Herois._abrir('Helena')",
      "exigir": "#heroi-overlay:not(.hidden) .hro-atributo"},
+
+    # O resumo do que ela sente pelos outros, e a tela onde ele é ajustado.
+    {"nome": "heroi-relacoes", "pagina": "/game.html",
+     "estado": RELACOES, "espera": 900,
+     "js": "window.Herois._abrir('Helena').then(() => setTimeout(() => "
+           "document.getElementById('hro-relacao-bloco').scrollIntoView(), 500))",
+     "exigir": "#hro-relacao .hro-laco"},
+    {"nome": "personagem-relacoes", "pagina": "/game.html",
+     "estado": RELACOES, "espera": 800,
+     "js": "window.Personagens._abrir('Helena')",
+     "exigir": "#psn-entre .psn-entre-item"},
 
     # ── Combate ──────────────────────────────────────────────────────
     {"nome": "combate-tela-tatica", "pagina": "/game.html",
@@ -1966,7 +2078,9 @@ def capturar(url_base: str, telas: list, nomes_viewports: list,
     semente = _script_de_semente(nome_campanha, tema, HISTORICO)
 
     with sync_playwright() as p:
-        navegador = p.chromium.launch()
+        # Com as barras de rolagem, como o jogador as vê: o padrão é escondê-las, e já
+        # passou por aqui uma barra que ninguém enxergava.
+        navegador = p.chromium.launch(ignore_default_args=["--hide-scrollbars"])
         try:
             for nome_vp in nomes_viewports:
                 pasta = saida / nome_vp

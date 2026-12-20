@@ -350,7 +350,7 @@ def test_o_rodape_leva_ao_proximo_em_vez_de_concluir_mentindo(pagina):
     troca de personagem.
     """
     pg, _ = pagina
-    pg.select_option(".lvl-quem-sel", "Stelar")
+    pg.click(".lvl-quem-sel[data-nome='Stelar']")
     pg.wait_for_timeout(700)
 
     assert pg.is_visible(".lvl-ok"), "Stelar não deveria ter pendência"
@@ -369,7 +369,7 @@ def test_a_tela_nao_solta_erro_no_console(pagina):
     _clicar(pg, _menos("forca"))
     _clicar(pg, _mais("destreza"))
     _clicar(pg, ".lvl-asi-desfazer")
-    pg.select_option(".lvl-quem-sel", "Stelar")
+    pg.click(".lvl-quem-sel[data-nome='Stelar']")
     pg.wait_for_timeout(500)
     assert not erros, f"erros no console: {erros[:3]}"
 
@@ -477,8 +477,10 @@ def test_selo_de_nivel_sobe_pelo_motor_e_abre_a_tela(navegador):
 def test_seletor_de_personagem_mostra_o_nome(pagina):
     """Mesma classe de defeito do seletor da loja: medir, não só clicar."""
     pg, _ = pagina
-    caixa = pg.locator(".lvl-quem-sel").bounding_box()
-    assert caixa and caixa["width"] >= 90, f"seletor espremido: {caixa}"
+    for cartao in pg.locator(".lvl-quem-sel").all():
+        caixa = cartao.bounding_box()
+        assert caixa and caixa["width"] >= 90, f"seletor espremido: {caixa}"
+        assert cartao.get_attribute("data-nome") in cartao.inner_text()
 
 
 def test_popup_do_selo_e_opaco(navegador):

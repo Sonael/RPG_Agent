@@ -1,0 +1,571 @@
+/* ═══════════════════════════════════════════════════════════════════
+   TABULEIRO: o visual novo do jogo
+
+   Por enquanto vale no login e no menu (body.tabuleiro). O jogo continua no
+   livro (style.css) até as telas dele passarem para cá. Este arquivo vem
+   DEPOIS do style.css, que ainda desenha o wizard, o editor e os avisos: aqui
+   eles só trocam de paleta.
+
+   Nomes com prefixo tb-, para nunca esbarrar numa classe do livro.
+   ═══════════════════════════════════════════════════════════════════ */
+:root { --tb-texto: 'Literata', Georgia, serif; }
+
+/* O tema padrão. O seletor do atributo é para a prévia dele, nas configurações,
+   quando o jogo está em outro. Os outros temas são o temas.css (gerado). */
+:root, [data-theme="pergaminho"] {
+  --tb-titulo: var(--titulo-escolhido, 'Cinzel', 'Times New Roman', serif);
+
+  --tb-fora:     #e4e2dc;   /* em volta da mesa */
+  --tb-mesa:     #f2f0ea;   /* o tampo */
+  --tb-mesa-luz: #fbfaf7;
+  --tb-papel:    #ffffff;   /* placas e painéis */
+  --tb-papel-2:  #f7f6f2;
+  --tb-naval:    #2b3042;   /* a moldura e os contornos */
+  --tb-aro:      #2b3042;   /* anéis das peças e faixas de título: escuro em todo tema */
+  --tb-quadro:   var(--tb-aro);
+  --tb-estante:  #efe9da;   /* a tábua da prateleira */
+  --tb-ouro:     #c9a64a;   /* o filete */
+  --tb-ouro-escuro: #8b6b16;   /* o botão principal */
+  --tb-sobre-ouro:  #fff7e0;
+  --tb-sobre-naval: #ffffff;
+  --tb-tinta:    #262a36;
+  --tb-tinta-2:  #5b6070;
+  --tb-linha:    #d9dbe3;
+  --tb-roxo:     #6f58a8;
+  --tb-roxo-tinta: #5a4690;
+  --tb-roxo-papel: #f3f0fa;
+  --tb-verde:    #2f8a3e;
+  --tb-vermelho: #8c2f45;
+  --tb-sombra:   43, 48, 66;
+
+  --tb-moldura: clamp(6px, .85vw, 12px);
+
+  --tb-escudo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 60'%3E%3Cpath d='M26 2l22 7v20c0 14-9 24-22 29C13 53 4 43 4 29V9z' fill='%232b3042' stroke='%23c9a64a' stroke-width='3'/%3E%3C/svg%3E");
+  /* O tampo e a moldura numa camada só: a borda é transparente e o material
+     dela é pintado aqui (border-box). */
+  --tb-filete: inset 0 0 0 3px var(--tb-ouro);
+  --tb-tampo: radial-gradient(ellipse at 50% 30%, var(--tb-mesa-luz) 0%, var(--tb-mesa) 75%) padding-box;
+  --tb-mesa-fundo: var(--tb-tampo),
+    linear-gradient(var(--tb-quadro), var(--tb-quadro)) border-box;
+}
+:root { --tb-folga: clamp(6px, 1.5vw, 22px); }
+
+/* ── A mesa ───────────────────────────────────────────────────────── */
+body.tabuleiro {
+  background: var(--tb-fora);
+  color: var(--tb-tinta);
+  font-family: var(--tb-texto);
+}
+body.tabuleiro button, body.tabuleiro input, body.tabuleiro select, body.tabuleiro textarea { font-family: var(--tb-texto); }
+
+/* A barra de rolagem de todas as telas: na cor da moldura do tema, sobre um
+   trilho claro. Já foi da cor das linhas, e ninguém a via. */
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { margin: 4px; border: 2px solid transparent; border-radius: 5px; background: color-mix(in srgb, var(--tb-naval) 16%, transparent) padding-box; }
+  ::-webkit-scrollbar-thumb { min-height: 48px; border: 2px solid transparent; border-radius: 5px; background: var(--tb-naval) padding-box; }
+  ::-webkit-scrollbar-thumb:hover { border-width: 1px; }
+  ::-webkit-scrollbar-corner { background: none; }
+}
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-color: var(--tb-naval) color-mix(in srgb, var(--tb-naval) 16%, transparent); }
+}
+
+.tb-mesa {
+  position: relative; box-sizing: border-box;
+  margin: var(--tb-folga);
+  min-height: calc(100vh - 2 * var(--tb-folga));
+  min-height: calc(100dvh - 2 * var(--tb-folga));
+  border: var(--tb-moldura) solid transparent;
+  border-radius: clamp(18px, 2.4vw, 34px);
+  background: var(--tb-mesa-fundo);
+  box-shadow: var(--tb-filete), 0 18px 40px rgba(var(--tb-sombra), .25);
+}
+
+.tb-painel {
+  box-sizing: border-box; border-radius: 16px;
+  background: var(--tb-papel); border: 2px solid var(--tb-naval);
+  box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 12px 26px rgba(var(--tb-sombra), .16);
+}
+
+.tb-rotulo {
+  font-family: var(--tb-titulo); font-weight: 700; font-size: 12px;
+  letter-spacing: 3px; text-transform: uppercase; color: var(--tb-roxo);
+}
+.tb-so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.peca, .mundo, .d20 { display: block; overflow: visible; }
+/* O encaixe vazio segue o tema; as outras peças são gravuras, com cor própria. */
+.peca-vazia > polygon { fill: var(--tb-papel); stroke: var(--tb-tinta-2); }
+.peca-vazia > g { stroke: var(--tb-naval); }
+.peca { filter: drop-shadow(0 10px 9px rgba(var(--tb-sombra), .24)); }
+
+/* ── Botões ───────────────────────────────────────────────────────── */
+.tb-botao {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 20px; box-sizing: border-box;
+  border: 2px solid var(--tb-naval); border-radius: 14px;
+  background: var(--tb-papel); color: var(--tb-naval);
+  font-size: 15.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  transition: transform .12s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.tb-botao:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(var(--tb-sombra), .18); }
+.tb-botao:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+.tb-botao svg { width: 20px; height: 20px; flex-shrink: 0; }
+.tb-botao.perigo { border-color: var(--tb-vermelho); color: var(--tb-vermelho); }
+.tb-botao.cheio { background: var(--tb-naval); color: var(--tb-sobre-naval); font-family: var(--tb-titulo); }
+
+body.tabuleiro .tb-ouro {
+  min-height: 56px; border: 0; background: var(--tb-ouro-escuro); color: var(--tb-sobre-ouro);
+  font-family: var(--tb-titulo); font-size: 18px; letter-spacing: .5px;
+  box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-ouro), 0 0 14px 4px rgba(201,166,74,.4);
+}
+body.tabuleiro .tb-ouro:hover:not(:disabled) { background: #7a5d12; box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-ouro), 0 0 22px 8px rgba(201,166,74,.5); }
+body.tabuleiro .tb-ouro:disabled { opacity: .55; }
+
+.tb-pilula {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+  height: 44px; padding: 0 17px 0 13px; box-sizing: border-box;
+  border: 2px solid var(--tb-naval); border-radius: 22px;
+  background: var(--tb-papel); color: var(--tb-naval);
+  font-size: 15px; cursor: pointer; transition: transform .12s ease;
+}
+.tb-pilula:hover { transform: translateY(-1px); }
+.tb-pilula svg { width: 20px; height: 20px; flex-shrink: 0; }
+.tb-pilula span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-pilula.falta { border-color: var(--tb-ouro-escuro); background: #fff3cf; color: #5f4706; font-weight: 700; }
+
+body.tabuleiro :is(button, a, input, select, textarea, summary):focus-visible { outline: 3px solid var(--tb-ouro); outline-offset: 2px; }
+
+/* A engrenagem e o "Como jogar" são postos pelo utils.js: aqui eles viram
+   botões redondos como os outros. */
+body.tabuleiro :is(.settings-fixed-btn, .help-fixed-btn) {
+  width: 44px; height: 44px; padding: 0; box-sizing: border-box; border-radius: 50%;
+  border: 2px solid var(--tb-naval) !important; background: var(--tb-papel) !important; color: var(--tb-naval) !important;
+  display: flex; align-items: center; justify-content: center; box-shadow: none; opacity: 1;
+}
+body.tabuleiro :is(#settings-fixed-wrapper, #guide-fixed-wrapper) { position: static; }
+body.auth-page.tabuleiro #settings-fixed-wrapper {
+  position: absolute; z-index: 5;
+  top: calc(var(--tb-folga) + var(--tb-moldura) + 14px); right: calc(var(--tb-folga) + var(--tb-moldura) + 18px);
+}
+
+/* ═══ LOGIN ═══════════════════════════════════════════════════════════ */
+.tb-entrada {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: center; gap: clamp(20px, 4vw, 72px);
+  padding: clamp(18px, 3vh, 40px) clamp(20px, 4vw, 64px);
+}
+.tb-entrada .mundo { width: 100%; max-height: min(76vh, 720px); filter: drop-shadow(0 12px 10px rgba(var(--tb-sombra), .22)); }
+.tb-entrada-lado { display: flex; flex-direction: column; align-items: center; gap: clamp(14px, 2.6vh, 26px); }
+.tb-marca { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.tb-marca .d20 { width: clamp(56px, 10vh, 92px); }
+.tb-marca h1 { margin: 6px 0 0; font-family: var(--tb-titulo); font-weight: 900; font-size: clamp(38px, 4.2vw, 60px); line-height: 1; color: var(--tb-tinta); white-space: nowrap; }
+.tb-marca p { margin: 0; font-size: 17px; color: var(--tb-tinta-2); }
+
+.tb-auth { width: min(440px, 100%); padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 18px; }
+.tb-abas { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--tb-mesa); }
+body.tabuleiro .tb-aba { height: 44px; border: 0; border-radius: 11px; background: transparent; color: var(--tb-naval); font-family: var(--tb-titulo); font-weight: 700; font-size: 15.5px; cursor: pointer; }
+body.tabuleiro .tb-aba.active { background: var(--tb-naval); color: var(--tb-sobre-naval); }
+.tb-auth form { display: flex; flex-direction: column; gap: 18px; margin: 0; }
+.tb-campo { display: flex; flex-direction: column; gap: 7px; }
+.tb-campo > label { font-size: 15px; font-weight: 700; color: var(--tb-tinta); }
+.tb-entrada-texto { position: relative; display: block; }
+body.tabuleiro .tb-entrada-texto input {
+  width: 100%; height: 52px; box-sizing: border-box; padding: 0 16px;
+  border: 2px solid var(--tb-naval); border-radius: 12px;
+  background: var(--tb-mesa-luz); color: var(--tb-tinta); font-size: 16px;
+}
+body.tabuleiro .tb-entrada-texto.com-olho input { padding-right: 56px; }
+body.tabuleiro .tb-entrada-texto input::placeholder { color: var(--tb-tinta-2); opacity: 1; }
+body.tabuleiro .tb-entrada-texto .btn-olho {
+  position: absolute; right: 4px; top: 4px; width: 44px; height: 44px; transform: none;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 10px; background: transparent; color: var(--tb-tinta-2); cursor: pointer;
+}
+body.tabuleiro .tb-entrada-texto .btn-olho svg { width: 22px; height: 22px; }
+.tb-erro { min-height: 0; margin: 0; padding: 10px 14px; border-radius: 10px; background: #fbeaee; color: #7a2338; font-size: 14.5px; line-height: 1.45; }
+.tb-erro:empty { display: none; }
+.tb-aviso-auth { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 10px 0; text-align: center; }
+.tb-aviso-auth svg { width: 54px; height: 54px; color: var(--tb-roxo); }
+.tb-aviso-auth h2 { margin: 0; font-family: var(--tb-titulo); font-weight: 900; font-size: 22px; color: var(--tb-tinta); }
+.tb-aviso-auth p { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--tb-tinta-2); }
+.tb-aviso-auth b { color: var(--tb-tinta); overflow-wrap: anywhere; }
+
+/* ═══ MENU ════════════════════════════════════════════════════════════ */
+.tb-menu { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: clamp(8px, 1.6vh, 18px); padding: 0 clamp(14px, 2vw, 28px) 14px; }
+
+.tb-topo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px) minmax(0, 1fr); align-items: center; gap: 16px; }
+.tb-topo-lado { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tb-topo-lado:last-child { justify-content: flex-end; }
+.tb-placa {
+  display: flex; align-items: center; gap: 16px; box-sizing: border-box;
+  min-height: 84px; margin-top: calc(-1 * var(--tb-moldura) - 2px); padding: 8px 24px;
+  border: 3px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel);
+  box-shadow: inset 0 0 0 4px var(--tb-papel), inset 0 0 0 5px var(--tb-ouro), 0 10px 22px rgba(var(--tb-sombra), .2);
+}
+.tb-placa .d20 { width: 50px; flex-shrink: 0; }
+.tb-placa h1 { margin: 0; font-family: var(--tb-titulo); font-weight: 900; font-size: 27px; line-height: 1.1; color: var(--tb-tinta); }
+.tb-placa p { margin: 2px 0 0; font-size: 15px; color: var(--tb-tinta-2); }
+
+/* A campanha escolhida */
+.tb-palco { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.tb-palco-peca { position: relative; z-index: 1; width: clamp(240px, min(31vw, 46vh), 540px); margin-right: -54px; }
+.tb-palco-peca .peca { width: 100%; }
+.tb-palco-ficha {
+  align-self: stretch; box-sizing: border-box; margin: 12px 0;
+  padding: clamp(18px, 3vh, 34px) clamp(20px, 2.4vw, 36px) clamp(18px, 3vh, 34px) calc(54px + clamp(20px, 2.8vw, 44px));
+  display: flex; flex-direction: column; justify-content: center; gap: clamp(10px, 1.7vh, 17px);
+}
+.tb-palco h2 { margin: 4px 0 0; font-family: var(--tb-titulo); font-weight: 900; font-size: clamp(27px, 3.1vw, 46px); line-height: 1.06; color: var(--tb-tinta); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tb-palco h2.longo { font-size: clamp(24px, 2.4vw, 36px); }
+.tb-dados { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; font-size: 16px; }
+.tb-dados span { display: inline-flex; align-items: center; gap: 8px; }
+.tb-dados .tb-lugar { max-width: 320px; }
+.tb-dados .tb-lugar b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-dados svg { width: 21px; height: 21px; color: var(--tb-roxo); flex-shrink: 0; }
+.tb-dados .tb-genero { font-size: 15px; color: var(--tb-tinta-2); }
+.tb-ultimo { margin: 0; max-width: 68ch; font-size: 17.5px; line-height: 1.5; color: var(--tb-tinta); text-wrap: pretty; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+
+.tb-grupo { display: flex; flex-wrap: wrap; gap: 10px; }
+.tb-heroi { flex: 0 1 210px; min-width: 150px; box-sizing: border-box; padding: 8px 14px 8px 9px; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel-2); display: flex; align-items: center; gap: 12px; }
+.tb-rosto { width: 42px; height: 42px; flex-shrink: 0; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 2px var(--tb-aro), 0 0 0 3.5px var(--tb-ouro); display: flex; align-items: center; justify-content: center; font-family: var(--tb-titulo); font-weight: 900; font-size: 18px; color: #fff; text-shadow: 0 1px 2px rgba(43,48,66,.6); }
+.tb-heroi-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.tb-heroi-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-heroi-nome i { font-style: normal; color: var(--tb-tinta-2); }
+.tb-vida { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--tb-tinta-2); }
+.tb-vida-fundo { flex: 1; height: 8px; border-radius: 4px; background: var(--tb-linha); overflow: hidden; }
+.tb-vida-fundo i { display: block; height: 8px; border-radius: 4px; background: var(--tb-verde); }
+.tb-vida-fundo i.baixa { background: #b86a12; }
+.tb-vida-fundo i.critica { background: var(--tb-vermelho); }
+/* Grupo grande: só o rosto e a vida, para caber em duas linhas. */
+.tb-grupo.cheio .tb-heroi { flex-basis: 158px; padding: 5px 11px 5px 7px; gap: 9px; }
+.tb-grupo.cheio .tb-rosto { width: 32px; height: 32px; font-size: 14px; }
+.tb-grupo.cheio .tb-heroi-texto { gap: 2px; font-size: 14px; }
+.tb-grupo.cheio .tb-heroi-nome i { display: none; }
+.tb-missao { flex: 1 1 260px; box-sizing: border-box; padding: 8px 16px; border-radius: 14px; background: var(--tb-roxo-papel); display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.tb-missao small { font-size: 13px; color: var(--tb-roxo-tinta); }
+.tb-missao b { font-size: 15px; overflow-wrap: anywhere; }
+
+.tb-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 4px; padding-left: 5px; }
+.tb-acoes .tb-ouro { flex: 0 1 290px; }
+.tb-acoes .tb-botao:not(.tb-ouro) { min-height: 56px; }
+.tb-acoes .perigo { margin-left: auto; }
+.tb-nota-chave { margin: 0; padding: 10px 14px; border-radius: 12px; background: #fff3cf; color: #5f4706; font-size: 14.5px; line-height: 1.45; }
+body.tabuleiro .tb-nota-chave button { border: 0; padding: 4px 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+/* Sem campanha nenhuma, carregando ou sem servidor */
+.tb-vago { max-width: 620px; margin: auto; padding: clamp(24px, 5vh, 48px) clamp(20px, 4vw, 56px); display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; grid-column: 1 / -1; }
+.tb-vago .peca { width: clamp(130px, 22vh, 190px); }
+.tb-vago h2 { margin: 0; font-size: clamp(24px, 2.6vw, 34px); display: block; }
+.tb-vago p { margin: 0; font-size: 17px; line-height: 1.55; color: var(--tb-tinta-2); text-wrap: pretty; }
+.tb-vago .tb-acoes { justify-content: center; padding: 0; }
+
+/* A prateleira */
+.tb-prateleira { position: relative; display: flex; justify-content: center; align-items: flex-start; }
+.tb-prateleira::before {
+  content: ''; position: absolute; left: 0; right: 0; top: calc(var(--tb-peca) * 1.16 + 8px); height: 14px; box-sizing: border-box;
+  border: 2px solid var(--tb-naval); border-radius: 7px; background: var(--tb-estante); box-shadow: 0 6px 10px rgba(var(--tb-sombra), .16);
+}
+.tb-prateleira { --tb-peca: clamp(92px, min(10vw, 15.5vh), 146px); }
+.tb-fila { display: flex; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 8px 4px 4px; }
+.tb-fila.fixa { flex-shrink: 0; overflow: visible; }
+/* Sem campanha, o painel do meio já oferece criar e importar. */
+.tb-menu.sem-campanhas .tb-prateleira { display: none; }
+body.tabuleiro .campaign-item, .tb-nova {
+  flex: 0 0 calc(var(--tb-peca) + 14px); width: calc(var(--tb-peca) + 14px); box-sizing: border-box; padding: 0 4px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0;
+  border: 0; border-radius: 12px; background: none; color: var(--tb-tinta); cursor: pointer; scroll-snap-align: center;
+  text-align: center;
+}
+body.tabuleiro .campaign-item .peca, .tb-nova .peca { width: var(--tb-peca); height: calc(var(--tb-peca) * 1.2); transition: transform .16s ease; }
+body.tabuleiro .campaign-item:hover, body.tabuleiro .campaign-item.selected { background: none; border: 0; padding: 0 4px; }
+body.tabuleiro .campaign-item:hover .peca, .tb-nova:hover .peca { transform: translateY(-5px); }
+body.tabuleiro .peca-aro { opacity: 0; transition: opacity .15s ease; }
+body.tabuleiro .campaign-item.selected .peca-aro { opacity: 1; }
+body.tabuleiro .campaign-item-name, .tb-nova b {
+  max-width: 100%; margin-top: 10px; font-family: var(--tb-texto); font-size: 14.5px; font-weight: 700; line-height: 1.25; color: var(--tb-tinta);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+body.tabuleiro .campaign-item-meta, .tb-nova small { margin-top: 1px; font-family: var(--tb-texto); font-size: 12.5px; line-height: 1.3; font-style: normal; white-space: nowrap; color: var(--tb-tinta-2); }
+
+/* ═══ JANELA: ajustes do Mestre ═══════════════════════════════════════ */
+.tb-veu { position: fixed; inset: 0; z-index: 9995; padding: 16px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: rgba(43,48,66,.55); }
+.tb-janela { width: min(1000px, 100%); max-height: min(92vh, 720px); max-height: min(92dvh, 720px); padding: clamp(18px, 3vh, 32px) clamp(18px, 3vw, 38px); display: flex; flex-direction: column; gap: 20px; overflow: hidden; }
+.tb-janela-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.tb-janela-topo h2 { margin: 0; font-family: var(--tb-titulo); font-weight: 900; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.1; color: var(--tb-tinta); }
+.tb-janela-topo p { margin: 5px 0 0; font-size: 15px; color: var(--tb-tinta-2); }
+body.tabuleiro .tb-fechar { width: 46px; height: 46px; flex-shrink: 0; border: 2px solid var(--tb-naval); border-radius: 50%; background: var(--tb-papel); color: var(--tb-naval); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.tb-fechar svg { width: 18px; height: 18px; }
+.tb-janela-corpo { min-height: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px 40px; overflow: hidden; }
+.tb-coluna { min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+.tb-modelos { min-height: 0; overflow-y: auto; padding: 6px 10px 12px 6px; margin-top: -6px; display: flex; flex-direction: column; gap: 12px; }
+.tb-modelos h3 { margin: 6px 0 -2px; font-size: 14px; font-weight: 700; color: var(--tb-tinta-2); }
+.tb-modelo { position: relative; flex-shrink: 0; min-height: 60px; box-sizing: border-box; padding: 9px 16px; border: 1px solid var(--tb-linha); border-radius: 13px; background: var(--tb-papel); display: flex; align-items: center; gap: 14px; cursor: pointer; }
+.tb-modelo:hover { border-color: var(--tb-naval); }
+.tb-modelo input { width: 20px; height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--tb-ouro-escuro); }
+.tb-modelo:has(input:checked) { border: 2px solid var(--tb-naval); padding: 8px 15px; box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro); }
+.tb-modelo-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tb-modelo-texto b { font-size: 15.5px; overflow-wrap: anywhere; }
+.tb-modelo-texto small { font-size: 13px; color: var(--tb-tinta-2); }
+.tb-selo { flex-shrink: 0; padding: 2px 10px; border-radius: 11px; font-size: 13px; }
+.tb-selo.ouro { border: 1px solid var(--tb-ouro); background: #fff3cf; color: #6b4f08; }
+.tb-selo.sim { background: #e3f1e5; color: #22652e; }
+.tb-selo.nao { background: #efede6; color: #4f5464; }
+.tb-chave { display: flex; flex-direction: column; gap: 8px; }
+.tb-chave-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tb-chave-topo label { font-size: 15.5px; font-weight: 700; }
+.tb-chave-pe { display: flex; margin: 0; gap: 18px; min-height: 30px; align-items: center; }
+body.tabuleiro .link-criar-chave { margin: 0; padding: 4px 0; color: var(--tb-roxo-tinta); font-size: 14px; text-decoration: underline; }
+body.tabuleiro .btn-apagar-chave { margin: 0; padding: 4px 0; border: 0; background: none; color: var(--tb-vermelho); font-size: 14px; text-decoration: underline; cursor: pointer; }
+.tb-janela .campo-status { min-height: 0; margin: 0; font-size: 13.5px; font-style: normal; line-height: 1.4; }
+.tb-janela .campo-status:empty { display: none; }
+.tb-janela-pe { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.tb-janela-pe p { margin: 0; font-size: 13.5px; color: var(--tb-tinta-2); }
+
+/* ═══ As peças que as duas páginas usam ════════════════════════════════ */
+.ms-icone { flex-shrink: 0; }
+/* O rosto: disco com a inicial, aro azul e filete de ouro. */
+.ms-rosto {
+  --tam: 44px;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: var(--tam); height: var(--tam); box-sizing: border-box; border-radius: 50%;
+  background: var(--rosto); border: 2px solid #fff;
+  box-shadow: 0 0 0 2px var(--tb-aro), 0 0 0 3.5px var(--tb-ouro);
+}
+.ms-rosto > b {
+  font-family: var(--tb-titulo); font-weight: 900; font-size: calc(var(--tam) * .42); line-height: 1; color: #fff;
+  text-shadow: 0 1px 2px rgba(43,48,66,.55);
+}
+
+/* ═══ Configurações ════════════════════════════════════════════════════
+   Uma gaveta à direita. As telas de criar e editar e o guia estão no
+   tabuleiro-editores.css. */
+body.tabuleiro #settings-backdrop { background: rgba(43,48,66,.45); }
+body.tabuleiro #settings-panel { width: min(416px, 100vw); box-sizing: border-box; border-left: 3px solid var(--tb-naval); background: var(--tb-mesa-luz); box-shadow: -10px 0 34px rgba(20,24,38,.35); color: var(--tb-tinta); }
+body.tabuleiro .settings-panel-header { min-height: 62px; box-sizing: border-box; padding: 8px 14px 8px 22px; border-bottom: 2px solid var(--tb-ouro); background: var(--tb-aro); }
+body.tabuleiro .settings-panel-title { font-family: var(--tb-titulo); font-weight: 900; font-size: 20px; color: #fff; }
+body.tabuleiro .settings-close-btn { width: 44px; height: 44px; border-radius: 50%; color: #fff; }
+body.tabuleiro .settings-close-btn:hover { color: #fff; background: rgba(255,255,255,.14); }
+body.tabuleiro .settings-body { padding: 20px 22px 28px; }
+body.tabuleiro .settings-section { margin-bottom: 26px; }
+body.tabuleiro .settings-section-title { margin-bottom: 12px; padding: 0; border: 0; font-family: var(--tb-titulo); font-size: 12.5px; letter-spacing: 2.5px; color: var(--tb-roxo); }
+body.tabuleiro .settings-font-option { box-sizing: border-box; min-height: 46px; margin: 0 0 8px; padding: 8px 13px; border: 1.5px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); font-family: var(--tb-texto); }
+body.tabuleiro .settings-font-option:hover { border-color: var(--tb-naval); background: var(--tb-papel); }
+body.tabuleiro .settings-font-option.active { border-color: var(--tb-naval); background: var(--tb-papel); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 3.5px var(--tb-ouro); }
+body.tabuleiro .settings-font-name { font-size: 15.5px; color: var(--tb-tinta); }
+/* Cada tema é mostrado na própria roupa: o botão leva o data-theme dele, e os
+   tokens --tb-* passam a ser os do tema só ali dentro. */
+.settings-temas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+body.tabuleiro .settings-theme-option {
+  --tb-moldura: 7px; --tb-canto: 46px; font-synthesis-weight: none;
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; min-width: 0; margin: 0; padding: 0; overflow: hidden;
+  border: 2px solid var(--tb-aro); border-radius: 14px; background: var(--tb-papel); color: var(--tb-tinta); text-align: left; cursor: pointer;
+  transition: transform .14s ease, box-shadow .14s ease;
+}
+body.tabuleiro .settings-theme-option:hover { transform: translateY(-2px); background: var(--tb-papel); border-color: var(--tb-aro); box-shadow: 0 8px 16px rgba(var(--tb-sombra), .28); }
+.tema-mesa {
+  display: flex; align-items: center; justify-content: center; height: 92px; box-sizing: border-box; margin: 6px 6px 0;
+  border: var(--tb-moldura) solid transparent; border-radius: 11px; background: var(--tb-mesa-fundo); box-shadow: var(--tb-filete);
+}
+.tema-placa {
+  padding: 3px 13px 4px; border: 2px solid var(--tb-naval); border-radius: 8px; background: var(--tb-papel); color: var(--tb-tinta);
+  font-family: var(--tb-titulo); font-weight: 700; font-size: 17px; line-height: 1.2; box-shadow: 0 3px 7px rgba(var(--tb-sombra), .3);
+}
+body.tabuleiro .settings-theme-label { flex: none; padding: 8px 10px 0; font-family: var(--tb-titulo); font-weight: 700; font-size: 14.5px; line-height: 1.2; color: var(--tb-tinta); }
+.settings-theme-desc { padding: 3px 10px 10px; font-size: 12.5px; line-height: 1.3; color: var(--tb-tinta-2); }
+body.tabuleiro .settings-theme-check {
+  position: absolute; right: 9px; top: 9px; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; opacity: 0;
+  border: 2px solid var(--tb-papel); border-radius: 50%; background: var(--tb-ouro-escuro); color: var(--tb-sobre-ouro); box-shadow: 0 2px 5px rgba(0,0,0,.35);
+}
+.settings-theme-check svg { width: 14px; height: 14px; }
+body.tabuleiro .settings-theme-option.active .settings-theme-check { opacity: 1; }
+#settings-panel .settings-theme-option.active { outline: 3px solid var(--marca); outline-offset: 2px; }
+#settings-panel { --marca: var(--tb-naval); }
+body.tabuleiro .settings-font-desc { font-size: 13px; line-height: 1.35; color: var(--tb-tinta-2); }
+body.tabuleiro .settings-font-tabs { gap: 4px; padding: 4px; border-radius: 13px; background: var(--tb-linha); }
+body.tabuleiro .settings-font-tab { min-height: 34px; border: 0; border-radius: 10px; color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 14px; }
+body.tabuleiro .settings-font-tab.active { background: var(--tb-naval); color: var(--tb-sobre-naval); }
+
+
+html:not(.anim-on) body.tabuleiro :is(.tb-botao, .tb-pilula, .peca) { transition: none; }
+
+/* ═══ Telas menores ═══════════════════════════════════════════════════ */
+/* Grupo grande em tela comum: o acontecimento fica em duas linhas. */
+@media (max-height: 960px) {
+  .tb-palco:has(.cheio) .tb-ultimo { -webkit-line-clamp: 2; }
+  .tb-palco:has(.cheio) .tb-palco-ficha { margin: 4px 0; padding-block: 18px; gap: 11px; }
+  .tb-palco:has(.cheio) ~ .tb-prateleira { --tb-peca: clamp(72px, 12.5vh, 120px); }
+}
+/* Notebook baixo: o texto do último acontecimento cede lugar primeiro. */
+@media (min-width: 901px) and (max-height: 760px) {
+  .tb-ultimo { font-size: 16px; -webkit-line-clamp: 2; }
+  :root { --tb-folga: 8px; --tb-moldura: 8px; }
+  .tb-menu { gap: 6px; padding-bottom: 8px; }
+  .tb-prateleira { --tb-peca: clamp(72px, 13vh, 100px); }
+  .tb-palco-ficha { margin: 6px 0; padding-block: 14px; gap: 10px; }
+  .tb-palco h2 { font-size: 34px; }
+  .tb-palco h2.longo { font-size: 25px; }
+  .tb-nova small { display: none; }
+  .tb-placa { min-height: 64px; }
+  .tb-placa .d20 { width: 40px; }
+  .tb-placa h1 { font-size: 23px; }
+  .tb-marca h1 { font-size: 40px; }
+  .tb-auth, .tb-auth form { gap: 12px; }
+  .tb-auth { padding: 18px 26px 22px; }
+  body.tabuleiro .tb-ouro, .tb-acoes .tb-botao:not(.tb-ouro) { min-height: 48px; }
+  .tb-grupo .tb-missao { padding-block: 5px; }
+}
+@media (max-width: 1180px) {
+  .tb-topo { grid-template-columns: minmax(0, 1fr) auto; }
+  .tb-placa { grid-column: 1 / -1; grid-row: 1; justify-self: center; width: min(480px, 100%); }
+}
+@media (max-width: 900px) {
+  .tb-entrada { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 20px 18px 28px; align-content: start; }
+  .tb-entrada .mundo { max-height: none; width: min(230px, 60vw); margin: 0 auto; }
+  .mundo-nomes { display: none; }   /* miúdos demais para ler */
+  .tb-marca .d20 { display: none; }
+
+  .tb-menu { grid-template-rows: auto auto auto; align-content: start; gap: 14px; padding: 0 12px 14px; }
+  .tb-palco { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .tb-palco-peca { width: min(230px, 62vw); margin: 0 0 -46px; }
+  .tb-palco-ficha { width: 100%; margin: 0; padding: 58px 18px 20px; align-items: stretch; text-align: left; }
+  .tb-palco-ficha > header { text-align: center; }
+  .tb-dados { justify-content: center; gap: 6px 18px; font-size: 15px; }
+  .tb-ultimo { max-width: none; }
+  .tb-ultimo { font-size: 16px; -webkit-line-clamp: 4; }
+  .tb-heroi { flex: 1 1 148px; }
+  .tb-acoes { padding: 0 5px; gap: 12px; }
+  .tb-acoes .tb-ouro { flex: 1 1 100%; order: -1; }
+  .tb-acoes .tb-botao:not(.tb-ouro) { flex: 1; min-height: 48px; margin: 0; }
+
+  .tb-prateleira { --tb-peca: 96px; display: block; }
+  .tb-prateleira::before { display: none; }
+  .tb-fila { scroll-snap-type: x mandatory; }
+  .tb-fila.fixa { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 0 0; }
+  .tb-nova { width: auto; min-height: 60px; flex-direction: row; justify-content: center; gap: 10px; border: 2px dashed #7d8296; text-align: left; }
+  .tb-nova .peca { width: 38px; height: 44px; filter: none; }
+  .tb-nova b { margin: 0; }
+  .tb-nova small { display: none; }
+
+  .tb-janela > *, .tb-coluna { flex-shrink: 0; min-height: auto; }
+  .tb-janela { overflow-y: auto; max-height: 94vh; max-height: 94dvh; }
+  .tb-janela-corpo { grid-template-columns: minmax(0, 1fr); gap: 22px; overflow: visible; }
+  .tb-modelos { max-height: 320px; }
+}
+@media (max-width: 520px) {
+  .tb-pilula.so-icone-no-celular { width: 44px; padding: 0; justify-content: center; }
+  .tb-pilula.so-icone-no-celular span { display: none; }
+  .tb-placa { padding: 6px 18px; min-height: 68px; }
+  .tb-placa .d20 { width: 42px; }
+  .tb-placa h1 { font-size: 23px; }
+  .tb-auth { padding: 20px 18px 22px; }
+}
+/* Importar: os sete gêneros cabem em duas linhas, em vez de rolar de lado. */
+
+/* ═══ Os avisos ════════════════════════════════════════════════════════
+   Toda janelinha que pergunta ou conta algo é a mesma placa: um medalhão em
+   cima (o assunto), o título, a mensagem e os botões. O diálogo comum é
+   utils.js (_openDlg); a subida de nível e o bilhete de magia vestem as mesmas
+   classes. --tom é a cor do assunto. */
+body.tabuleiro #dialog-overlay, .aviso-fundo {
+  position: fixed; inset: 0; z-index: 10001; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 54px 16px 16px;
+  background: radial-gradient(ellipse at 50% 45%, rgba(var(--tb-sombra), .42), rgba(var(--tb-sombra), .68)); backdrop-filter: none;
+}
+body.tabuleiro #dialog-overlay.hidden { display: none; }
+.aviso {
+  --tom: var(--tb-roxo);
+  position: relative; box-sizing: border-box; width: 100%; max-width: 440px; padding: 56px 30px 26px; text-align: center;
+  border: 3px solid var(--tb-naval); border-radius: 22px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto);
+  box-shadow: inset 0 0 0 4px var(--tb-papel), inset 0 0 0 5px var(--tb-ouro), 0 24px 50px rgba(var(--tb-sombra), .45);
+}
+.aviso-warning { --tom: var(--tb-ouro-escuro); }
+.aviso-danger  { --tom: var(--tb-vermelho); }
+.aviso-success { --tom: var(--tb-verde); }
+.aviso-selo {
+  position: absolute; left: 50%; top: -42px; width: 84px; height: 84px; margin-left: -42px; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  border: 3px solid var(--tb-naval); border-radius: 50%; color: var(--tom);
+  background: radial-gradient(circle at 42% 34%, var(--tb-papel) 25%, color-mix(in srgb, var(--tom) 26%, var(--tb-papel)));
+  box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4.5px var(--tb-ouro), 0 8px 16px rgba(var(--tb-sombra), .3);
+}
+.aviso-selo svg { width: 36px; height: 36px; }
+.aviso-titulo { font-family: var(--tb-titulo); font-weight: 900; font-size: 23px; line-height: 1.2; color: var(--tb-tinta); overflow-wrap: anywhere; }
+.aviso-mensagem { margin-top: 10px; max-height: min(46vh, 420px); overflow-y: auto; font-size: 16.5px; line-height: 1.5; color: var(--tb-tinta-2); overflow-wrap: anywhere; }
+.aviso-mensagem strong { color: var(--tb-tinta); }
+.aviso-marcador {
+  position: relative; display: flex; flex-direction: column; gap: 1px; margin-top: 16px; padding: 12px 18px 13px 22px; text-align: left; overflow: hidden;
+  border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel-2);
+}
+.aviso-marcador::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 7px; background: var(--tb-ouro); }
+.aviso-marcador small { font-size: 13px; color: var(--tb-tinta-2); }
+.aviso-marcador b { font-family: var(--tb-titulo); font-weight: 700; font-size: 17px; line-height: 1.25; color: var(--tb-tinta); }
+.aviso-marcador span { font-size: 14.5px; color: var(--tb-tinta-2); }
+.aviso-botoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.aviso-botoes button, .bilhete-botao {
+  flex: 1 1 150px; min-height: 48px; margin: 0; padding: 8px 14px; box-sizing: border-box; border: 2px solid var(--tb-naval); border-radius: 13px;
+  background: var(--tb-papel); color: var(--tb-naval); font-family: var(--tb-texto); font-weight: 700; font-size: 15.5px; line-height: 1.2; letter-spacing: 0; text-transform: none; cursor: pointer;
+  transition: transform .12s ease, box-shadow .15s ease;
+}
+.aviso-botoes button:hover, .bilhete-botao:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(var(--tb-sombra), .22); }
+.aviso-botoes button:only-child { flex: 0 1 200px; margin: 0 auto; }
+.aviso-botoes .btn-save, .bilhete-botao { border-color: var(--tb-naval); background: var(--tb-naval); color: var(--tb-sobre-naval); }
+.aviso-botoes .btn-danger { border-color: var(--tb-vermelho); background: var(--tb-vermelho); color: var(--tb-papel); }
+.aviso-botoes button:focus-visible, .aviso-link:focus-visible, .bilhete-botao:focus-visible { outline: 3px solid var(--tb-ouro); outline-offset: 2px; }
+.aviso-link { margin-top: 14px; padding: 6px 10px; border: 0; background: none; color: var(--tb-roxo-tinta); font-family: var(--tb-texto); font-size: 14.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* A subida de nível: o medalhão é o número novo, num losango com raios. */
+.aviso-nivel { --tom: var(--tb-ouro-escuro); max-width: 460px; padding-top: 62px; }
+.aviso-nivel .aviso-selo { width: 78px; height: 78px; margin-left: -39px; top: -40px; border-radius: 16px; transform: rotate(45deg); background: var(--tb-ouro-escuro); color: var(--tb-sobre-ouro); box-shadow: inset 0 0 0 3px var(--tb-ouro-escuro), inset 0 0 0 4.5px var(--tb-sobre-ouro), 0 0 0 4px var(--tb-ouro), 0 8px 16px rgba(var(--tb-sombra), .3); }
+.aviso-nivel .aviso-selo b { transform: rotate(-45deg); font-family: var(--tb-titulo); font-weight: 900; font-size: 32px; line-height: 1; }
+.aviso-ganhos { list-style: none; margin: 18px 0 0; padding: 4px 16px; border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel-2); text-align: left; }
+.aviso-ganhos li { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 10px 0; font-size: 15.5px; }
+.aviso-ganhos li + li { border-top: 1px solid var(--tb-linha); }
+.aviso-ganhos b { color: var(--tb-tinta); }
+.aviso-ganhos span { text-align: right; color: var(--tb-tinta); }
+.aviso-ganhos small { display: block; font-size: 13px; color: var(--tb-tinta-2); }
+.aviso-nota { margin: 14px 2px 0; font-size: 14.5px; line-height: 1.45; color: var(--tb-tinta-2); }
+
+/* O bilhete de uma magia ou habilidade, ao lado do clique. */
+.bilhete {
+  position: fixed; z-index: 10000; box-sizing: border-box; width: min(350px, calc(100vw - 16px)); padding: 20px; text-align: left;
+  border: 2px solid var(--tb-naval); border-radius: 18px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto);
+  box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 16px 34px rgba(var(--tb-sombra), .4);
+}
+.bilhete-x { position: absolute; right: 9px; top: 9px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--tb-tinta-2); font-size: 16px; cursor: pointer; }
+.bilhete-x:hover { background: var(--tb-papel-2); color: var(--tb-tinta); }
+.bilhete-nome { padding-right: 34px; font-family: var(--tb-titulo); font-weight: 700; font-size: 19px; line-height: 1.2; }
+.bilhete-selos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.bilhete-selos span { padding: 2px 10px 3px; border-radius: 11px; background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); font-size: 13px; }
+.bilhete-numeros { display: flex; gap: 10px; margin-top: 12px; }
+.bilhete-numeros > div { flex: 1; padding: 7px 12px 8px; border: 1px solid var(--tb-linha); border-radius: 11px; background: var(--tb-papel-2); }
+.bilhete-numeros small { display: block; font-size: 13px; color: var(--tb-tinta-2); }
+.bilhete-numeros b { font-size: 18px; }
+.bilhete-texto { margin-top: 12px; max-height: 180px; overflow-y: auto; font-size: 14.5px; line-height: 1.55; color: var(--tb-tinta); }
+.bilhete-botao { display: block; width: 100%; margin-top: 14px; min-height: 44px; }
+.bilhete-nota { margin-top: 14px; text-align: center; font-size: 14.5px; color: var(--tb-vermelho); }
+.bilhete-tem { color: var(--tb-verde); }
+
+/* Os recados curtos, que somem sozinhos. */
+#toasts { position: fixed; left: 50%; bottom: calc(34px + env(safe-area-inset-bottom)); z-index: 10002; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 28px); pointer-events: none; }
+.toast {
+  box-sizing: border-box; max-width: 520px; padding: 12px 22px 13px; border: 2px solid var(--tb-ouro); border-radius: 15px; background: var(--tb-aro); color: #fff;
+  font-family: var(--tb-texto); font-size: 15.5px; line-height: 1.4; text-align: center; box-shadow: 0 10px 24px rgba(var(--tb-sombra), .45);
+}
+/* O recado de um acontecimento: uma placa de papel com o selo do que houve. */
+.toast-fato { --tom: var(--tb-naval); display: flex; align-items: center; gap: 12px; padding: 7px 22px 7px 8px; border: 2px solid var(--tb-naval); border-radius: 999px; background: var(--tb-papel); color: var(--tb-tinta); text-align: left; font-weight: 600; box-shadow: inset 0 0 0 2px var(--tb-papel), inset 0 0 0 3px var(--tb-ouro), 0 10px 24px rgba(var(--tb-sombra), .4); }
+.toast-selo { flex: none; display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; box-sizing: border-box; border: 2px solid var(--tom); border-radius: 50%; color: var(--tom); background: color-mix(in srgb, var(--tom) 14%, var(--tb-papel)); }
+.toast-ouro { --tom: var(--tb-ouro-escuro); }
+.toast-bom  { --tom: var(--tb-verde); }
+.toast-ruim { --tom: var(--tb-vermelho); }
+.toast-roxo { --tom: var(--tb-roxo); }
+/* No jogo, acima do campo de escrever. */
+body.game-page #toasts { bottom: calc(146px + env(safe-area-inset-bottom)); }
+@media (max-width: 900px) { body.game-page #toasts { bottom: calc(184px + env(safe-area-inset-bottom)); } }
+@media (max-width: 480px) {
+  .aviso { padding: 54px 20px 20px; }
+  .aviso-titulo { font-size: 21px; }
+}
+
+/* ═══ Detalhes que dependem do tema ════════════════════════════════════ */
+/* As letras dos temas têm um peso só: engrossadas pelo navegador, borram. */
+:root[data-theme]:not([data-theme="pergaminho"]) { font-synthesis-weight: none; }

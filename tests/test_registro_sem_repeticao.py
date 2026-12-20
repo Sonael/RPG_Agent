@@ -201,7 +201,7 @@ def test_sem_ferramenta_o_bloco_vale(mesa):
 def test_o_servidor_passa_as_chamadas_e_o_registro_anterior():
     import server
     fonte = inspect.getsource(server.chat)
-    assert "response_text, chamadas_do_turno, registro_anterior)" in fonte
+    assert "response_text, chamadas_do_turno, registro_anterior," in fonte
     assert "[DESCANSO RESOLVIDO" in fonte
 
 

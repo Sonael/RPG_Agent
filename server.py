@@ -3016,6 +3016,13 @@ def chat():
     # ele continua o mesmo depois das ferramentas e do fechamento do turno, o
     # verificador cobra (_cobranca_de_lugar).
     _lugar_antes = memory.campaign.get("current_location") or ""
+    # A hora ANTES deste turno, para a hora que a narração mostra acertar o
+    # relógio (rpg/hora_narrada.py). O descanso da tela já o fez andar: a cena
+    # que o narra começa na hora em que o grupo deitou.
+    from rpg.tools_dnd import _agora_em_horas
+    _relogio_antes = _agora_em_horas()
+    if texto.lstrip().startswith("[DESCANSO RESOLVIDO"):
+        _relogio_antes -= 8 if "longo" in texto.lower() else 1
     # Os acontecimentos que já havia: os de depois são os deste turno
     # (_perguntar_repetidos).
     _quantos_eventos = len(memory.campaign.get("events") or [])
@@ -3263,7 +3270,8 @@ def chat():
                     # registra DEPOIS de narrar, não prevendo o que vai narrar.
                     chamadas_do_turno |= set(tools_called)
                     response_text, registro = epilogo.processar(
-                        response_text, chamadas_do_turno, registro_anterior)
+                        response_text, chamadas_do_turno, registro_anterior,
+                        relogio_antes=_relogio_antes)
                     registro_anterior = registro
                     tools_called = set(tools_called) | {
                         c.split("(")[0] for c in registro["feitos"]}
@@ -3456,6 +3464,22 @@ def _encontro_da_barra(c: dict):
     return encontros.proximo()
 
 
+def _lugar_da_cena(c: dict) -> dict:
+    """
+    O que a tela principal diz do lugar além do nome: onde ele fica e quem
+    está nele (os vivos, fora do grupo; no romance, sem você).
+    """
+    from rpg import locais
+    aqui = c.get("current_location", "") or ""
+    if not aqui:
+        return {"dentro_de": "", "pessoas": []}
+    eu = locais.norm(c.get("protagonist", "") or "")
+    return {"dentro_de": locais.pai_de(aqui),
+            "pessoas": [ch["name"] for ch in locais.pessoas_em(aqui)
+                        if ch.get("name") and locais.norm(ch["name"]) != eu
+                        and (ch.get("status") or "vivo").lower() not in ("morto", "morta")]}
+
+
 def _config_da_campanha(c: dict) -> dict:
     """
     A configuração de tela da campanha: gênero E regras. /api/memory mandava
@@ -3478,7 +3502,11 @@ def get_memory_state():
     for member in c.get("party", []):
         key  = member.get("name", "").lower().strip().replace("_", " ")
         full = all_chars_map.get(key, {})
-        enriched_party.append({**full, **member})
+        pessoa = {**full, **member}
+        if ct == "romance":
+            from rpg import relacoes
+            pessoa["relacao"] = relacoes.na_barra({**full, "name": member.get("name", "")})
+        enriched_party.append(pessoa)
 
     # NPCs/personagens que já estão no party não aparecem de novo em "Personagens"
     party_keys = {m.get("name", "").lower().strip() for m in c.get("party", [])}
@@ -3513,6 +3541,7 @@ def get_memory_state():
         # funcionando sem migração nenhuma.
         "relogio":          c.get("relogio", {}),
         "encontro":         _encontro_da_barra(c),
+        "lugar":            _lugar_da_cena(c),
         # Quem é "você": a ficha do local, no romance, não lista o protagonista
         # em "Com você".
         "protagonist":      c.get("protagonist", "") or "",

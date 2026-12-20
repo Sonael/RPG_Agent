@@ -83,7 +83,7 @@ def test_cartao_do_grupo_abre_a_ficha_e_nao_o_editor(pagina):
     pg, erros = pagina
     _abrir_pelo_cartao(pg, "Stelar")
     assert not pg.is_visible("#edit-overlay"), "o cartão do grupo abriu o editor"
-    assert pg.locator("#heroi-overlay input:not(.hro-quem-sel), #heroi-overlay textarea").count() == 0
+    assert pg.locator("#heroi-overlay input, #heroi-overlay select, #heroi-overlay textarea").count() == 0
     assert not erros, erros[:3]
 
 
@@ -93,7 +93,7 @@ def test_numeros_vem_do_motor(pagina):
     motor = pg.evaluate("() => window.Herois._estado().personagem")
 
     recursos = pg.inner_text("#hro-recursos")
-    assert f"{motor['vida']['atual']}/{motor['vida']['max']}" in recursos
+    assert f"{motor['vida']['atual']}/{motor['vida']['max']}" in pg.inner_text("#hro-vida")
     assert motor["iniciativa"] in recursos and str(motor["percepcao_passiva"]) in recursos
 
     forca = next(a for a in motor["atributos"] if a["sigla"] == "FOR")
@@ -128,7 +128,7 @@ def test_conjuracao_e_deslocamento_na_tela(pagina):
     assert motor["conjuracao"]["sigla"] == "SAB"
     assert "Deslocamento" in recursos and "9 m" in recursos
 
-    pg.select_option("#hro-sub .hro-quem-sel", "Stelar")
+    pg.click(".hro-quem-sel[data-nome='Stelar']")
     _esperar(pg, "Stelar")
     outro = pg.evaluate("() => window.Herois._estado().personagem")
     assert outro["conjuracao"]["sigla"] == "FOR"
@@ -151,7 +151,7 @@ def test_estado_condicoes_e_habilidades(pagina):
 def test_troca_de_heroi_pelo_seletor(pagina):
     pg, _ = pagina
     _abrir_pelo_cartao(pg, "Helena")
-    pg.select_option("#hro-sub .hro-quem-sel", "Natasha")
+    pg.click(".hro-quem-sel[data-nome='Natasha']")
     _esperar(pg, "Natasha")
     assert "Ladino" in pg.inner_text("#hro-sub")
     conjura = pg.evaluate("() => window.Herois._estado().personagem.conjura")
@@ -192,7 +192,7 @@ def test_tela_automatica_nao_abre_por_cima_da_ficha(pagina, app_no_ar):
     pg.evaluate("() => window.sincronizarTelas()")
     pg.wait_for_timeout(1000)
     assert pg.is_hidden("#rest-overlay"), "o descanso abriu por cima da ficha do herói"
-    pg.click("#heroi-overlay .lcl-fechar")
+    pg.click("#heroi-overlay .lcl-close")
     pg.wait_for_selector("#rest-overlay:not(.hidden)", timeout=5000)
     requests.post(f"{url}/__estado", json={"descanso_proposto": None}, timeout=10)
 
@@ -204,4 +204,4 @@ def test_redesenha_quando_o_mestre_muda_a_ficha(pagina, app_no_ar):
     _abrir_pelo_cartao(pg, "Natasha")
     requests.post(f"{url}/__estado", json={"characters": {"natasha": {"sheet": {"vida_atual": 3}}}}, timeout=10)
     pg.evaluate("() => window.Herois.sync()")
-    pg.wait_for_function("() => document.getElementById('hro-recursos').textContent.includes('3/')", timeout=5000)
+    pg.wait_for_function("() => document.getElementById('hro-vida').textContent.includes('3/')", timeout=5000)

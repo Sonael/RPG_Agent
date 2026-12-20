@@ -481,6 +481,54 @@ def resumo(e: dict) -> str:
     return " · ".join(partes)
 
 
+def ficha(nome: str) -> dict:
+    """
+    O que a tela mostra de um item, pelo nome: `grupo` (a aba da prateleira),
+    `tipo` por extenso, `dano` ou `defesa`, as `propriedades` e se é `magico`.
+    Item fora do SRD sai com tudo vazio: a tela não inventa número.
+    """
+    vazio = {"grupo": "outros", "tipo": "", "dano": "", "defesa": "", "alcance": "",
+             "propriedades": [], "magico": False}
+    if not nome:
+        return vazio
+    m = magico(nome)
+    a, r = arma(nome), armadura(nome)
+    saida = {**vazio, "magico": bool(m)}
+    if a:
+        props = [_PROPRIEDADE_PT.get(p, p) for p in a["propriedades"]]
+        bonus = f"+{a['bonus']}" if a["bonus"] else ""
+        saida.update({
+            "grupo": "distancia" if a["distancia"] else "corpo",
+            "tipo": f"arma {a['grupo']} · {'à distância' if a['distancia'] else 'corpo a corpo'}",
+            "dano": (f"{a['dado']}{bonus} {_TIPO_DE_DANO_PT.get(a['tipo_dano'], '')}".strip()
+                     if a["dado"] else ""),
+            "propriedades": [f"versátil ({a['versatil']})" if p == "versátil" and a.get("versatil") else p
+                             for p in props]})
+        if a.get("alcance_m"):
+            saida["alcance"] = "/".join(f"{x:g}" for x in a["alcance_m"]) + " m"
+    elif r:
+        dex = {"full": " + DES", "cap2": " + DES (até 2)"}.get(r["dex"], "")
+        ca = r["ca_base"] + r["bonus"]
+        saida.update({
+            "grupo": "armaduras",
+            "tipo": ("escudo" if r["tipo"] == "escudo"
+                     else f"armadura {_TIPO_DE_ARMADURA_PT[r['tipo']]}"),
+            "defesa": f"+{ca} CA" if r["tipo"] == "escudo" else f"CA {ca}{dex}",
+            "propriedades": (([f"Força {r['forca_min']}"] if r["forca_min"] else [])
+                             + (["furtividade pior"] if r["furtividade_desvantagem"] else []))})
+    elif m:
+        raridade = raridade_concordada(m)
+        saida.update({"grupo": "pocoes" if m.get("tipo") == "poção" else "magicos",
+                      "tipo": " · ".join(x for x in (m.get("tipo") or "item", raridade) if x)})
+    else:
+        c = comum(nome)
+        if c:
+            municao = c.get("categoria") == "municao"
+            saida.update({"grupo": "municao" if municao else "outros",
+                          "tipo": "munição" if municao else "equipamento"})
+    return saida
+
+
 def buscar(texto: str, tipo: str = "all", limite: int = 18) -> list[dict]:
     """
     Itens cujo nome (em português ou em inglês, ou um apelido) contém o texto.

@@ -297,6 +297,14 @@ def _pessoa(ch: dict) -> dict:
     }
 
 
+def na_barra(ch: dict) -> dict:
+    """O que a tela principal diz de uma pessoa próxima: o estágio e os dois eixos."""
+    afeto, conf = afeto_de(ch), confianca_de(ch)
+    return {"estagio": estagio_de(ch),
+            "afeto": {"valor": afeto, "rotulo": _faixa(AFETO, afeto)},
+            "confianca": {"valor": conf, "rotulo": _faixa(CONFIANCA, conf)}}
+
+
 def lista() -> dict:
     """
     Quem tem relação com o protagonista, para a tela: as pessoas próximas

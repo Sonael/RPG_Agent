@@ -335,12 +335,93 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 // ═══════════════════════════════════════
 //  Toast
 // ═══════════════════════════════════════
-function showToast(msg) {
+// Um acontecimento (acontecimentos.js) vem com desenho e tom: ganha um selo e,
+// com a pilha cheia, espera a vez em vez de empurrar o que ainda se lê.
+const _recadosNaFila = [];
+function showToast(msg, opcoes) {
+  let pilha = document.getElementById('toasts');
+  if (!pilha) {
+    pilha = document.createElement('div');
+    pilha.id = 'toasts';
+    pilha.setAttribute('role', 'status');
+    document.body.appendChild(pilha);
+  }
+  if (opcoes && pilha.children.length >= 3) { if (_recadosNaFila.length < 6) _recadosNaFila.push([msg, opcoes]); return; }
   const t = document.createElement('div');
   t.className = 'toast';
   t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2500);
+  if (opcoes && opcoes.desenho && window.Mesa) {
+    t.classList.add('toast-fato', `toast-${opcoes.tom || 'neutro'}`);
+    t.insertAdjacentHTML('afterbegin', `<span class="toast-selo">${window.Mesa.icone(opcoes.desenho, 22)}</span>`);
+  }
+  pilha.appendChild(t);
+  while (pilha.children.length > 3) pilha.firstChild.remove();
+  // Frase comprida fica mais tempo: dá para ler até o fim.
+  setTimeout(() => {
+    t.remove();
+    if (_recadosNaFila.length && pilha.children.length < 3) showToast(..._recadosNaFila.shift());
+  }, Math.max(2800, String(msg || '').length * 65));
+}
+
+// ═══════════════════════════════════════
+//  O bilhete de uma magia ou habilidade
+// ═══════════════════════════════════════
+// Aberto pelas listas de busca do wizard, do editor e da ficha do jogo. Cada
+// linha da lista guarda aqui o que o "Adicionar" dela faz, e o bilhete chama
+// pelo índice: um callback não cabe num atributo do HTML.
+const _habInfoRegistry = [];
+
+function showHabInfo(event, sp, regIdx, alreadyHas, limitReached) {
+  event.stopPropagation();
+  fecharHabInfo();
+
+  const addFn = (typeof regIdx === 'number') ? _habInfoRegistry[regIdx] : null;
+  if (alreadyHas === undefined) alreadyHas = !addFn;
+
+  const nivel = sp.nivel_magia === 0 ? 'Truque'
+              : sp.nivel_magia > 0   ? `${sp.nivel_magia}º círculo`
+              : sp.nivel > 0         ? `Nível ${sp.nivel}` : '';
+  const selos = [nivel, sp.escola, sp.ritual && 'Ritual', sp.concentracao && 'Concentração']
+    .filter(Boolean).map(t => `<span>${escapeHtml(t)}</span>`).join('');
+  const numeros = [['Dado', sp.dado], ['Mana', sp.custo_mana > 0 ? sp.custo_mana : '']]
+    .filter(([, v]) => v).map(([r, v]) => `<div><small>${r}</small><b>${escapeHtml(v)}</b></div>`).join('');
+
+  const popup = document.createElement('div');
+  popup.id = 'hab-info-popup';
+  popup.className = 'bilhete';
+  popup.setAttribute('role', 'dialog');
+  popup.setAttribute('aria-label', sp.nome || 'Detalhes');
+  popup.innerHTML = `
+    <button type="button" class="bilhete-x" onclick="fecharHabInfo()" aria-label="Fechar">✕</button>
+    <div class="bilhete-nome">${escapeHtml(sp.nome || '')}</div>
+    ${selos ? `<div class="bilhete-selos">${selos}</div>` : ''}
+    ${numeros ? `<div class="bilhete-numeros">${numeros}</div>` : ''}
+    ${sp.descricao ? `<div class="bilhete-texto">${escapeHtml(sp.descricao)}</div>` : ''}
+    ${alreadyHas ? '<div class="bilhete-nota bilhete-tem">Já está na ficha</div>'
+      : limitReached ? '<div class="bilhete-nota">Limite de truques ou magias atingido.</div>'
+      : `<button type="button" class="bilhete-botao" onclick="_habInfoRegistry[${regIdx}]()">Adicionar</button>`}`;
+  document.body.appendChild(popup);
+
+  // Ao lado do clique, sem sair da janela. Aberto pelo teclado não há ponto do
+  // clique (vem 0, 0): vale o lugar do item.
+  const { width: l, height: a } = popup.getBoundingClientRect();
+  const item = (event.currentTarget || event.target).getBoundingClientRect();
+  const cx = event.clientX || item.left + 40, cy = event.clientY || item.top;
+  const x = cx + 12 + l > innerWidth ? cx - 12 - l : cx + 12;
+  const y = Math.min(cy + 12, innerHeight - a - 10);
+  popup.style.left = `${Math.max(8, x)}px`;
+  popup.style.top = `${Math.max(8, y)}px`;
+
+  setTimeout(() => document.addEventListener('click', _cliqueForaDoBilhete), 50);
+}
+
+function _cliqueForaDoBilhete(e) {
+  if (!document.getElementById('hab-info-popup')?.contains(e.target)) fecharHabInfo();
+}
+
+function fecharHabInfo() {
+  document.getElementById('hab-info-popup')?.remove();
+  document.removeEventListener('click', _cliqueForaDoBilhete);
 }
 
 // ═══════════════════════════════════════
@@ -385,12 +466,25 @@ function escapeHtml(s) {
 // ═══════════════════════════════════════
 let _dlgResolve = null;
 
-const DLG = {
-  info:    { icon:'i', ibg:'rgba(68,136,204,0.15)',  ic:'var(--blue)',      accent:'linear-gradient(90deg,transparent,var(--blue),transparent)' },
-  warning: { icon:'!', ibg:'rgba(200,168,75,0.12)',  ic:'var(--gold)',      accent:'linear-gradient(90deg,transparent,var(--gold-dim),transparent)' },
-  danger:  { icon:'✕', ibg:'rgba(196,68,68,0.15)',   ic:'var(--red)',       accent:'linear-gradient(90deg,transparent,var(--red),transparent)' },
-  success: { icon:'✓', ibg:'rgba(74,170,128,0.15)',  ic:'var(--green)',     accent:'linear-gradient(90deg,transparent,var(--green),transparent)' },
+let _dlgFoco = null;
+
+// O desenho do selo de cada aviso. O tipo escolhe um; quem chama pode pedir
+// outro ({ icone: 'bandeira' }).
+const ICONES_DO_AVISO = {
+  info:     '<path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8M6 4a2 2 0 0 0-2 2v2h4V6a2 2 0 0 0-2-2zM8 20a2 2 0 0 1-2-2v-1h4v1a2 2 0 0 1-2 2zM10 9h6M10 13h6"/>',
+  warning:  '<path d="M12 3.500L21.500 20h-19z"/><path d="M12 10v4.500M12 17.300v.1"/>',
+  danger:   '<path d="M12 3c-4.500 0-7.500 3-7.500 7 0 2.500 1.200 4.200 3 5.200V19h9v-3.800c1.800-1 3-2.700 3-5.200 0-4-3-7-7.500-7zM10 19v-2.500M14 19v-2.500"/><circle cx="9.200" cy="10.500" r="1.400"/><circle cx="14.800" cy="10.500" r="1.400"/>',
+  success:  '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
+  bandeira: '<path d="M6 21V3.500M6 4.500c4-2 7 2 12 0v9c-5 2-8-2-12 0"/>',
+  sair:     '<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v3M15 16v5M2.500 21H17M11 12h10M18 9l3 3-3 3"/>',
+  lixeira:  '<path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v5.500M14 11v5.500"/>',
+  chave:    '<circle cx="8" cy="15" r="4.500"/><path d="M11.200 11.800L20 3M16 7l3 3M13.500 9.500l2 2"/>',
+  desatar:  '<path d="M9 15l-2 2a3.500 3.500 0 0 1-5-5l3-3a3.500 3.500 0 0 1 5 0M15 9l2-2a3.500 3.500 0 0 1 5 5l-3 3a3.500 3.500 0 0 1-5 0M8 4v2M4 6h2M16 20v-2M20 18h-2"/>',
 };
+
+function desenhoDoAviso(id) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES_DO_AVISO[id] || ICONES_DO_AVISO.info}</svg>`;
+}
 
 // ═══════════════════════════════════════
 //  Revelar campo secreto (chave de API, senha)
@@ -545,42 +639,44 @@ window.alternarSenhaVisivel = alternarCampoSecreto;
 function showAlert(title, msg, type = 'info') {
   return new Promise(r => { _dlgResolve = r; _openDlg(title, msg, type, [{label:'OK', primary:true, value:true}]); });
 }
-function showConfirm(title, msg, type = 'warning', confirmLabel = 'Confirmar') {
-  return new Promise(r => { _dlgResolve = r; _openDlg(title, msg, type, [{label:'Cancelar',primary:false,value:false},{label:confirmLabel,primary:true,value:true}]); });
+// opcoes: { icone (de ICONES_DO_AVISO), extra (HTML entre a mensagem e os
+// botões), cancelar (o texto do botão de desistir) }
+function showConfirm(title, msg, type = 'warning', confirmLabel = 'Confirmar', opcoes = {}) {
+  return new Promise(r => {
+    _dlgResolve = r;
+    _openDlg(title, msg, type, [
+      { label: opcoes.cancelar || 'Cancelar', primary: false, value: false },
+      { label: confirmLabel, primary: true, value: true },
+    ], opcoes);
+  });
 }
 
-function _openDlg(title, msg, type, buttons) {
-  const cfg = DLG[type] || DLG.info;
-  document.getElementById('dialog-accent').style.background  = cfg.accent;
-  document.getElementById('dialog-icon').textContent         = cfg.icon;
-  document.getElementById('dialog-icon').style.background    = cfg.ibg;
-  document.getElementById('dialog-icon').style.color         = cfg.ic;
-  document.getElementById('dialog-icon').style.border        = `1px solid ${cfg.ic}`;
-  document.getElementById('dialog-title').textContent        = title;
-  document.getElementById('dialog-message').innerHTML        = msg;
+function _openDlg(title, msg, type, buttons, opcoes = {}) {
+  const tipo = ['info', 'warning', 'danger', 'success'].includes(type) ? type : 'info';
+  document.getElementById('dialog-box').className = `dialog-box aviso aviso-${tipo}`;
+  document.getElementById('dialog-icon').innerHTML = desenhoDoAviso(opcoes.icone || tipo);
+  document.getElementById('dialog-title').textContent = title;
+  document.getElementById('dialog-message').innerHTML = `<div>${msg}</div>${opcoes.extra || ''}`;
 
   const btnsEl = document.getElementById('dialog-buttons');
   btnsEl.innerHTML = '';
   buttons.forEach(btn => {
     const el = document.createElement('button');
+    el.type = 'button';
     el.textContent = btn.label;
-    if (btn.primary && type === 'danger') {
-      el.className = 'btn-danger'; el.style.background = 'var(--red)'; el.style.color = '#fff';
-    } else if (btn.primary) {
-      el.className = 'btn-save';
-    } else {
-      el.className = 'btn-ghost';
-    }
+    el.className = !btn.primary ? 'btn-ghost' : (tipo === 'danger' && buttons.length > 1) ? 'btn-danger' : 'btn-save';
     el.addEventListener('click', () => _closeDlg(btn.value));
     btnsEl.appendChild(el);
   });
 
+  _dlgFoco = document.activeElement;
   document.getElementById('dialog-overlay').classList.remove('hidden');
   // Trava scroll do body (evita que overlay fixed fique desalinhado no mobile)
   if (!document.body.classList.contains('game-page')) {
     document.body.style.overflow = 'hidden';
   }
-  setTimeout(() => btnsEl.querySelector('button:last-child')?.focus(), 50);
+  // No que não tem volta, o Enter distraído cai em "Cancelar".
+  setTimeout(() => btnsEl.querySelector(tipo === 'danger' ? 'button' : 'button:last-child')?.focus(), 50);
 }
 
 function _closeDlg(val) {
@@ -589,6 +685,9 @@ function _closeDlg(val) {
   if (!document.body.classList.contains('game-page')) {
     document.body.style.overflow = '';
   }
+  // O teclado volta para onde estava antes do aviso.
+  if (_dlgFoco && _dlgFoco.isConnected && _dlgFoco !== document.body) _dlgFoco.focus({ preventScroll: true });
+  _dlgFoco = null;
   if (_dlgResolve) { _dlgResolve(val); _dlgResolve = null; }
 }
 
@@ -605,27 +704,65 @@ document.addEventListener('DOMContentLoaded', () => {
 // ═══════════════════════════════════════
 //  Sistema de Temas
 // ═══════════════════════════════════════
+// Cada tema é uma mesa diferente (moldura, tampo, cantos, letra dos títulos e
+// o que se move em volta): static/css/temas.css, gerado por
+// scripts/gerar_temas.py. O primeiro é o padrão, que mora em tabuleiro.css. Os
+// ids antigos ficaram, para quem já tinha escolhido um não perder a escolha.
 const THEMES = [
-  { id: 'pergaminho',    label: 'Pergaminho',       desc: 'Claro e acolhedor',      swatchTop: '#2b303a', swatchBot: '#f5f3eb' },
-  { id: 'noite-tinta',  label: 'Noite de Tinta',   desc: 'Escuro e misterioso',    swatchTop: '#16213e', swatchBot: '#1e1e30' },
-  { id: 'ardosia',      label: 'Ardósia',           desc: 'Cinza frio e austero',   swatchTop: '#2d3142', swatchBot: '#e8eaf2' },
-  { id: 'floresta',     label: 'Floresta Antiga',   desc: 'Verde musgo e terra',    swatchTop: '#1e3020', swatchBot: '#eaf2e8' },
-  { id: 'oceano',       label: 'Profundezas',       desc: 'Azul do mar profundo',   swatchTop: '#0d2845', swatchBot: '#e8f2fc' },
-  { id: 'sangue-dragao',label: 'Sangue de Dragão',  desc: 'Carmim e trevas',        swatchTop: '#200808', swatchBot: '#1e0e0e' },
-  { id: 'poeira-ouro',  label: 'Poeira de Ouro',    desc: 'Sépia e nostalgia',      swatchTop: '#2e2010', swatchBot: '#f0e8d0' },
+  { id: 'pergaminho',    label: 'Tabuleiro',               desc: 'Claro, moldura azul e filete de ouro' },
+  { id: 'taverna',       label: 'Mesa da Taverna',         desc: 'Tábuas de carvalho à luz da lareira' },
+  { id: 'floresta',      label: 'Clareira Antiga',         desc: 'Galhos, folhas e vaga-lumes' },
+  { id: 'cerejeiras',    label: 'Festival das Cerejeiras', desc: 'Laca vermelha e pétalas caindo' },
+  { id: 'oceano',        label: 'Carta Náutica',           desc: 'Moldura de corda e rosa dos ventos' },
+  { id: 'poeira-ouro',   label: 'Caravana do Deserto',     desc: 'Azulejos, sóis e dunas' },
+  { id: 'ardosia',       label: 'Reino do Gelo',           desc: 'Prata, cristais e neve' },
+  { id: 'noite-tinta',   label: 'Observatório',            desc: 'Escuro: constelações e latão' },
+  { id: 'sangue-dragao', label: 'Covil do Dragão',         desc: 'Escuro: escamas, garras e brasas' },
+  { id: 'vitral',        label: 'Vitral da Catedral',      desc: 'Escuro: vidro colorido e chumbo' },
+  { id: 'orbita',        label: 'Estação Orbital',         desc: 'Escuro: casco, painéis e sinais' },
 ];
 
 function applyTheme(id) {
   document.documentElement.setAttribute('data-theme', id);
   localStorage.setItem('rpg_theme', id);
   document.querySelectorAll('.settings-theme-option').forEach(el => {
-    el.classList.toggle('active', el.dataset.theme === id);
+    const ativo = el.dataset.theme === id;
+    el.classList.toggle('active', ativo);
+    el.setAttribute('aria-pressed', String(ativo));
   });
+  _pintarBarraDoAparelho();
+}
+
+// Quem clica num tema vê a mesa nova chegar por cima da velha (animacoes.js).
+function trocarTema(id, de) {
+  if (window.Anim) window.Anim.trocarTema(id, de); else applyTheme(id);
 }
 
 function loadTheme() {
-  const saved = localStorage.getItem('rpg_theme') || 'pergaminho';
-  document.documentElement.setAttribute('data-theme', saved);
+  const salvo = localStorage.getItem('rpg_theme');
+  const id = THEMES.some(t => t.id === salvo) ? salvo : 'pergaminho';
+  document.documentElement.setAttribute('data-theme', id);
+  _pintarBarraDoAparelho();
+}
+
+// A barra de cima do celular (e da janela instalada) na cor da moldura.
+function _pintarBarraDoAparelho() {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const cor = getComputedStyle(document.documentElement).getPropertyValue('--tb-aro').trim();
+  if (meta && cor) meta.content = cor;
+}
+
+// Neve, pétalas, brasas, vaga-lumes: os pontinhos que cada tema veste do seu
+// jeito (temas.css). Só enfeite, por baixo das placas e fora do leitor de tela.
+function montarAmbiente() {
+  document.querySelectorAll('.tome, .tb-mesa').forEach(mesa => {
+    if (mesa.querySelector(':scope > .tb-ambiente')) return;
+    const camada = document.createElement('div');
+    camada.className = 'tb-ambiente';
+    camada.setAttribute('aria-hidden', 'true');
+    camada.innerHTML = '<i></i>'.repeat(16);
+    mesa.appendChild(camada);
+  });
 }
 
 // ═══════════════════════════════════════
@@ -633,11 +770,11 @@ function loadTheme() {
 // ═══════════════════════════════════════
 // Três escolhas. "Seguir o sistema" (o padrão) liga, a menos que o aparelho
 // peça menos movimento (prefers-reduced-motion). O CSS desliga as animações e
-// transições pelo atributo data-animacoes; o que é comandado pelo JS (virar a
-// página, contar um número) pergunta a animacoesLigadas() antes.
+// transições pelo atributo data-animacoes; o que é comandado pelo JS
+// (animacoes.js, contar um número) pergunta a animacoesLigadas() antes.
 const ANIMACOES = [
   { id: 'sistema',    label: 'Seguir o sistema', desc: 'Ligadas, a menos que o aparelho peça menos movimento' },
-  { id: 'ligadas',    label: 'Ligadas',          desc: 'Páginas virando, telas pousando, dados rolando' },
+  { id: 'ligadas',    label: 'Ligadas',          desc: 'Peças caindo, dados rolando, golpes e magias' },
   { id: 'desligadas', label: 'Desligadas',       desc: 'Tudo troca na hora' },
 ];
 
@@ -648,8 +785,7 @@ function preferenciaDeAnimacoes() {
   } catch (_) { return 'sistema'; }
 }
 
-// html.anim-on liga as animações de entrada (telas pousando, pílulas
-// subindo). Encurtar a duração não basta para elas: no quadro em que a tela
+// html.anim-on liga as animações de animacoes.css. Encurtar a duração não basta para elas: no quadro em que a tela
 // aparece, a animação ainda está no começo, e a tela seria vista fora do
 // lugar. Sem animações, elas simplesmente não existem.
 function _marcarAnimacoes() {
@@ -681,149 +817,6 @@ function animacoesLigadas() {
 }
 window.animacoesLigadas = animacoesLigadas;
 
-// O fundo que está de fato atrás de um elemento (o primeiro ancestral opaco):
-// a cópia de uma página, fora do lugar dela, precisa levá-lo junto.
-function _fundoAtras(el) {
-  for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
-    const cs = getComputedStyle(e);
-    const c = cs.backgroundColor;
-    if (c && c !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(c)) return cs.backgroundColor;
-  }
-  return getComputedStyle(document.body).backgroundColor;
-}
-
-// Uma cópia de `el` para virar como folha: com o que está digitado (o clone
-// só leva o HTML) e sem roubar os botões de rádio do original. Fica depois do
-// original no documento, então getElementById continua achando o de verdade.
-function _copiaDaPagina(el) {
-  const c = el.cloneNode(true);
-  const orig = el.querySelectorAll('input, textarea, select');
-  const copia = c.querySelectorAll('input, textarea, select');
-  copia.forEach((d, i) => {
-    const o = orig[i];
-    if (d.type === 'radio') d.name = `${d.name || 'r'}-folha`;
-    if (!o) return;
-    if (d.type === 'checkbox' || d.type === 'radio') d.checked = o.checked;
-    else d.value = o.value;
-  });
-  c.setAttribute('aria-hidden', 'true');
-  c.inert = true;
-  return c;
-}
-
-// A folha: frente (a página) e verso (o outro lado do papel), girando em
-// volta da lombada. `origem` é o lado da lombada: 'left' ou 'right'.
-function _folha(el, frente, origem, fundoVerso) {
-  const pai = el.parentElement;
-  const rp = pai.getBoundingClientRect(), re = el.getBoundingClientRect();
-  const folha = document.createElement('div');
-  folha.className = 'folha-virando';
-  Object.assign(folha.style, {
-    top: `${re.top - rp.top + pai.scrollTop - pai.clientTop}px`,
-    left: `${re.left - rp.left + pai.scrollLeft - pai.clientLeft}px`,
-    width: `${re.width}px`, height: `${re.height}px`,
-    transformOrigin: `${origem} center`,
-  });
-  const fundo = _fundoAtras(el);
-  frente.classList.add('folha-face', 'folha-frente');
-  Object.assign(frente.style, { position: 'absolute', inset: '0', margin: '0', width: '100%', height: '100%',
-                                background: fundo, boxSizing: 'border-box' });
-  const verso = document.createElement('div');
-  verso.className = 'folha-face folha-verso';
-  verso.style.background = fundoVerso || fundo;
-  const sombra = document.createElement('div');
-  sombra.className = 'folha-sombra';
-  sombra.style.background = `linear-gradient(to ${origem === 'left' ? 'right' : 'left'}, rgba(0,0,0,.28), rgba(0,0,0,0) 55%)`;
-  folha.append(frente, verso, sombra);
-  return folha;
-}
-
-function _prenderPai(pai) {
-  if (getComputedStyle(pai).position !== 'static') return () => {};
-  pai.style.position = 'relative';
-  return () => { pai.style.position = ''; };
-}
-
-const _VIRAR_MS = 640;
-const _VIRAR_CURVA = 'cubic-bezier(.42,.12,.28,1)';
-
-// `perspectiva`: a das telas (que não têm uma); no livro, a da cena já vale
-// (somar as duas fazia a folha crescer para cima da câmera).
-function _girar(folha, de, ate, perspectiva = 'perspective(2200px) ') {
-  const sombra = folha.querySelector('.folha-sombra');
-  sombra?.animate([{ opacity: 0 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }],
-                  { duration: _VIRAR_MS, easing: _VIRAR_CURVA });
-  return folha.animate([
-    { transform: `${perspectiva}rotateY(${de}deg)` },
-    { transform: `${perspectiva}rotateY(${ate}deg)` },
-  ], { duration: _VIRAR_MS, easing: _VIRAR_CURVA, fill: 'forwards' }).finished.catch(() => {});
-}
-
-// Vira a página de `el`: para a frente (direcao > 0), a página de agora se
-// levanta pela lombada (esquerda) e vira, mostrando a nova embaixo; para trás,
-// a nova vem virando por cima da de agora. `trocar` põe o conteúdo novo em el
-// e roda na hora: o documento já está certo durante a animação, que é só uma
-// cópia por cima. Sem animações, só troca.
-async function virarPagina(el, direcao, trocar) {
-  const troca = async () => { if (trocar) await trocar(); };
-  if (!el || !el.parentElement || !animacoesLigadas() || !el.animate) { await troca(); return; }
-  const pai = el.parentElement;
-  const soltar = _prenderPai(pai);
-  const rolagem = el.scrollTop;
-  const velha = _folha(el, _copiaDaPagina(el), 'left');
-  pai.insertBefore(velha, el.nextSibling);
-  velha.querySelector('.folha-frente').scrollTop = rolagem;
-  try {
-    if (direcao > 0) {
-      await troca();
-      await _girar(velha, 0, -180);
-    } else {
-      // A cópia da de agora fica parada por cima; a nova vem virando.
-      await troca();
-      const nova = _folha(el, _copiaDaPagina(el), 'left');
-      pai.insertBefore(nova, velha.nextSibling);
-      await _girar(nova, -180, 0);
-      nova.remove();
-    }
-  } finally {
-    velha.remove();
-    soltar();
-  }
-}
-window.virarPagina = virarPagina;
-
-// Passagem entre páginas do livro (menu e jogo são páginas diferentes):
-// para a frente, a página da direita vira para a esquerda; para trás, a da
-// esquerda vira para a direita. Depois navega. A página seguinte sabe que
-// chegou virando (sessionStorage) e não abre a capa de novo: antes o livro
-// fechava e reabria a cada passagem.
-async function virarParaOutraPagina(url, direcao) {
-  try { sessionStorage.setItem('rpg_chegou_virando', direcao > 0 ? 'frente' : 'tras'); } catch (_) {}
-  // No celular a barra (a página da esquerda) é uma folha escondida: vira a
-  // página que está à vista.
-  const aVista = (el) => el && el.getClientRects().length && el.getBoundingClientRect().width > 100
-                      && getComputedStyle(el).visibility !== 'hidden';
-  let pagina = document.querySelector(direcao > 0 ? '.tome > .page-right' : '.tome > .page-left');
-  if (!aVista(pagina)) pagina = document.querySelector('.tome > .page-right');
-  if (!aVista(pagina) || !animacoesLigadas() || !pagina.animate) { window.location.href = url; return; }
-  const origem = direcao > 0 ? 'left' : 'right';
-  const soltar = _prenderPai(pagina.parentElement);
-  const outro = getComputedStyle(document.documentElement)
-    .getPropertyValue(direcao > 0 ? '--page-left' : '--page-right').trim();
-  const folha = _folha(pagina, _copiaDaPagina(pagina), origem, outro || undefined);
-  folha.classList.add('folha-do-livro');
-  pagina.parentElement.insertBefore(folha, pagina.nextSibling);
-  // A página de baixo é a próxima: em branco até a outra carregar.
-  pagina.classList.add('pagina-em-branco');
-  // Sem a perspectiva da cena (celular: o livro é plano), a folha leva a dela.
-  const cena = pagina.closest('.scene');
-  const perspectiva = cena && getComputedStyle(cena).perspective !== 'none' ? '' : 'perspective(1600px) ';
-  await _girar(folha, 0, direcao > 0 ? -180 : 180, perspectiva);
-  soltar();
-  window.location.href = url;
-}
-window.virarParaOutraPagina = virarParaOutraPagina;
-
 // Números e barras que mudam entre dois desenhos de uma tela. As telas
 // redesenham tudo a cada ação, então a mudança só aparece comparando com o
 // desenho anterior: marcados com data-num="chave" (o número é o texto do
@@ -842,7 +835,9 @@ function _contar(el, de, ate, ms = 650) {
   const texto = (v) => `${mais && v > 0 ? '+' : ''}${v.toFixed(casas)}`;
   const inicio = performance.now();
   const passo = (agora) => {
-    const k = Math.min(1, (agora - inicio) / ms);
+    // O quadro pode ter nascido antes do `inicio`: sem o piso, a conta andava
+    // um instante para trás.
+    const k = Math.max(0, Math.min(1, (agora - inicio) / ms));
     const suave = 1 - Math.pow(1 - k, 3);
     if (!el.isConnected) return;
     el.textContent = k < 1 ? texto(de + (ate - de) * suave) : final;
@@ -866,18 +861,21 @@ function animarNumeros(raiz) {
     el.classList.remove('num-subiu', 'num-desceu');
     void el.offsetWidth;
     el.classList.add(valor > antes ? 'num-subiu' : 'num-desceu');
+    if (window.Anim) window.Anim.mudou(el, valor - antes);
   });
   // A barra desliza na largura; com data-prop="left", é a marca que anda
   // (afeto, confiança, reputação: a posição num eixo de -100 a 100).
   raiz.querySelectorAll('[data-barra]').forEach(el => {
     const prop = el.dataset.prop === 'left' ? 'left' : 'width';
     const chave = `barra:${el.dataset.barra}`;
-    const alvo = el.style[prop];
+    // Redesenho no meio do deslize: o destino é o que já estava marcado.
+    const alvo = el._alvo || el.style[prop];
     const antes = _valoresAntes.get(chave);
     _valoresAntes.set(chave, alvo);
     if (!ligado || antes === undefined || antes === alvo) return;
     el.style[prop] = antes;
-    requestAnimationFrame(() => requestAnimationFrame(() => { el.style[prop] = alvo; }));
+    el._alvo = alvo;
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style[prop] = alvo; el._alvo = ''; }));
   });
 }
 window.animarNumeros = animarNumeros;
@@ -918,61 +916,16 @@ function destacar(el, classe) {
 }
 window.destacar = destacar;
 
-// Fechar uma tela por cima: ela some na hora (display: none), e quem
-// pergunta se está aberta ouve a verdade. O que se vê sair é uma cópia, por
-// cima, que desbota e é removida. Um observador só, para todas as telas: não
-// é preciso mexer no fechar de cada uma.
-const TELAS_POR_CIMA = [
-  '#local-overlay', '#pessoa-overlay', '#heroi-overlay', '#missoes-overlay', '#mapa-overlay', '#grupo-overlay',
-  '#diario-overlay', '#elenco-overlay', '#relacoes-overlay', '#mundo-overlay', '#inventory-overlay',
-  '#grimoire-overlay', '#shop-overlay', '#levelup-overlay', '#rest-overlay', '#loot-overlay', '#combat-overlay',
-  '#edit-overlay', '#dialog-overlay', '#wizard-overlay', '#import-overlay',
-].join(', ');
-
-// A rolagem de cada parte, guardada ao rolar: depois de escondida, a tela
-// responde scrollTop 0, e a cópia pularia para o topo ao sair.
-const _rolagens = new WeakMap();
-document.addEventListener('scroll', (e) => {
-  if (e.target instanceof Element) _rolagens.set(e.target, e.target.scrollTop);
-}, true);
-
-function _saidaDaTela(el) {
-  const copia = el.cloneNode(true);
-  copia.classList.remove('hidden');
-  copia.classList.add('tela-saindo');
-  copia.setAttribute('aria-hidden', 'true');
-  copia.inert = true;
-  copia.querySelectorAll('input[type=radio]').forEach(r => { r.name = `${r.name || 'r'}-saindo`; });
-  el.after(copia);
-  const orig = el.querySelectorAll('*'), dup = copia.querySelectorAll('*');
-  orig.forEach((o, i) => { if (_rolagens.has(o) && dup[i]) dup[i].scrollTop = _rolagens.get(o); });
-  const tirar = () => copia.remove();
-  copia.addEventListener('animationend', (e) => { if (e.target === copia) tirar(); });
-  setTimeout(tirar, 700);          // se a animação não terminar (aba em segundo plano)
-}
-
-function _vigiarTelasPorCima() {
-  if (!window.MutationObserver || !document.body) return;
-  new MutationObserver((mudancas) => {
-    if (!animacoesLigadas()) return;
-    for (const m of mudancas) {
-      const el = m.target;
-      if (!(el instanceof Element) || el.classList.contains('tela-saindo') || !el.matches(TELAS_POR_CIMA)) continue;
-      const estavaEscondida = (m.oldValue || '').split(/\s+/).includes('hidden');
-      if (!estavaEscondida && el.classList.contains('hidden')) _saidaDaTela(el);
-    }
-  }).observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
-}
-
 // ═══════════════════════════════════════
 //  Sistema de Fontes
 // ═══════════════════════════════════════
 const FONT_CATEGORIES = [
   {
     id: 'master', label: 'Mestre', cssVar: '--font-master',
-    storageKey: 'rpg_font_master', default: 'Lora',
+    storageKey: 'rpg_font_master', default: 'Literata',
     options: [
-      { id: 'Lora',              label: 'Lora',              desc: 'Atual — serifa clássica',  stack: "'Lora', serif" },
+      { id: 'Literata',          label: 'Literata',          desc: 'Padrão — serifa de livro',  stack: "'Literata', serif" },
+      { id: 'Lora',              label: 'Lora',              desc: 'Serifa clássica',           stack: "'Lora', serif" },
       { id: 'Crimson Text',      label: 'Crimson Text',      desc: 'Serifa elegante',           stack: "'Crimson Text', serif" },
       { id: 'EB Garamond',       label: 'EB Garamond',       desc: 'Serifa histórica',          stack: "'EB Garamond', serif" },
       { id: 'Libre Baskerville', label: 'Libre Baskerville', desc: 'Serifa legível',            stack: "'Libre Baskerville', serif" },
@@ -995,21 +948,32 @@ const FONT_CATEGORIES = [
   },
   {
     id: 'menu', label: 'Títulos', cssVar: '--font-menu',
-    storageKey: 'rpg_font_menu', default: 'Playfair Display',
+    storageKey: 'rpg_font_menu', default: 'tema',
     options: [
-      { id: 'Playfair Display',   label: 'Playfair Display',   desc: 'Atual — display serifa',   stack: "'Playfair Display', serif" },
-      { id: 'Cinzel',             label: 'Cinzel',             desc: 'Estilo romano clássico',   stack: "'Cinzel', serif" },
+      { id: 'tema',               label: 'A letra do tema',    desc: 'Padrão: muda com a aparência', stack: 'var(--tb-titulo)' },
+      { id: 'Cinzel',             label: 'Cinzel',             desc: 'Romano clássico',          stack: "'Cinzel', serif" },
+      { id: 'Playfair Display',   label: 'Playfair Display',   desc: 'Display serifa',           stack: "'Playfair Display', serif" },
       { id: 'Cormorant Garamond', label: 'Cormorant Garamond', desc: 'Display elegante',         stack: "'Cormorant Garamond', serif" },
       { id: 'IM Fell English SC', label: 'IM Fell English',    desc: 'Estilo antigo manuscrito', stack: "'IM Fell English SC', serif" },
     ],
   },
 ];
 
+// A letra dos títulos é do tema, a menos que o jogador escolha uma: a escolha
+// vai em --titulo-escolhido, que os temas leem antes da deles.
+function _vestirFonte(cat, opt) {
+  const raiz = document.documentElement.style;
+  raiz.setProperty(cat.cssVar, opt.stack);
+  if (cat.id !== 'menu') return;
+  if (opt.id === 'tema') raiz.removeProperty('--titulo-escolhido');
+  else raiz.setProperty('--titulo-escolhido', opt.stack);
+}
+
 function applyFont(catId, fontId) {
   const cat = FONT_CATEGORIES.find(c => c.id === catId);
   if (!cat) return;
   const opt = cat.options.find(o => o.id === fontId) || cat.options[0];
-  document.documentElement.style.setProperty(cat.cssVar, opt.stack);
+  _vestirFonte(cat, opt);
   localStorage.setItem(cat.storageKey, fontId);
   document.querySelectorAll(`.settings-font-option[data-cat="${catId}"]`).forEach(el => {
     el.classList.toggle('active', el.dataset.font === fontId);
@@ -1019,12 +983,12 @@ function applyFont(catId, fontId) {
 function loadFonts() {
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Patrick+Hand&family=Dancing+Script:wght@400;600&family=Raleway:wght@400;500;600&family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Libre+Baskerville:ital,wght@0,400;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Cinzel:wght@400;600&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=IM+Fell+English+SC&display=swap';
+  link.href = 'https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Patrick+Hand&family=Dancing+Script:wght@400;600&family=Raleway:wght@400;500;600&family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Libre+Baskerville:ital,wght@0,400;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Cinzel:wght@400;600&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=IM+Fell+English+SC&family=Marcellus+SC&family=Philosopher:wght@400;700&family=Almendra:wght@400;700&family=Metamorphous&family=El+Messiri:wght@400;700&family=Kaisei+Decol:wght@400;700&family=Chakra+Petch:wght@400;700&family=Cinzel+Decorative:wght@400;700&family=Fondamento&display=swap';
   document.head.appendChild(link);
   FONT_CATEGORIES.forEach(cat => {
     const savedId = localStorage.getItem(cat.storageKey) || cat.default;
     const opt = cat.options.find(o => o.id === savedId) || cat.options[0];
-    document.documentElement.style.setProperty(cat.cssVar, opt.stack);
+    _vestirFonte(cat, opt);
   });
 }
 
@@ -1067,15 +1031,16 @@ function switchSettingsFontTab(catId) {
 function _injectSettingsPanel() {
   if (document.getElementById('settings-panel')) return;
 
-  const savedTheme = localStorage.getItem('rpg_theme') || 'pergaminho';
+  const savedTheme = document.documentElement.getAttribute('data-theme') || 'pergaminho';
 
-  const themesHtml = THEMES.map(t => `
-    <button class="settings-theme-option${t.id === savedTheme ? ' active' : ''}"
-            data-theme="${t.id}" onclick="applyTheme('${t.id}')" title="${t.desc}">
-      <span class="settings-theme-swatch" style="background:linear-gradient(135deg,${t.swatchTop} 45%,${t.swatchBot} 45%)"></span>
+  const themesHtml = `<div class="settings-temas">${THEMES.map(t => `
+    <button class="settings-theme-option${t.id === savedTheme ? ' active' : ''}" type="button"
+            data-theme="${t.id}" aria-pressed="${t.id === savedTheme}" onclick="trocarTema('${t.id}', this)">
+      <span class="tema-mesa" aria-hidden="true"><span class="tema-placa">Aventura</span></span>
       <span class="settings-theme-label">${t.label}</span>
-      <span class="settings-theme-check">✓</span>
-    </button>`).join('');
+      <span class="settings-theme-desc">${t.desc}</span>
+      <span class="settings-theme-check" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg></span>
+    </button>`).join('')}</div>`;
 
   const fontTabsHtml = FONT_CATEGORIES.map((cat, i) =>
     `<button class="settings-font-tab${i === 0 ? ' active' : ''}" data-cat="${cat.id}" onclick="switchSettingsFontTab('${cat.id}')">${cat.label}</button>`
@@ -1168,67 +1133,26 @@ function _injectSettingsPanel() {
 const _HELP_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
 
 const _GUIDE_HTML = `
-  <div class="guide-box">
-    <div class="guide-header">
-      <div>
-        <div class="guide-subtitle">Guia do Aventureiro</div>
-        <div class="guide-title">Como Jogar</div>
-      </div>
-      <button onclick="closeGuide()" class="close-btn" aria-label="Fechar">✕</button>
-    </div>
+  <div class="guide-box of-mesa" role="dialog" aria-modal="true" aria-labelledby="guide-titulo">
+    <header class="of-topo">
+      <div class="of-placa"><span class="of-disco redondo" id="guide-disco" aria-hidden="true"></span>
+        <div><h2 id="guide-titulo">Como jogar</h2><p>Guia do aventureiro</p></div></div>
+      <button type="button" class="of-voltar" onclick="closeGuide()" aria-label="Fechar o guia"><span>Fechar o guia</span></button>
+    </header>
 
-    <div class="guide-body scroll-area">
-      <p class="guide-intro">
-        Aqui <b>você é o protagonista</b>. A inteligência artificial é o seu
-        <b>Mestre</b>: ela narra o mundo, dá voz aos personagens, controla os
-        inimigos e reage a tudo o que você decidir. Para jogar, basta
-        <b>escrever o que o seu personagem faz ou diz</b>, em linguagem
-        natural — como se contasse uma história junto com um amigo.
-      </p>
-
+    <nav class="guide-indice" id="guide-indice" aria-label="Assuntos do guia"></nav>
+    <div class="guide-body of-corpo">
       <div id="guide-mode-banner" class="guide-banner"></div>
-
-      <details class="guide-sec guide-install-block" id="guide-install-sec">
-        <summary>Instalar como aplicativo</summary>
-        <div class="guide-sec-body">
-          <p id="guide-install-status" class="guide-tip" style="display:none;"></p>
-          <p>
-            Dá para instalar o RPG Agent como um <b>aplicativo de verdade</b>:
-            ele ganha um ícone na tela inicial e abre em <b>tela cheia</b>, sem
-            a barra do navegador — igual a um app baixado de loja, mas sem
-            ocupar espaço nem passar por loja nenhuma.
-          </p>
-          <button type="button" id="guide-install-btn" class="guide-install-btn" style="display:none;">
-            Instalar agora
-          </button>
-          <div id="guide-install-android">
-            <h4 class="guide-h4">Android (Chrome)</h4>
-            <ul>
-              <li>Toque no menu <b>⋮</b> no canto superior direito.</li>
-              <li>Escolha <b>«Instalar aplicativo»</b> (ou «Adicionar à tela inicial»).</li>
-              <li>Confirme — o ícone do RPG Agent aparece na sua tela inicial.</li>
-            </ul>
-          </div>
-          <div id="guide-install-ios">
-            <h4 class="guide-h4">iPhone / iPad (Safari)</h4>
-            <ul>
-              <li>Abra o site no <b>Safari</b> (só funciona pelo Safari).</li>
-              <li>Toque no botão <b>Compartilhar</b> (o quadrado com a seta ↑).</li>
-              <li>Role a lista e escolha <b>«Adicionar à Tela de Início»</b>.</li>
-              <li>Toque em <b>Adicionar</b> — o ícone do RPG Agent aparece na tela inicial.</li>
-            </ul>
-          </div>
-          <p class="guide-tip">
-            Na primeira vez após um tempo parado, o app pode levar até cerca de
-            1 minuto para acordar. É normal — ele entra sozinho assim que o
-            servidor estiver pronto.
-          </p>
-        </div>
-      </details>
-
-      <details class="guide-sec" open>
+      <details class="guide-sec" data-icone="fala" open>
         <summary>Conversando com o Mestre</summary>
         <div class="guide-sec-body">
+          <p class="guide-intro">
+            Aqui <b>você é o protagonista</b>. A inteligência artificial é o seu
+            <b>Mestre</b>: ela narra o mundo, dá voz aos personagens, controla os
+            inimigos e reage a tudo o que você decidir. Para jogar, basta
+            <b>escrever o que o seu personagem faz ou diz</b>, em linguagem
+            natural — como se contasse uma história junto com um amigo.
+          </p>
           <p>Não existe forma "certa" de escrever. Diga o que quiser fazer:</p>
           <ul>
             <li>«Pergunto ao taberneiro sobre os rumores na estrada.»</li>
@@ -1248,7 +1172,7 @@ const _GUIDE_HTML = `
         </div>
       </details>
 
-      <details class="guide-sec">
+      <details class="guide-sec" data-icone="ferramenta">
         <summary>Você manda na história — corrigindo o Mestre</summary>
         <div class="guide-sec-body">
           <p>
@@ -1275,7 +1199,7 @@ const _GUIDE_HTML = `
         </div>
       </details>
 
-      <details class="guide-sec">
+      <details class="guide-sec" data-icone="bifurca">
         <summary>A barra lateral e as telas</summary>
         <div class="guide-sec-body">
           <p>
@@ -1300,7 +1224,7 @@ const _GUIDE_HTML = `
         </div>
       </details>
 
-      <details class="guide-sec">
+      <details class="guide-sec" data-icone="livro">
         <summary>Os conceitos do jogo</summary>
         <div class="guide-sec-body">
           <p>Tudo o que o Mestre "lembra" é organizado nestes registros:</p>
@@ -1347,7 +1271,7 @@ const _GUIDE_HTML = `
         </div>
       </details>
 
-      <details class="guide-sec">
+      <details class="guide-sec" data-icone="raio">
         <summary>Atalhos pelo chat — comandos /</summary>
         <div class="guide-sec-body">
           <p>
@@ -1389,7 +1313,7 @@ const _GUIDE_HTML = `
         </div>
       </details>
 
-      <details class="guide-sec">
+      <details class="guide-sec" data-icone="rolo">
         <summary>Editando e corrigindo à mão</summary>
         <div class="guide-sec-body">
           <p>
@@ -1407,7 +1331,7 @@ const _GUIDE_HTML = `
         </div>
       </details>
 
-      <details id="guide-dnd-sec" class="guide-sec guide-dnd-block">
+      <details id="guide-dnd-sec" class="guide-sec guide-dnd-block" data-icone="escudo">
         <summary>Modo D&amp;D — regras de verdade</summary>
         <div class="guide-sec-body">
           <p class="guide-dnd-note">
@@ -1513,7 +1437,7 @@ const _GUIDE_HTML = `
         </div>
       </details>
 
-      <details class="guide-sec">
+      <details class="guide-sec" data-icone="sol">
         <summary>O mundo entre as aventuras</summary>
         <div class="guide-sec-body">
           <h4 class="guide-h4">O tempo passa</h4>
@@ -1560,7 +1484,7 @@ const _GUIDE_HTML = `
         </div>
       </details>
 
-      <details class="guide-sec">
+      <details class="guide-sec" data-icone="certo">
         <summary>Dicas rápidas</summary>
         <div class="guide-sec-body">
           <ul>
@@ -1572,7 +1496,46 @@ const _GUIDE_HTML = `
           </ul>
         </div>
       </details>
-    </div>`;
+
+      <details class="guide-sec guide-install-block" data-icone="bau" id="guide-install-sec">
+        <summary>Instalar como aplicativo</summary>
+        <div class="guide-sec-body">
+          <p id="guide-install-status" class="guide-tip" style="display:none;"></p>
+          <p>
+            Dá para instalar o RPG Agent como um <b>aplicativo de verdade</b>:
+            ele ganha um ícone na tela inicial e abre em <b>tela cheia</b>, sem
+            a barra do navegador — igual a um app baixado de loja, mas sem
+            ocupar espaço nem passar por loja nenhuma.
+          </p>
+          <button type="button" id="guide-install-btn" class="guide-install-btn btn-main" style="display:none;">
+            Instalar agora
+          </button>
+          <div id="guide-install-android">
+            <h4 class="guide-h4">Android (Chrome)</h4>
+            <ul>
+              <li>Toque no menu <b>⋮</b> no canto superior direito.</li>
+              <li>Escolha <b>«Instalar aplicativo»</b> (ou «Adicionar à tela inicial»).</li>
+              <li>Confirme — o ícone do RPG Agent aparece na sua tela inicial.</li>
+            </ul>
+          </div>
+          <div id="guide-install-ios">
+            <h4 class="guide-h4">iPhone / iPad (Safari)</h4>
+            <ul>
+              <li>Abra o site no <b>Safari</b> (só funciona pelo Safari).</li>
+              <li>Toque no botão <b>Compartilhar</b> (o quadrado com a seta ↑).</li>
+              <li>Role a lista e escolha <b>«Adicionar à Tela de Início»</b>.</li>
+              <li>Toque em <b>Adicionar</b> — o ícone do RPG Agent aparece na tela inicial.</li>
+            </ul>
+          </div>
+          <p class="guide-tip">
+            Na primeira vez após um tempo parado, o app pode levar até cerca de
+            1 minuto para acordar. É normal — ele entra sozinho assim que o
+            servidor estiver pronto.
+          </p>
+        </div>
+      </details>
+    </div>
+  </div>`;
 
 function openGuide() {
   const ov = document.getElementById('guide-overlay');
@@ -1610,9 +1573,42 @@ function openGuide() {
 
   _refreshInstallSection();
 
+  _montarIndice(ov);
+  guiaAbrir(0, false);
   ov.classList.remove('hidden');
-  const body = ov.querySelector('.guide-body');
-  if (body) body.scrollTop = 0;
+}
+
+// O índice sai das próprias seções. Na tela larga só uma aparece por vez, ao
+// lado dele; no celular o índice some e as seções são uma sanfona.
+function _montarIndice(ov) {
+  const indice = document.getElementById('guide-indice');
+  if (indice.childElementCount) return;
+  document.getElementById('guide-disco').innerHTML = Mesa.icone('livro', 32);
+  indice.innerHTML = [...ov.querySelectorAll('.guide-sec')].map((sec, i) => {
+    const resumo = sec.querySelector('summary'), medalha = `<span class="of-medalha">${Mesa.icone(sec.dataset.icone, 21)}</span>`;
+    const titulo = resumo.textContent.split(' — ')[0];
+    resumo.innerHTML = `${medalha}<span>${resumo.innerHTML}</span>`;
+    sec.addEventListener('toggle', () => { if (sec.open) guiaAbrir(i, false); });
+    return `<button type="button" class="guide-casa" onclick="guiaAbrir(${i})">${medalha}<span>${escapeHtml(titulo)}</span></button>`;
+  }).join('');
+}
+
+let _guiaAtual = 0;
+function guiaAbrir(i, virar = true) {
+  const ov = document.getElementById('guide-overlay');
+  const secoes = [...ov.querySelectorAll('.guide-sec')];
+  const mudou = secoes[i] !== secoes[_guiaAtual];
+  secoes.forEach((s, j) => { if (s.open !== (j === i)) s.open = j === i; });
+  ov.querySelectorAll('.guide-casa').forEach((b, j) => {
+    if (j === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  });
+  if (virar) {
+    ov.querySelector('.guide-body').scrollTop = 0;
+    if (mudou && window.Anim) window.Anim.virarPagina(secoes[i], i > _guiaAtual ? 1 : -1);
+  } else if (mudou && ov.querySelector('.guide-indice').getClientRects().length === 0) {
+    secoes[i].scrollIntoView({ block: 'nearest' });
+  }
+  _guiaAtual = i;
 }
 
 function closeGuide() {
@@ -1640,10 +1636,9 @@ function _injectGuide() {
   // Overlay
   const ov = document.createElement('div');
   ov.id = 'guide-overlay';
-  ov.className = 'hidden';
+  ov.className = 'of-tela hidden';
   ov.innerHTML = _GUIDE_HTML;
   document.body.appendChild(ov);
-  ov.addEventListener('click', e => { if (e.target === ov) closeGuide(); });
 
   // Botão no header mobile do jogo (antes da engrenagem)
   const mh = document.getElementById('mobile-header');
@@ -1753,8 +1748,8 @@ loadAnimacoes();
 document.addEventListener('DOMContentLoaded', () => {
   loadTheme();
   loadAnimacoes();
-  _vigiarTelasPorCima();
   loadFonts();
+  montarAmbiente();
   _injectSettingsPanel();
   _injectGuide();
 });
@@ -1849,3 +1844,21 @@ const Regras = (() => {
   };
 })();
 window.Regras = Regras;
+
+// ── O botão que espera o servidor ──────────────────────────────────
+// Gravar leva um ou dois segundos, e a tela parada parecia clique perdido. O
+// dado gira no botão até a resposta chegar; a função devolvida o restaura.
+window.guardando = function (botao, texto) {
+  if (!botao) return () => {};
+  const antes = botao.innerHTML;
+  botao.disabled = true;
+  botao.classList.add('guardando');
+  botao.setAttribute('aria-busy', 'true');
+  botao.innerHTML = `<span class="dado-gerando">${window.Pecas ? window.Pecas.d20() : ''}<span>${window.escapeHtml(texto)}</span></span>`;
+  return () => {
+    botao.disabled = false;
+    botao.classList.remove('guardando');
+    botao.removeAttribute('aria-busy');
+    botao.innerHTML = antes;
+  };
+};

@@ -126,6 +126,7 @@ def editor(app_no_ar, monkeypatch):
 def _cartao(pg, nome):
     i = pg.evaluate("(n) => edChars.findIndex(c => c.name === n)", nome)
     assert i >= 0, nome
+    pg.click(f"#ed-elenco .of-quem >> nth={i}")     # uma ficha por vez: escolhe quem editar
     return pg.locator(f"#ed-cc-{i}"), i
 
 
@@ -236,6 +237,7 @@ def test_fantasia_edita_o_laco_sem_perder_o_arco(editor):
     alden, _ = _cartao(pg, "Alden")
     assert alden.locator(".wz-campos-mec").count() == 0            # é você
 
+    lyra, _ = _cartao(pg, "Lyra")                 # de volta à ficha que vai mudar
     _mudar(lyra.locator(".wz-campos-mec [data-campo='lealdade'] input"), 40)
     _mudar(lyra.locator(".wz-campos-mec [data-campo='arco'] input"), "Voltar para casa")
     _salvar(pg)

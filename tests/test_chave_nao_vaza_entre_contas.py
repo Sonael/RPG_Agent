@@ -108,7 +108,11 @@ def pagina(app_no_ar):
         pg = ctx.new_page()
         erros = []
         pg.on("pageerror", lambda e: erros.append(str(e)))
-        pg.goto(f"{url}/login.html", wait_until="networkidle")
+        pg.goto(f"{url}/login.html", wait_until="commit")
+        # Quem já tem sessão é levado ao menu: mexer na página antes disso
+        # pegava a navegação no meio.
+        pg.wait_for_url("**/menu.html", timeout=15000)
+        pg.wait_for_load_state("networkidle")
         yield pg, erros
         nav.close()
 

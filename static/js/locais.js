@@ -42,23 +42,22 @@
         <header class="lcl-header">
           <button class="lcl-close" onclick="window.Locais._fechar()"
                   aria-label="Fechar" title="Fechar">✕</button>
-          <nav id="lcl-caminho" class="lcl-caminho" aria-label="Onde fica"></nav>
           <h1 class="lcl-title"><span id="lcl-nome">—</span> <span id="lcl-tipo" class="lcl-tipo"></span></h1>
-          <div id="lcl-selo" class="lcl-selo"></div>
-          <p id="lcl-desc" class="lcl-desc"></p>
         </header>
 
-        <div class="lcl-corpo">
+        <div class="lcl-corpo tl-corpo tl-tres">
+          <section class="lcl-apresenta" aria-label="O lugar">
+            <span id="lcl-disco" class="shp-painel-disco" aria-hidden="true"></span>
+            <div>
+              <nav id="lcl-caminho" class="lcl-caminho" aria-label="Onde fica"></nav>
+              <p id="lcl-desc" class="lcl-desc"></p>
+            </div>
+            <div id="lcl-selo" class="lcl-selo"></div>
+          </section>
           <section class="lcl-corpo-pessoas" aria-label="Quem está aqui">
             <h2 class="lcl-secao">Quem está aqui</h2>
             <div id="lcl-grupo" class="lcl-grupo"></div>
             <div id="lcl-pessoas" class="lcl-lista"></div>
-            <div id="lcl-mudancas-bloco" class="hidden">
-              <h2 class="lcl-secao">Como este lugar mudou</h2>
-              <div id="lcl-mudancas" class="lcl-lista"></div>
-            </div>
-            <h2 class="lcl-secao">O que aconteceu aqui</h2>
-            <div id="lcl-eventos" class="lcl-lista"></div>
           </section>
           <section class="lcl-corpo-dentro" aria-label="Aqui dentro">
             <h2 class="lcl-secao">Aqui dentro</h2>
@@ -66,6 +65,14 @@
             <h2 class="lcl-secao" id="lcl-missoes-titulo">Missões daqui</h2>
             <div id="lcl-missoes" class="lcl-lista"></div>
           </section>
+          <aside class="lcl-historia tl-painel" aria-label="A história deste lugar">
+            <div id="lcl-mudancas-bloco" class="hidden">
+              <h2 class="lcl-secao">Como este lugar mudou</h2>
+              <div id="lcl-mudancas" class="lcl-lista"></div>
+            </div>
+            <h2 class="lcl-secao">O que aconteceu aqui</h2>
+            <div id="lcl-eventos" class="lcl-lista"></div>
+          </aside>
         </div>
 
         <div class="lcl-rodape">
@@ -123,7 +130,7 @@
                    : `${window.frase('longe', 'Longe do grupo')}: vá até lá primeiro`}">Falar com</button>`;
     return `
       <div class="lcl-item" data-nome="${esc(p.nome)}">
-        <div class="lcl-item-cabeca"><span class="lcl-item-nome">${esc(p.nome)}</span>${marca}</div>
+        <div class="lcl-item-cabeca">${window.Mesa.rosto(p.nome)}<span class="lcl-item-nome">${esc(p.nome)}</span>${marca}</div>
         ${p.descricao ? `<p class="lcl-item-desc">${esc(p.descricao)}</p>` : ''}
         <div class="lcl-item-acoes">
           <button class="lcl-btn lcl-btn-sec" onclick="window.Locais._verPessoa('${aspas(p.nome)}')">Ver ficha</button>
@@ -140,7 +147,7 @@
     ].join('');
     return `
       <div class="lcl-item" data-nome="${esc(d.nome)}">
-        <div class="lcl-item-cabeca"><span class="lcl-item-nome">${esc(d.nome)}</span>${marcas}</div>
+        <div class="lcl-item-cabeca"><span class="shp-item-icone">${window.Mesa.icone(window.Mesa.doLugar(d.nome))}</span><span class="lcl-item-nome">${esc(d.nome)}</span>${marcas}</div>
         ${d.descricao ? `<p class="lcl-item-desc">${esc(d.descricao.length > 180 ? d.descricao.slice(0, 180) + '…' : d.descricao)}</p>` : ''}
         <div class="lcl-item-acoes">
           <button class="lcl-btn lcl-btn-sec" onclick="window.Locais._abrir('${aspas(d.nome)}')">Ver</button>
@@ -184,7 +191,10 @@
     ensureDom();
     q('lcl-caminho').innerHTML = caminho(_last);
     q('lcl-nome').textContent = _last.nome || 'Local desconhecido';
-    q('lcl-tipo').textContent = _last.tipo === 'loja' ? '— loja' : '';
+    q('lcl-tipo').textContent = _last.tipo === 'loja' ? 'loja' : '';
+
+    window.Mesa.placaDoLugar(document.querySelector('#lcl-frame .lcl-title'), _last.nome);
+    q('lcl-disco').innerHTML = window.Mesa.icone(window.Mesa.doLugar(_last.nome), 42);
 
     const selo = ROTULO_ALCANCE[_last.alcance] ? ROTULO_ALCANCE[_last.alcance]()
       : (_last.nome ? window.frase('longe', 'Longe do grupo') : '');
@@ -203,7 +213,7 @@
     const eu = window.frase('com_voce', '') ? ((window._lastMem || {}).protagonist || '').toLowerCase() : '';
     const grupo = (_last.grupo_aqui || []).filter(n => !eu || String(n).toLowerCase() !== eu);
     q('lcl-grupo').innerHTML = grupo.length
-      ? `<span class="lcl-grupo-rotulo">${esc(window.frase('com_voce', 'Grupo'))}</span>${grupo.map(n => `<span class="lcl-grupo-nome">${esc(n)}</span>`).join('')}`
+      ? `<span class="lcl-grupo-rotulo">${esc(window.frase('com_voce', 'Grupo'))}</span>${grupo.map(n => `<span class="lcl-grupo-nome">${window.Mesa.rosto(n)}${esc(n)}</span>`).join('')}`
       : '';
     const pessoas = _last.pessoas || [];
     q('lcl-pessoas').innerHTML = pessoas.length

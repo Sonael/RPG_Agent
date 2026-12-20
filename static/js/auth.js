@@ -8,6 +8,10 @@ function switchTab(mode) {
   const isLogin = mode === 'login';
   document.getElementById('tab-login').classList.toggle('active', isLogin);
   document.getElementById('tab-register').classList.toggle('active', !isLogin);
+  document.getElementById('tab-login').setAttribute('aria-selected', String(isLogin));
+  document.getElementById('tab-register').setAttribute('aria-selected', String(!isLogin));
+  // O gerenciador de senhas oferece a guardada ao entrar e uma nova ao criar.
+  document.getElementById('auth-password').autocomplete = isLogin ? 'current-password' : 'new-password';
   document.getElementById('auth-submit-btn').textContent = isLogin ? 'Entrar' : 'Criar conta';
   document.getElementById('auth-error').textContent = '';
 }
@@ -38,10 +42,11 @@ async function submitAuth() {
       // (campo estruturado — não dependemos mais de keyword na mensagem).
       const msg = data.error || '';
       if (data.reason === 'unconfirmed') {
-        errorEl.innerHTML = `${msg}<br><span style="color:var(--text-dim);font-size:11px;">Verifique sua caixa de entrada e clique no link de confirmação.</span>`;
+        errorEl.innerHTML = `${_seguro(msg)}<br><span>Verifique sua caixa de entrada e clique no link de confirmação.</span>`;
       } else {
         errorEl.textContent = msg || 'Erro desconhecido.';
       }
+      if (window.Anim) window.Anim.negado();
       btn.disabled    = false;
       btn.textContent = _authMode === 'login' ? 'Entrar' : 'Criar conta';
       return;
@@ -60,6 +65,7 @@ async function submitAuth() {
 
     // Salvando os dois tokens na memória do navegador
     setTokens(data.access_token, data.refresh_token);
+    if (window.Anim) await window.Anim.entrou();
     window.location.href = '/menu.html';
 
   } catch (e) {
@@ -72,28 +78,30 @@ async function submitAuth() {
 // ═══════════════════════════════════════
 //  Tela de confirmação pendente
 // ═══════════════════════════════════════
+const _seguro = t => String(t ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const _DESENHOS = {
+  carta:     '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6 8.5-6"/>',
+  ampulheta: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>',
+  certo:     '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16.5 9.5"/>',
+};
+
+// Troca o formulário por um recado: confirme o e-mail, confirmando, pronto.
+function _recadoNoPainel(desenho, titulo, corpo) {
+  document.getElementById('auth-painel').innerHTML = `
+    <div class="tb-aviso-auth" role="status">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${_DESENHOS[desenho]}</svg>
+      <h2>${titulo}</h2>
+      ${corpo}
+    </div>`;
+}
+
 function showPendingConfirmation(email) {
-  document.querySelector('.page-right').innerHTML = `
-    <div style="display:flex; flex-direction:column; justify-content:center; align-items:center; height:100%; text-align:center; padding: 40px;">
-      <div style="margin-bottom:20px;"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--ink-user);"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6 8.5-6"/></svg></div>
-      <div style="font-family:'Playfair Display',serif; font-size:22px; color:var(--text-main); margin-bottom:15px;">
-        Confirme o seu email
-      </div>
-      <p style="font-family:'Lora',serif; font-size:15px; color:var(--text-muted); line-height:1.7; margin-bottom:12px;">
-        Enviamos um link de confirmação para:
-      </p>
-      <div style="font-family:'Caveat',cursive; font-size:22px; color:var(--ink-user); border-bottom:1px solid var(--page-edge); padding-bottom:10px; margin-bottom:20px; word-break:break-all;">
-        ${email}
-      </div>
-      <p style="font-family:'Lora',serif; font-size:14px; color:var(--text-muted); line-height:1.6; margin-bottom:30px;">
-        Clique no link do email para ativar a sua conta.<br>
-        Depois retorne aqui para entrar.
-      </p>
-      <button class="btn-main" onclick="location.reload()" style="max-width:280px; width:100%;">
-        ← Voltar ao login
-      </button>
-    </div>
-  `;
+  _recadoNoPainel('carta', 'Confirme o seu e-mail', `
+      <p>Enviamos um link de confirmação para<br><b>${_seguro(email)}</b></p>
+      <p>Clique no link para ativar a conta e depois volte aqui para entrar.</p>
+      <button type="button" class="tb-botao" onclick="location.reload()">Voltar ao login</button>`);
 }
 
 // ═══════════════════════════════════════
@@ -139,23 +147,11 @@ async function handleEmailConfirmation() {
 }
 
 function showConfirmingScreen() {
-  document.querySelector('.page-right').innerHTML = `
-    <div id="confirm-msg" style="display:flex; flex-direction:column; justify-content:center; align-items:center; height:100%; text-align:center; padding:40px;">
-      <div style="margin-bottom:18px;"><svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--ink-user);"><path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/></svg></div>
-      <div style="font-family:'Playfair Display',serif; font-size:20px; color:var(--text-main); margin-bottom:10px;">A confirmar email...</div>
-      <div style="font-family:'Lora',serif; font-size:14px; color:var(--text-muted);">Aguarde um momento</div>
-    </div>
-  `;
+  _recadoNoPainel('ampulheta', 'Confirmando o e-mail', '<p>Só um momento.</p>');
 }
 
 function showConfirmSuccess() {
-  const msg = document.getElementById('confirm-msg');
-  if (!msg) return;
-  msg.innerHTML = `
-    <div style="margin-bottom:14px;"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--ink-user);"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16.5 9.5"/></svg></div>
-    <div style="font-family:'Cinzel',serif;font-size:15px;color:var(--green);letter-spacing:0.06em;">Email confirmado!</div>
-    <div style="font-size:12px;color:var(--text-muted);margin-top:10px;font-family:'JetBrains Mono',monospace;">Redirecionando para o menu...</div>
-  `;
+  _recadoNoPainel('certo', 'E-mail confirmado', '<p>Abrindo as suas campanhas...</p>');
 }
 
 // ═══════════════════════════════════════
@@ -171,6 +167,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (tokens && tokens.access) { window.location.href = '/menu.html'; return; }
 
   // 3. Tela de login normal
-  document.getElementById('auth-email')?.addEventListener('keydown',    e => { if (e.key === 'Enter') document.getElementById('auth-password').focus(); });
-  document.getElementById('auth-password')?.addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); });
+  // Enter no e-mail leva à senha quando ela ainda está vazia; com as duas
+  // preenchidas, e na senha, quem envia é o formulário.
+  document.getElementById('auth-email')?.addEventListener('keydown', e => {
+    const senha = document.getElementById('auth-password');
+    if (e.key === 'Enter' && !senha.value) { e.preventDefault(); senha.focus(); }
+  });
 });

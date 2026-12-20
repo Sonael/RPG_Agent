@@ -4,26 +4,29 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>RPG Agent · Acordando o servidor</title>
-  <meta name="theme-color" content="#2b303a">
+  <meta name="theme-color" content="#f4f2ec">
   <!-- Tela 100% autossuficiente (CSS e SVG inline) para renderizar mesmo com
        o servidor adormecido e sem nenhum outro asset. Por isso a fonte é
        serifada DO SISTEMA e não a do tema: buscar a webfont exigiria rede,
        que é justamente o que não temos aqui. -->
   <style>
-    :root { color-scheme: dark; }
+    :root { color-scheme: light; }
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; }
     body {
       font-family: Georgia, "Times New Roman", "Liberation Serif", serif;
-      background: radial-gradient(circle at center, #2b303a 0%, #101626 100%);
-      color: #f0f2f5;
+      background: radial-gradient(circle at 50% 35%, #faf8f3 0%, #eceae3 70%, #dedcd5 100%);
+      color: #262a36;
       display: flex; align-items: center; justify-content: center;
       text-align: center;
       padding: 24px calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
     }
-    .box { max-width: 420px; width: 100%; }
+    .box {
+      max-width: 460px; width: 100%; padding: 34px 30px 30px; background: #fff; border: 3px solid #2b3042; border-radius: 18px;
+      box-shadow: inset 0 0 0 4px #fff, inset 0 0 0 5.5px #c9a64a, 0 18px 40px rgba(43,48,66,.2);
+    }
     .crest {
-      width: 64px; height: 64px; margin: 0 auto; color: #c9a227;
+      width: 78px; height: 78px; margin: 0 auto; color: #6f58a8;
       animation: sway 2.4s ease-in-out infinite;
     }
     .crest svg { width: 100%; height: 100%; display: block; }
@@ -32,22 +35,22 @@
       50%     { transform: rotate(6deg); }
     }
     h1 { font-size: 22px; font-weight: 600; margin: 22px 0 8px; letter-spacing: .5px; }
-    p  { font-size: 15px; line-height: 1.5; color: #c5cad6; margin: 0 0 6px; }
-    .hint { font-size: 13px; color: #8b93a4; margin-top: 14px; }
+    p  { font-size: 15px; line-height: 1.5; color: #262a36; margin: 0 0 6px; }
+    .hint { font-size: 13px; color: #5b6070; margin-top: 14px; }
     .ring {
       margin: 26px auto 0; width: 40px; height: 40px;
-      border: 3px solid rgba(255,255,255,.15);
-      border-top-color: #c9a227; border-radius: 50%;
+      border: 3px solid #d9dbe3;
+      border-top-color: #6f58a8; border-radius: 50%;
       animation: spin .9s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     .bar {
       margin: 22px auto 0; height: 4px; width: 100%; max-width: 260px;
-      background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden;
+      background: #d9dbe3; border-radius: 4px; overflow: hidden;
     }
     .bar > i {
       display: block; height: 100%; width: 30%;
-      background: linear-gradient(90deg, transparent, #c9a227, transparent);
+      background: linear-gradient(90deg, transparent, #c9a64a, transparent);
       animation: slide 1.4s ease-in-out infinite;
     }
     @keyframes slide {
@@ -55,22 +58,21 @@
       100% { transform: translateX(420%); }
     }
     button {
-      margin-top: 24px; background: transparent; color: #c9a227;
-      border: 1px solid rgba(201,162,39,.5); border-radius: 10px;
+      margin-top: 24px; background: #2b3042; color: #fff; font-family: inherit; font-weight: 700; min-height: 46px;
+      border: 0; border-radius: 12px;
       padding: 10px 20px; font-size: 14px; cursor: pointer;
       transition: background .15s;
     }
-    button:active { background: rgba(201,162,39,.12); }
+    button:active { background: #1d2130; }
   </style>
 </head>
 <body>
   <div class="box">
     <div class="crest" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-           stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 3l12.5 12.5M6.5 17.5L3 21l3 0 2.5-2.5"/>
-        <path d="M21 3L8.5 15.5M17.5 17.5L21 21l-3 0-2.5-2.5"/>
-        <path d="M14.5 16.5l3 3M9.5 16.5l-3 3"/>
+      <svg viewBox="0 0 48 48" fill="none" stroke="#2b3042" stroke-width="1.6" stroke-linejoin="round">
+        <path d="M24 3l18 10.500v21L24 45 6 34.500v-21z" fill="#cabfe6"/>
+        <path d="M24 13l11 19H13z" fill="#8d78bd"/>
+        <path d="M24 3v10M6 13.500L13 32M42 13.500L35 32M6 13.500L24 13l18 .5M13 32l11 13 11-13M6 34.500l7-2.500M42 34.500L35 32"/>
       </svg>
     </div>
     <h1>Acordando o servidor…</h1>

@@ -300,8 +300,8 @@ def test_loja_espera_o_descanso_fechar(navegador):
 def test_pilulas_de_loja_e_descanso_nao_se_sobrepoem(navegador):
     """
     O empilhamento era CSS de irmão, uma regra por combinação. Com a quarta
-    pílula ele passou para o game.js; aqui se mede que as duas visíveis ficam
-    uma acima da outra, sem se cobrir.
+    pílula ele passou para o game.js; aqui se mede que as duas visíveis não se
+    cobrem, lado a lado ou uma acima da outra.
     """
     import capturar_telas as cap
     pg, _ = navegador(_fundir(cap.LOJA, cap.DESCANSO_CURTO))
@@ -313,7 +313,9 @@ def test_pilulas_de_loja_e_descanso_nao_se_sobrepoem(navegador):
     loja = pg.locator("#shp-reopen").bounding_box()
     desc = pg.locator("#rst-reopen").bounding_box()
     separadas = (loja["y"] + loja["height"] <= desc["y"]
-                 or desc["y"] + desc["height"] <= loja["y"])
+                 or desc["y"] + desc["height"] <= loja["y"]
+                 or loja["x"] + loja["width"] <= desc["x"]
+                 or desc["x"] + desc["width"] <= loja["x"])
     assert separadas, f"pílulas sobrepostas: loja {loja}, descanso {desc}"
 
 

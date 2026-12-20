@@ -314,3 +314,27 @@ def test_fugir_em_grupo(emboscada, monkeypatch):
     texto = td.combat_recap_payload()
     assert "FUGA" in texto and "NÃO conceda XP" in texto
     assert (_ch("Brann").get("status") or "vivo") != "fugiu"
+
+
+def test_o_fim_da_luta_leva_o_ultimo_retrato_do_campo(emboscada, monkeypatch):
+    """A ordem é apagada no fim: sem o retrato, a tela recebia o golpe final
+    com o campo vazio e abria o resultado sem mostrar a queda."""
+    _d20(monkeypatch, 18)
+    _ch("Orc")["sheet"]["vida_atual"] = 1
+    r = td.combat_action("attack", actor="Brann", target="Orc")
+    snap = r["snapshot"]
+    assert not snap["is_active"] and snap["result"]["outcome"] == "vitoria", r["message"]
+    assert "quadro" not in snap["result"]
+    campo = {c["name"]: c for c in snap["combatants"]}
+    assert set(campo) == {"Brann", "Lia", "Orc"} == set(snap["order"])
+    assert campo["Orc"]["hp"] == 0 and campo["Orc"]["hp_max"] == 40
+    assert campo["Brann"]["is_current"]
+    assert any(e["type"].startswith("attack_") and e["target"] == "Orc" for e in snap["log"])
+
+    td.combat_recap_payload()                       # o mestre recebeu: acabou
+    assert td.combat_snapshot()["combatants"] == []
+
+
+def test_fugir_e_encerrar_tambem_mostram_o_campo(emboscada):
+    snap = td.combat_action("end", actor="Brann")["snapshot"]
+    assert {c["name"] for c in snap["combatants"]} == {"Brann", "Lia", "Orc"}

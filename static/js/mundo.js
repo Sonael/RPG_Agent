@@ -44,11 +44,15 @@
         <header class="lcl-header">
           <button class="lcl-close" onclick="window.Mundo._fechar()" aria-label="Fechar" title="Fechar">✕</button>
           <h1 class="lcl-title" id="mnd-titulo">O Mundo</h1>
-          <p class="lcl-desc">O que o mundo sabe do grupo, e o que o grupo sabe do mundo.</p>
-          <div id="mnd-abas" class="elc-filtros" role="tablist" aria-label="O Mundo"></div>
         </header>
-        <div class="rel-corpo">
-          <div id="mnd-lista" class="mnd-lista"></div>
+        <div class="tl-corpo">
+          <aside class="tl-esq">
+            <div id="mnd-abas" class="elc-filtros" role="tablist" aria-label="O Mundo"></div>
+            <p class="lcl-desc tl-nota">O que o mundo sabe do grupo, e o que o grupo sabe do mundo.</p>
+          </aside>
+          <div class="rel-corpo">
+            <div id="mnd-lista" class="mnd-lista"></div>
+          </div>
         </div>
         <div class="lcl-rodape">
           <div id="mnd-msg" class="lcl-msg" aria-live="polite"></div>
@@ -125,7 +129,7 @@
   function abaCompanheiros() {
     const lista = _last.companheiros || [];
     if (!lista.length) return vazio('Nenhum companheiro com laço registrado ainda.');
-    return grade(lista.map(c => {
+    return secao('Quem anda com vocês', grade(lista.map(c => {
       const arco = c.arco ? `
         <div class="mnd-arco${c.arco.estado !== 'em curso' ? ' mnd-arco-fim' : ''}">
           <p class="rel-seg-linha"><span>Arco</span> ${esc(c.arco.titulo)} <em>(${esc(c.arco.estado)})</em></p>
@@ -143,14 +147,14 @@
           ${arco}
           ${historico(c.historico)}
         </article>`;
-    }).join(''));
+    }).join('')));
   }
 
   // ---- Lendas ------------------------------------------------------
   function abaLendas() {
     const lista = _last.lendas || [];
     if (!lista.length) return vazio('O grupo ainda não ouviu nenhuma lenda.');
-    return grade(lista.map(l => `
+    return secao('Histórias que o grupo ouviu', grade(lista.map(l => `
       <article class="lcl-item mnd-lenda${l.desfecho ? ' mnd-lenda-resolvida' : ''}" data-titulo="${esc(l.titulo)}"
                data-novo="${esc(`lenda:${l.titulo}`)}">
         <div class="lcl-item-cabeca"><span class="lcl-item-nome">${esc(l.titulo)}</span>
@@ -160,14 +164,14 @@
           <li class="rel-momento" data-novo="${esc(`frag:${l.titulo}:${f.texto}`)}"><span class="rel-momento-desc">${esc(f.texto)}</span>
             ${f.fonte ? `<small class="rel-momento-cap">${esc(f.fonte)}</small>` : ''}${cap(f.capitulo)}</li>`).join('')}</ol>` : ''}
         ${l.desfecho ? `<p class="rel-seg-linha mnd-desfecho"><span>Desfecho</span> ${esc(l.desfecho)}${cap(l.capitulo_desfecho)}</p>` : ''}
-      </article>`).join(''));
+      </article>`).join('')));
   }
 
   // ---- Bestiário ---------------------------------------------------
   function abaBestiario() {
     const lista = _last.bestiario || [];
     if (!lista.length) return vazio('Nenhuma criatura no bestiário ainda.');
-    return grade(lista.map(c => `
+    return secao('Criaturas que o grupo conhece', grade(lista.map(c => `
       <article class="lcl-item mnd-criatura" data-nome="${esc(c.nome)}">
         <div class="lcl-item-cabeca"><span class="lcl-item-nome">${esc(c.nome)}</span>
           ${c.tipo ? `<span class="lcl-marca">${esc(c.tipo)}</span>` : ''}</div>
@@ -177,20 +181,20 @@
           `<li class="rel-seg rel-seg-sabe"><span>Fraqueza</span> ${esc(f)}</li>`).join('')}</ul>` : ''}
         ${c.fatos.length ? `<ul class="rel-segs">${c.fatos.map(f =>
           `<li class="rel-seg"><span>Sabe-se</span> ${esc(f)}</li>`).join('')}</ul>` : ''}
-      </article>`).join(''));
+      </article>`).join('')));
   }
 
   // ---- Mudanças ----------------------------------------------------
   function abaMudancas() {
     const lista = _last.mudancas || [];
     if (!lista.length) return vazio('O mundo ainda não mudou pelo que vocês fizeram. Ainda.');
-    return grade(lista.map(m => `
+    return secao('O que mudou pelo caminho', grade(lista.map(m => `
       <article class="lcl-item mnd-mudanca">
         <div class="lcl-item-cabeca"><button class="rel-nome" type="button"
           onclick="window.Mundo._verLugar('${aspas(m.lugar)}')">${esc(m.lugar)}</button>${cap(m.capitulo)}</div>
         <p class="lcl-item-desc">${esc(m.texto)}</p>
         ${m.causa ? `<p class="rel-seg-linha"><span>Porque</span> ${esc(m.causa)}</p>` : ''}
-      </article>`).join(''));
+      </article>`).join('')));
   }
 
   const ABA_HTML = { renome: abaRenome, companheiros: abaCompanheiros, lendas: abaLendas,
@@ -209,6 +213,7 @@
       <button class="elc-filtro${id === _aba ? ' elc-filtro-ativo' : ''}" data-aba="${id}" role="tab"
               aria-selected="${id === _aba}" onclick="window.Mundo._aba('${id}')">
         ${rotulo} <span class="elc-filtro-conta" data-num="mnd:aba:${id}">${contagem(id)}</span></button>`).join('');
+    q('mnd-lista').dataset.aba = _aba;
     q('mnd-lista').innerHTML = ABA_HTML[_aba]();
     // O que mudou desde o último desenho (utils.js): renome e reputação
     // contam e deslizam; título novo cai como selo, fragmento se encaixa.

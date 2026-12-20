@@ -151,7 +151,8 @@ def test_relogio_que_andou_no_turno_nao_avisa(relogio):
 
 
 def test_aviso_vai_para_o_mestre_e_nao_para_o_jogador(relogio):
-    """Pela rota /api/chat, com um turno que narra o dia seguinte sem o relógio."""
+    """Pela rota /api/chat, com um turno que narra dias de viagem sem o relógio. (A hora do
+    dia que a narração mostra o relógio acerta sozinho: test_hora_narrada.)"""
     import server
     from flask import g
     from google.genai import types
@@ -171,7 +172,7 @@ def test_aviso_vai_para_o_mestre_e_nao_para_o_jogador(relogio):
 
     class _Runner:
         async def run_async(self, user_id, session_id, new_message):
-            yield _Evento(types.Part(text="No dia seguinte, a caravana parte para o norte."))
+            yield _Evento(types.Part(text="Três dias de viagem, e a caravana chega ao norte."))
 
     server.get_loop()
     server._sessions["u-relogio"] = {"runner": _Runner(), "is_ollama": False, "model_id": "x",
@@ -184,6 +185,6 @@ def test_aviso_vai_para_o_mestre_e_nao_para_o_jogador(relogio):
     finally:
         server._sessions.pop("u-relogio", None)
 
-    assert json.dumps({"type": "text", "content": "No dia seguinte, a caravana parte para o norte."}) in corpo
+    assert json.dumps({"type": "text", "content": "Três dias de viagem, e a caravana chega ao norte."}) in corpo
     assert "time_not_advanced" not in corpo, "o aviso do relógio chegou ao jogador"
     assert any("advance_time" in p for p in memory.campaign["_pendencias"]), memory.campaign["_pendencias"]

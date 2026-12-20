@@ -8,7 +8,7 @@
 
   <!-- PWA: instalável no Android e iOS -->
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#2b303a">
+  <meta name="theme-color" content="#2b3042">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Cinzel:wght@600;700;900&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,700;1,7..72,400&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap"
     rel="stylesheet">
 
   <script src="https://cdn.jsdelivr.net/npm/marked@9/marked.min.js"></script>
@@ -36,25 +36,28 @@
        <script>/<img onerror> e executar — XSS. -->
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"></script>
   <link rel="stylesheet" href="/static/css/style.css?v=115">
-  <!-- Chegou virando a página (utils.js, virarParaOutraPagina): a capa não
-       abre de novo. Aqui no <head>, antes de a capa começar a animar. -->
-  <script>
-    try {
-      if (sessionStorage.getItem('rpg_chegou_virando')) {
-        document.documentElement.classList.add('chegou-virando');
-        sessionStorage.removeItem('rpg_chegou_virando');
-      }
-    } catch (e) {}
-  </script>
+  <!-- O tema antes de a página pintar: sem isto, quem joga no escuro via um
+       clarão a cada página. Quem confere o nome é o loadTheme (utils.js). -->
+  <script>try { document.documentElement.setAttribute('data-theme', localStorage.getItem('rpg_theme') || 'pergaminho');
+    var a = localStorage.getItem('rpg_animacoes');
+    document.documentElement.classList.toggle('anim-on', a === 'ligadas' || (a !== 'desligadas' && !matchMedia('(prefers-reduced-motion: reduce)').matches)); } catch (e) {}</script>
+  <link rel="stylesheet" href="/static/css/tabuleiro.css?v=1">
+  <link rel="stylesheet" href="/static/css/temas.css?v=1">
+  <link rel="stylesheet" href="/static/css/tabuleiro-jogo.css?v=1">
+  <link rel="stylesheet" href="/static/css/tabuleiro-telas.css?v=1">
+  <link rel="stylesheet" href="/static/css/tabuleiro-editores.css?v=1">
+  <link rel="stylesheet" href="/static/css/animacoes.css?v=1">
 </head>
 
-<body class="game-page">
+<body class="game-page tabuleiro">
 
   <div class="scene">
     <div class="tome">
-      <div class="tome-cover animate-open">
-        <h1 id="cover-title">Aventura</h1>
-        <p>Carregando as suas crônicas...</p>
+      <!-- A chegada: o nome da campanha cobre a mesa e some como uma peça
+           (animacoes.css). Sem animações, nem aparece. -->
+      <div id="tb-chegada" class="tb-chegada">
+        <h1 id="cover-title"></h1>
+        <p>Pondo as peças na mesa...</p>
       </div>
 
       <div class="tome-spine"></div>
@@ -79,13 +82,14 @@
         </div>
 
         <div class="sidebar-content">
-          <!-- De relance, sem rolagem: onde, quem, o que fazer. Preenchido por
-               barra.js a partir do motor. -->
-          <section id="sb-relance" class="sb-relance" aria-label="De relance">
-            <div class="sb-onde">
-              <button id="sb-location" class="sb-onde-item sb-onde-local" type="button"
-                      onclick="window.Locais && window.Locais._abrir('')" title="Ver o local">
-                <span id="sb-icone-local" class="sb-onde-icone"></span><span id="sb-location-nome">—</span></button>
+          <!-- A placa: onde o grupo está, o capítulo e a hora do mundo. -->
+          <div class="sb-onde">
+            <span id="sb-medalhao" class="sb-medalhao" aria-hidden="true"></span>
+            <button id="sb-location" class="sb-onde-item sb-onde-local" type="button"
+                    onclick="window.Locais && window.Locais._abrir('')" title="Ver o local">
+              <span id="sb-icone-local" class="sb-onde-icone"></span><span id="sb-location-nome">—</span></button>
+            <div class="sb-onde-linha">
+              <span id="sb-lugar-pai" class="sb-lugar-pai"></span>
               <button id="ws-chapter" class="sb-onde-item" type="button"
                       onclick="window.Diario && window.Diario._abrir()" title="Ler este capítulo no diário">
                 <span id="sb-icone-capitulo" class="sb-onde-icone"></span>Cap. <span id="ws-chapter-num">1</span></button>
@@ -93,11 +97,19 @@
                       onclick="window.Barra && window.Barra.abrir('grupo')" title="Hora do mundo: veja quem pode descansar">
                 <span id="sb-icone-hora" class="sb-onde-icone"></span><span id="sb-tempo-texto">—</span></button>
             </div>
+            <span id="sb-ceu" class="sb-ceu hidden" aria-hidden="true"></span>
+          </div>
+          <!-- De relance, sem rolagem: quem e o que fazer. Preenchido por
+               barra.js a partir do motor. -->
+          <section id="sb-relance" class="sb-relance" aria-label="De relance">
+            <h3 id="sb-herois-titulo" class="sb-rotulo">Grupo</h3>
             <div id="sb-herois" class="sb-herois" aria-label="O grupo"></div>
             <button id="sb-missao" class="sb-missao hidden" type="button"
                     onclick="window.Barra && window.Barra.abrirMissao()"></button>
             <button id="sb-encontro" class="sb-missao sb-encontro hidden" type="button"
                     onclick="window.Barra && window.Barra.abrirEncontro()"></button>
+            <!-- Quem mais está na cena: a mesa não fica vazia sem as regras. -->
+            <div id="sb-aqui" class="sb-aqui hidden"></div>
             <div id="sb-avisos" class="sb-avisos hidden" aria-live="polite"></div>
           </section>
 
@@ -146,6 +158,10 @@
 
         <div id="chat-history"></div>
 
+        <!-- O que está à mão agora: a loja do lugar, o combate em andamento, o
+             espólio no chão. Cada tela põe aqui o seu botão de voltar. -->
+        <div id="neste-lugar" class="neste-lugar"></div>
+
         <div id="input-area">
           <div style="position:relative;">
 
@@ -165,10 +181,10 @@
               <div id="dice-cd" class="hidden bandeja-pedido" aria-live="polite"></div>
               <div class="linha-secao linha-secao-larga">
                 <span
-                  style="font-family: 'Playfair Display', serif; font-size:16px; font-weight:600; color:var(--text-main);">Rolar um dado</span>
+                  style="font-family: var(--fonte-titulo); font-size:16px; font-weight:600; color:var(--text-main);">Rolar um dado</span>
                 <div class="bandeja-linha">
                   <label
-                    style="font-family: 'Lora', serif; font-size:12px; font-weight: 600; color:var(--text-muted);">Modificador:</label>
+                    style="font-family: var(--fonte-texto); font-size:12px; font-weight: 600; color:var(--text-muted);">Modificador:</label>
                   <input type="number" id="dice-modifier" value="0">
                 </div>
               </div>
@@ -213,52 +229,42 @@
   </div>
 
   <div id="dialog-overlay" class="hidden">
-    <div class="dialog-box" id="dialog-box">
-      <div id="dialog-accent"
-        style="height: 4px; border-radius: 8px 8px 0 0; position: absolute; top: 0; left: 0; right: 0;"></div>
-
-      <div id="dialog-inner">
-        <div id="dialog-head" class="modal-header dialogo-cabeca">
-          <div id="dialog-icon"
-            style="position: absolute; left: 0; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: bold;">
-          </div>
-          <div class="modal-title dialogo-titulo" id="dialog-title"></div>
-        </div>
-
-        <div id="dialog-message" class="dialogo-mensagem">
-        </div>
-      </div>
-
-      <div id="dialog-buttons" class="acoes-centro"></div>
+    <div class="dialog-box aviso" id="dialog-box" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-message">
+      <div id="dialog-icon" class="aviso-selo" aria-hidden="true"></div>
+      <div class="aviso-titulo" id="dialog-title"></div>
+      <div id="dialog-message" class="aviso-mensagem"></div>
+      <div id="dialog-buttons" class="aviso-botoes"></div>
     </div>
   </div>
+  </div>
 
-  <div id="edit-overlay" class="moldura-tela hidden">
-    <div class="edit-box">
-      <div class="modal-header">
-        <div>
-          <div id="edit-type" class="modal-subtitle">Editando</div>
-          <div id="edit-name" class="modal-title">—</div>
+  <div id="edit-overlay" class="of-tela hidden">
+    <div class="edit-box of-mesa" role="dialog" aria-modal="true" aria-labelledby="edit-name">
+      <header class="of-topo">
+        <div class="of-placa">
+          <span id="edit-disco" class="of-disco" aria-hidden="true"></span>
+          <div><h2 id="edit-name">—</h2><p id="edit-type">Editando</p></div>
         </div>
-        <button onclick="closeEditModal()" class="close-btn">✕</button>
-      </div>
-      <div id="edit-body" class="scroll-area"></div>
-      <div id="edit-footer">
-        <!-- Destrutivo com MENOS peso que "Salvar", não igual: sem borda e em
-             texto, para não competir com a ação que o jogador quase sempre
-             quer. A confirmação é que segura o erro, não o tamanho do botão. -->
-        <button id="edit-del-btn" class="btn-delete-discreto"
-          onclick="deleteCurrentItem()">Deletar registro</button>
-        <div class="acoes-par">
-          <button class="clean-button btn-inline" onclick="closeEditModal()">Cancelar</button>
-          <button class="btn-main btn-salvar-item"
-            onclick="saveCurrentItem()">Salvar</button>
+        <button type="button" class="of-voltar" onclick="closeEditModal()" aria-label="Voltar ao jogo"><span>Voltar ao jogo</span></button>
+      </header>
+      <div id="edit-body" class="of-corpo"></div>
+      <footer id="edit-footer" class="of-pe">
+        <!-- Destrutivo com MENOS peso que "Salvar", não igual: em texto, para
+             não competir com a ação que o jogador quase sempre quer. -->
+        <button type="button" id="edit-del-btn" class="of-tirar" onclick="deleteCurrentItem()">Apagar registro</button>
+        <div class="of-pe-fim">
+          <button type="button" class="clean-button" onclick="closeEditModal()">Cancelar</button>
+          <button type="button" class="btn-main btn-salvar-item" onclick="saveCurrentItem()">Salvar</button>
         </div>
-      </div>
+      </footer>
     </div>
   </div>
 
   <script src="/static/js/utils.js?v=29"></script>
+  <script src="/static/js/pecas.js?v=1"></script>
+  <script src="/static/js/animacoes.js?v=1"></script>
+  <script src="/static/js/mesa.js?v=1"></script>
+  <script src="/static/js/oficina.js?v=1"></script>
   <script src="/static/js/game.js?v=55"></script>
   <script src="/static/js/combat.js?v=32"></script>
   <script src="/static/js/shop.js?v=18"></script>
@@ -277,6 +283,7 @@
   <script src="/static/js/elenco.js?v=3"></script>
   <script src="/static/js/mundo.js?v=2"></script>
   <script src="/static/js/relacoes.js?v=7"></script>
+  <script src="/static/js/acontecimentos.js?v=1"></script>
   <script src="/static/js/barra.js?v=12"></script>
   <script src="/static/js/comandos.js?v=1"></script>
 
@@ -312,6 +319,17 @@
       }
     }
 
+    // O marcador de página da despedida: o lugar, o capítulo e a hora, lidos da
+    // placa da mesa (já sem tema nem forma de tela: no celular ela está escondida).
+    function ondeParou() {
+      const de = (id) => (document.getElementById(id)?.textContent || '').trim();
+      const lugar = de('sb-location-nome');
+      if (!lugar || lugar === '—') return '';
+      const hora = document.getElementById('sb-tempo')?.classList.contains('hidden') ? '' : de('sb-tempo-texto');
+      const partes = [`Capítulo ${de('ws-chapter-num') || '1'}`, hora].filter(h => h && h !== '—').map(escapeHtml);
+      return `<div class="aviso-marcador"><small>Você para em</small><b>${escapeHtml(lugar)}</b><span>${partes.join(' · ')}</span></div>`;
+    }
+
     async function exitGame(isLogout) {
       if (typeof waiting !== 'undefined' && waiting) {
         if (typeof showAlert === 'function') await showAlert('Aguarde', 'Espere a narração terminar antes de sair.', 'warning');
@@ -319,25 +337,20 @@
         return;
       }
 
-      const title = isLogout ? 'Sair do Sistema' : 'Voltar ao Menu';
-      const msg = isLogout ? 'Você será desconectado da sua conta.' : 'A sua jornada será salva automaticamente antes de sair.';
-      const btnText = isLogout ? 'Sair' : 'Voltar';
+      const title = isLogout ? 'Sair do sistema?' : 'Pausar a aventura?';
+      const msg = isLogout ? 'A jornada fica salva e você sai da sua conta.' : 'A jornada fica salva e espera por você no menu.';
+      const btnText = isLogout ? 'Sair' : 'Ir para o menu';
 
       if (typeof showConfirm === 'function') {
-        const ok = await showConfirm(title, msg, 'warning', btnText);
+        const ok = await showConfirm(title, msg, 'warning', btnText,
+          { icone: isLogout ? 'sair' : 'bandeira', extra: ondeParou(), cancelar: 'Continuar jogando' });
         if (!ok) return;
       } else {
         if (!confirm(title + '\n' + msg)) return;
       }
 
-      // Sair da conta fecha o livro. Voltar ao menu é voltar uma página: a
-      // folha vira depois que a sessão foi salva (virarParaOutraPagina, abaixo).
-      const cover = isLogout ? document.querySelector('.tome-cover') : null;
-      if (cover) {
-        cover.classList.remove('animate-open');
-        void cover.offsetWidth;
-        cover.classList.add('animate-close');
-      }
+      // A mesa se cobre enquanto a sessão é salva (animacoes.js).
+      const coberta = window.Anim ? window.Anim.cobrirMesa(isLogout ? 'Até a próxima' : 'Guardando a partida') : null;
 
       try {
         if (typeof authFetch === 'function') {
@@ -363,13 +376,8 @@
         localStorage.removeItem('rpg_session');
       }
 
-      if (!isLogout && typeof virarParaOutraPagina === 'function') {
-        await virarParaOutraPagina('/menu.html', -1);
-        return;
-      }
-      setTimeout(() => {
-        window.location.href = isLogout ? '/login.html' : '/menu.html';
-      }, cover ? 1100 : 0);
+      await coberta;
+      window.location.href = isLogout ? '/login.html' : '/menu.html';
     }
   </script>
 </body>

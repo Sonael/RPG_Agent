@@ -36,12 +36,15 @@
           <button class="lcl-close" onclick="window.Personagens._fechar()"
                   aria-label="Fechar" title="Fechar">✕</button>
           <h1 class="lcl-title"><span id="psn-nome">—</span> <span id="psn-status" class="lcl-tipo"></span></h1>
-          <div id="psn-onde" class="lcl-selo"></div>
-          <p id="psn-desc" class="lcl-desc"></p>
-          <p id="psn-tracos" class="lcl-desc psn-tracos"></p>
         </header>
 
-        <div class="lcl-corpo">
+        <div class="lcl-corpo tl-corpo tl-tres">
+          <aside class="psn-quem tl-painel" aria-label="Quem é">
+            <div id="psn-rosto" class="psn-rosto"></div>
+            <div id="psn-onde" class="lcl-selo"></div>
+            <p id="psn-desc" class="lcl-desc"></p>
+            <p id="psn-tracos" class="lcl-desc psn-tracos"></p>
+          </aside>
           <section class="lcl-corpo-pessoas" aria-label="Relação e o que se sabe">
             <div id="psn-regras"></div>
             <div id="psn-laco"></div>
@@ -53,14 +56,14 @@
               <h2 class="lcl-secao" id="psn-entre-titulo">Com quem convive</h2>
               <div id="psn-entre"></div>
             </div>
-            <h2 class="lcl-secao psn-secao-sabe" id="psn-sabe-titulo">O que o grupo sabe</h2>
-            <div id="psn-sabe" class="lcl-lista"></div>
-            <h2 class="lcl-secao psn-secao-sabe" id="psn-cenas-titulo">Últimas cenas com ele</h2>
-            <div id="psn-cenas" class="lcl-lista"></div>
           </section>
           <section class="lcl-corpo-dentro" aria-label="Ligações">
             <h2 class="lcl-secao">Ligações</h2>
             <div id="psn-ligacoes" class="lcl-lista"></div>
+            <h2 class="lcl-secao psn-secao-sabe" id="psn-sabe-titulo">O que o grupo sabe</h2>
+            <div id="psn-sabe" class="lcl-lista"></div>
+            <h2 class="lcl-secao psn-secao-sabe" id="psn-cenas-titulo">Últimas cenas com ele</h2>
+            <div id="psn-cenas" class="lcl-lista"></div>
           </section>
         </div>
 
@@ -179,8 +182,8 @@
     const linhas = lista.map(r => {
       const pos = Math.max(0, Math.min(100, (r.valor + 100) / 2));
       return `
-      <div class="psn-entre-item" data-com="${esc(r.nome)}">
-        <div class="psn-atitude-topo">
+      <div class="psn-entre-item" data-com="${esc(r.nome)}" data-tom="${window.Mesa.tom(r.valor)}">
+        <div class="psn-entre-topo">${window.Mesa.rosto(r.nome)}
           <button class="psn-entre-nome" type="button"
                   onclick="window.Personagens._abrir('${aspas(r.nome)}')"
                   title="Abrir a ficha de ${esc(r.nome)}">${esc(r.nome)}</button>
@@ -191,7 +194,8 @@
           <div class="psn-barra-meio"></div>
           <div class="psn-barra-marca" style="left:${pos}%"></div>
         </div>
-        ${r.motivo ? `<p class="psn-conduta">${esc(r.motivo)}</p>` : ''}
+        ${r.motivo && !(r.historico || []).some(h => h.motivo === r.motivo)
+          ? `<p class="psn-conduta">${esc(r.motivo)}</p>` : ''}
         ${(r.historico || []).length ? `<ul class="psn-historico">${r.historico.map(h => `
           <li><span class="psn-delta ${h.delta >= 0 ? 'psn-sobe' : 'psn-desce'}">${h.delta >= 0 ? '+' : ''}${h.delta}</span>
               ${esc(h.motivo)}${h.capitulo ? ` <small>cap. ${esc(h.capitulo)}</small>` : ''}</li>`).join('')}</ul>` : ''}
@@ -219,7 +223,7 @@
                 onclick="window.Personagens._ajustar('entre:novo')">Registrar uma relação</button>
       </div>`);
 
-    return (linhas || `<div class="lcl-vazio">Nada registrado entre ${esc(f.nome)} e o resto do elenco.</div>`) + novo;
+    return (linhas ? `<div class="psn-entre-lista">${linhas}</div>` : `<div class="lcl-vazio">Nada registrado entre ${esc(f.nome)} e o resto do elenco.</div>`) + novo;
   }
 
   // Os nomes que a tela já tem em mãos, sem ir ao servidor de novo.
@@ -423,6 +427,8 @@
       q('psn-onde').innerHTML = '';
       q('psn-desc').textContent = 'Este personagem ainda não foi registrado pelo mestre.';
       q('psn-tracos').textContent = '';
+      q('psn-rosto').innerHTML = '';
+      window.Mesa.placa(document.querySelector('#psn-frame .lcl-title'), '');
       q('psn-relacao-bloco').classList.add('hidden');
       q('psn-entre-bloco').classList.add('hidden');
       q('psn-sabe').innerHTML = '';
@@ -434,7 +440,9 @@
     }
     q('psn-nome').textContent = _last.nome;
     const status = (_last.status || '').toLowerCase();
-    q('psn-status').textContent = status && status !== 'vivo' ? `— ${_last.status_texto || _last.status}` : '';
+    q('psn-status').textContent = status && status !== 'vivo' ? (_last.status_texto || _last.status) : '';
+    window.Mesa.placa(document.querySelector('#psn-frame .lcl-title'), _last.nome);
+    q('psn-rosto').innerHTML = window.Mesa.rosto(_last.nome);
     q('psn-regras').innerHTML = regras(_last);
     q('psn-onde').innerHTML = onde(_last);
     q('psn-desc').textContent = _last.descricao || '';
@@ -600,7 +608,7 @@
         `Tirar a relação com ${com}?`,
         `A relação entre ${_last.nome} e ${com} sai da memória dos dois lados, `
         + 'com o histórico.',
-        'warning', 'Tirar');
+        'warning', 'Tirar', { icone: 'desatar' });
       if (!ok) return;
     }
     enviarRelacao({ para: com, apagar: true });

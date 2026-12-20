@@ -118,7 +118,6 @@ def wizard(app_no_ar):
         pg.select_option("#wz-type", "fantasia")
         pg.select_option("#wz-regras", "dnd")
         pg.evaluate("() => { onWizardTypeChange(); wizardValidate(); }")
-        pg.check("#wz-ai-toggle")
         pg.fill("#wz-ai-prompt", "Desaparecimentos em Cliviate")
         yield pg, erros, estado
         nav.close()
@@ -409,6 +408,7 @@ def test_protagonista_a_mao_e_um_so(wizard):
     pg.evaluate("() => wizardGoTo(2)")
     pg.evaluate("() => { addWzChar(); addWzChar(); wzChars[0].name = 'Ana'; wzChars[1].name = 'Beto'; wzRenderChars(); }")
     assert pg.evaluate("() => wzChars.map(c => c.protagonista)") == [True, False]
+    pg.click("#wz-elenco .of-quem >> nth=1")     # uma ficha por vez: escolhe quem editar
     pg.locator("#wz-chars-list .cwc").nth(1).locator(".wz-protagonista").check()
     assert pg.evaluate("() => wzChars.map(c => c.protagonista)") == [False, True]
     # A relação é de quem não é você: o cartão da Ana ganhou os campos.

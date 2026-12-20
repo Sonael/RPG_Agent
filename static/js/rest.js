@@ -59,11 +59,15 @@
                   aria-label="Fechar"
                   title="Fechar — o descanso continua aberto">✕</button>
           <h1 class="rst-title">A Fogueira <span id="rst-tipo"></span></h1>
-          <div class="rst-brasas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div id="rst-sub" class="rst-sub"></div>
         </header>
 
-        <div id="rst-corpo" class="rst-corpo"></div>
+        <div class="rst-tudo">
+          <div class="rst-cena">
+            <span class="rst-fogo" aria-hidden="true">${window.Mesa.icone('fogueira', 58)}</span>
+            <div id="rst-sub" class="rst-sub"></div>
+          </div>
+          <div id="rst-corpo" class="rst-corpo"></div>
+        </div>
 
         <div class="rst-rodape">
           <div id="rst-msg" class="rst-msg" aria-live="polite"></div>
@@ -80,7 +84,7 @@
       pill.id = 'rst-reopen';
       pill.className = 'hidden';
       pill.onclick = () => window.Rest._abrir();
-      document.body.appendChild(pill);
+      (document.getElementById('neste-lugar') || document.body).appendChild(pill);
     }
   }
 
@@ -145,6 +149,7 @@
     return `
       <div class="rst-card${p.morto ? ' rst-card-fora' : ''}" data-nome="${esc(p.nome)}">
         <div class="rst-card-cabeca">
+          ${window.Mesa.rosto(p.nome)}
           <span class="rst-nome">${esc(p.nome)}</span>
           <span class="rst-classe">${esc(p.classe)} · nível ${p.nivel}</span>
         </div>
@@ -194,6 +199,7 @@
     return `
       <div class="rst-card${fora ? ' rst-card-fora' : ''}" data-nome="${esc(p.nome)}">
         <div class="rst-card-cabeca">
+          ${window.Mesa.rosto(p.nome)}
           <span class="rst-nome">${esc(p.nome)}</span>
           <span class="rst-classe">${esc(p.classe)} · nível ${p.nivel}</span>
         </div>
@@ -220,7 +226,7 @@
     }
 
     const curto = d.tipo === 'curto';
-    q('rst-tipo').textContent = curto ? '— descanso curto' : '— descanso longo';
+    q('rst-tipo').textContent = curto ? 'descanso curto' : 'descanso longo';
     q('rst-sub').innerHTML =
       `<span>${curto ? '1 hora' : '8 horas'} · agora ${esc(_last.hora || '')}</span>`
       + (d.motivo ? `<span class="rst-motivo">${esc(d.motivo)}</span>` : '');
@@ -344,10 +350,15 @@
   }
 
   async function concluir() {
+    if (_busy) return;
+    const longo = ((_last || {}).descanso || {}).tipo !== 'curto';
+    const pronto = window.guardando(q('rst-concluir'), longo ? 'A noite passa…' : 'Descansando…');
     const res = await agir({ action: 'concluir' });
-    if (!res || res.ok === false) return;
+    if (!res || res.ok === false) { pronto(); return; }
     fechar();
-    if (typeof window.refreshMemory === 'function') window.refreshMemory();
+    setTimeout(pronto, 60);     // a cópia que sai da mesa ainda mostra o dado
+    if (typeof window.refreshMemory === 'function') await window.refreshMemory();
+    if (window.Anim) window.Anim.amanheceu(longo);
     await avisarMestre(
       `[DESCANSO RESOLVIDO NA TELA] ${res.message} Narre o descanso em uma ou `
       + `duas frases, usando a vida e os recursos que estão NA FICHA — não role `

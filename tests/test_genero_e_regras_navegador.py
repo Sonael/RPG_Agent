@@ -117,8 +117,8 @@ def test_dark_fantasy_sem_regras_tem_os_campos_do_genero(menu):
     pg, erros, enviado = menu
     _wizard(pg, "dark_fantasy", "livre")
     assert "Modo narrativo" in pg.inner_text("#wz-char-mode-hint")
-    # text_content: o rótulo da seção é maiúsculo por CSS.
-    assert "Dark Fantasy — Arquétipo" in pg.text_content("#wz-chars-list")
+    # text_content: a letra do título muda de caixa conforme o tema.
+    assert "Arquétipo e juramento" in pg.text_content("#wz-chars-list")
     _nome(pg, "Vesna")
     pg.evaluate("() => { createCampaignFromWizard(); }")
     pg.wait_for_function("() => document.getElementById('wz-err').textContent.length > 0", timeout=8000)
@@ -195,7 +195,6 @@ def test_gerar_com_ia_manda_genero_e_regras(menu):
     pg.evaluate("() => openWizard()")
     pg.select_option("#wz-type", "horror")
     pg.select_option("#wz-regras", "dnd")
-    pg.check("#wz-ai-toggle")
     pg.fill("#wz-ai-prompt", "Uma aldeia que some a cada lua nova")
     pg.click("#wz-ai-btn")
     pg.wait_for_function("() => document.getElementById('wz-ai-status').textContent.length > 0",

@@ -407,7 +407,12 @@ def loot_action(action: str, item: str = "", char: str = "", quantity: int = 1,
     """
     Aplica UMA intenção da tela de saque.
 
-    actions: dar | devolver | moedas | concluir | deixar
+    actions: dar | devolver | dar_tudo | repartir | moedas | concluir | deixar
+
+    dar, devolver: `quantity` unidades de um item.
+    dar_tudo:      o que resta no chão de `item` (vazio: de todos) para `char`.
+    repartir:      o que resta no chão de `item` (vazio: de todos) entre os
+                   vivos, por igual; a sobra vai para quem está mais leve.
     """
     a = (action or "").lower().strip()
     saque = _saque()
@@ -415,7 +420,7 @@ def loot_action(action: str, item: str = "", char: str = "", quantity: int = 1,
     def _resposta(ok, msg):
         return {"ok": ok, "message": msg, "snapshot": loot_snapshot()}
 
-    if a not in ("dar", "devolver", "moedas", "concluir", "deixar"):
+    if a not in ("dar", "devolver", "dar_tudo", "repartir", "moedas", "concluir", "deixar"):
         return _resposta(False, f"Erro: Ação '{action}' desconhecida.")
     if not saque:
         return _resposta(False, "Erro: Nenhum saque aberto.")
@@ -446,6 +451,34 @@ def loot_action(action: str, item: str = "", char: str = "", quantity: int = 1,
             if divisao[nome] <= 0:
                 divisao.pop(nome, None)
             msg = f"{it['nome']} voltou para o chão."
+        memory.save_campaign()
+        return _resposta(True, msg)
+
+    if a in ("dar_tudo", "repartir"):
+        unico = _item(saque, item) if item else None
+        if item and not unico:
+            return _resposta(False, f"Erro: '{item}' não está no saque.")
+        restam = [(it, _sobra(it)) for it in ([unico] if unico else saque["itens"]) if _sobra(it) > 0]
+        if not restam:
+            return _resposta(False, "Aviso: Não sobrou nada no chão.")
+        total = sum(n for _, n in restam)
+        coisas = (f"{restam[0][0]['nome']} ×{total}" if len(restam) == 1
+                  else f"{total} itens")
+        if a == "dar_tudo":
+            membro = _membro(char)
+            if not membro:
+                return _resposta(False, f"Erro: '{char}' não é alguém do grupo que possa levar itens.")
+            for it, n in restam:
+                divisao = it.setdefault("divisao", {})
+                divisao[membro["name"]] = int(divisao.get(membro["name"], 0)) + n
+            msg = f"{coisas} para {membro['name']}."
+        else:
+            vivos = _vivos()
+            if not vivos:
+                return _resposta(False, "Erro: Ninguém do grupo pode levar itens.")
+            _repartir(saque, restam, vivos)
+            msg = (f"{coisas} para {vivos[0]['name']}." if len(vivos) == 1
+                   else f"{coisas} repartidos entre {len(vivos)} pessoas.")
         memory.save_campaign()
         return _resposta(True, msg)
 
@@ -502,6 +535,39 @@ def loot_action(action: str, item: str = "", char: str = "", quantity: int = 1,
     msg = ("Saque dividido — " + ("; ".join(partes) if partes else "ninguém levou nada") + "."
            + (f" Ficaram para trás: {', '.join(deixados)}." if deixados else ""))
     return _resposta(True, msg)
+
+
+def _repartir(saque: dict, restam: list[tuple[dict, int]], vivos: list[dict]) -> None:
+    """
+    Divide por igual cada pilha; as unidades que não fecham uma rodada vão para
+    quem está com a menor fração da carga ocupada, para a cota de malha não
+    cair em quem já anda no limite.
+    """
+    peso, capacidade, leva = {}, {}, {}
+    for c in vivos:
+        nome = c["name"]
+        _, kg, cap = td._estado_de_carga(c)
+        ja = [(it, int((it.get("divisao") or {}).get(nome, 0))) for it in saque["itens"]]
+        peso[nome] = kg + sum(float(it.get("peso", 0) or 0) * n for it, n in ja)
+        capacidade[nome] = cap or 1
+        leva[nome] = sum(n for _, n in ja)
+
+    def dar(it, nome, n):
+        divisao = it.setdefault("divisao", {})
+        divisao[nome] = int(divisao.get(nome, 0)) + n
+        peso[nome] += float(it.get("peso", 0) or 0) * n
+        leva[nome] += n
+
+    nomes = [c["name"] for c in vivos]
+    sobras = []
+    for it, n in restam:
+        cota, resto = divmod(n, len(nomes))
+        for nome in nomes if cota else ():
+            dar(it, nome, cota)
+        sobras += [it] * resto
+    # Do mais pesado para o mais leve: o que decide a carga entra primeiro.
+    for it in sorted(sobras, key=lambda i: -float(i.get("peso", 0) or 0)):
+        dar(it, min(nomes, key=lambda n: (peso[n] / capacidade[n], leva[n])), 1)
 
 
 def _guardar(membro: dict, it: dict, qtd: int) -> None:

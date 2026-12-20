@@ -35,37 +35,55 @@
         <header class="lcl-header">
           <button class="lcl-close" onclick="window.Herois._fechar()"
                   aria-label="Fechar" title="Fechar">✕</button>
-          <h1 class="lcl-title"><span id="hro-nome">—</span></h1>
-          <div id="hro-sub" class="hro-sub"></div>
-          <div id="hro-xp" class="hro-xp"></div>
-          <div id="hro-estado" class="hro-estado"></div>
+          <h1 class="lcl-title"><b id="hro-nome">—</b>
+            <span id="hro-sub" class="lcl-tipo hro-sub"></span></h1>
         </header>
 
-        <div id="hro-recursos" class="hro-recursos" aria-label="Recursos"></div>
-
-        <div class="lcl-corpo hro-corpo">
-          <section class="lcl-corpo-pessoas" aria-label="Atributos e perícias">
-            <h2 class="lcl-secao">Atributos e salvaguardas</h2>
-            <div id="hro-atributos" class="hro-atributos"></div>
-            <h2 class="lcl-secao">Perícias</h2>
-            <div id="hro-pericias" class="hro-pericias"></div>
-          </section>
-          <section class="lcl-corpo-dentro" aria-label="Combate e equipamento">
-            <h2 class="lcl-secao">Ataques</h2>
-            <div id="hro-ataques" class="lcl-lista"></div>
-            <h2 class="lcl-secao">Habilidades</h2>
-            <div id="hro-habilidades" class="lcl-lista"></div>
-            <h2 class="lcl-secao">Equipamento</h2>
-            <div id="hro-equipamento"></div>
-            <div id="hro-quem-bloco">
+        <div class="hro-corpo">
+          <aside class="hro-esq" aria-label="Grupo">
+            <div id="hro-grupo-bloco">
+              <h2 class="lcl-secao">Grupo</h2>
+              <div id="hro-grupo" class="hro-grupo"></div>
+            </div>
+            <div id="hro-quem-bloco" class="hro-cartao">
               <h2 class="lcl-secao">Quem é</h2>
               <div id="hro-quem"></div>
             </div>
-            <div id="hro-relacao-bloco" class="hidden">
-              <h2 class="lcl-secao">Relações</h2>
+            <div id="hro-relacao-bloco" class="hro-cartao hidden">
+              <h2 class="lcl-secao" id="hro-relacao-titulo">Relações</h2>
               <div id="hro-relacao"></div>
             </div>
+          </aside>
+
+          <section class="hro-meio" aria-label="Atributos, combate e equipamento">
+            <div class="hro-topo">
+              <div class="hro-retrato">
+                <div id="hro-rosto" class="hro-rosto"></div>
+                <div id="hro-vida" class="hro-vida"></div>
+                <div id="hro-xp" class="hro-xp"></div>
+              </div>
+              <div id="hro-atributos" class="hro-atributos"></div>
+            </div>
+            <div id="hro-estado" class="hro-estado"></div>
+            <div id="hro-recursos" class="hro-recursos" aria-label="Recursos"></div>
+            <div class="hro-pares">
+              <div>
+                <h2 class="lcl-secao">Ataques</h2>
+                <div id="hro-ataques" class="lcl-lista"></div>
+              </div>
+              <div>
+                <h2 class="lcl-secao">Habilidades</h2>
+                <div id="hro-habilidades" class="lcl-lista"></div>
+              </div>
+            </div>
+            <h2 class="lcl-secao">Equipamento</h2>
+            <div id="hro-equipamento"></div>
           </section>
+
+          <aside class="hro-dir" aria-label="Perícias">
+            <h2 class="hro-dir-titulo">Perícias</h2>
+            <div id="hro-pericias" class="hro-pericias"></div>
+          </aside>
         </div>
 
         <div class="lcl-rodape">
@@ -74,12 +92,11 @@
                   onclick="window.Herois._tela('nivel')">Subir de nível</button>
           <button id="hro-grimorio" class="lcl-btn lcl-btn-sec hidden"
                   onclick="window.Herois._tela('grimorio')">Grimório</button>
-          <button id="hro-mochila" class="lcl-btn lcl-btn-sec"
-                  onclick="window.Herois._tela('mochila')">Mochila</button>
           <button id="hro-corrigir" class="lcl-btn lcl-btn-sec"
                   onclick="window.Herois._corrigir()"
-                  title="Abre o editor da ficha, para corrigir um erro">Corrigir ficha</button>
-          <button class="lcl-fechar" onclick="window.Herois._fechar()">Fechar</button>
+                  title="Abre o editor da ficha, para corrigir um erro">Corrigir a ficha</button>
+          <button id="hro-mochila" class="lcl-btn lcl-btn-ir"
+                  onclick="window.Herois._tela('mochila')">Abrir a mochila</button>
         </div>
       </div>`;
     o.addEventListener('click', (e) => { if (e.target === o) fechar(); });
@@ -124,16 +141,38 @@
     </div>`;
   }
 
-  function recursos(p) {
+  // O rosto grande com o nível e a defesa, e a vida logo embaixo.
+  function rosto(p) {
+    return window.Mesa.rosto(p.nome, `<span class="hro-nivel-selo" title="Nível"><i>${p.nivel}</i></span>
+      <span class="hro-ca" title="Classe de Armadura"><small>CA</small>${p.ca}</span>`, 'hro-rosto-grande');
+  }
+  function vida(p) {
     const v = p.vida;
-    const detalheVida = [
+    const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
+    const notas = [
       v.temp ? `+${v.temp} temporários` : '',
       v.teto < v.max ? `teto ${v.teto} pela exaustão` : '',
     ].filter(Boolean).join(' · ');
+    const tom = pct(v.atual, v.max) <= 25 ? ' critica' : (pct(v.atual, v.max) <= 50 ? ' baixa' : '');
+    return `<div class="hro-barra${tom}"><span style="width:${pct(v.atual, v.max)}%"></span><b>Vida ${v.atual}/${v.max}</b></div>
+      ${notas ? `<p class="hro-vida-nota">${esc(notas)}</p>` : ''}
+      ${p.mana.max ? `<div class="hro-barra hro-barra-mana"><span style="width:${pct(p.mana.atual, p.mana.max)}%"></span><b>Mana ${p.mana.atual}/${p.mana.max}</b></div>` : ''}`;
+  }
+
+  function grupo(d, p) {
+    const todos = d.vidas || [];
+    const barra = (nome, a, b, cls) => (b ? `<span class="hro-mini-linha"><i>${nome}</i><span class="hro-mini-trilho ${cls}"><span style="width:${Math.max(0, Math.min(100, a / b * 100))}%"></span></span><em>${a}/${b}</em></span>` : '');
+    return todos.map(x => `
+      <button type="button" class="hro-quem-sel${x.nome === p.nome ? ' on' : ''}" aria-pressed="${x.nome === p.nome}"
+              data-nome="${esc(x.nome)}" onclick="window.Herois._trocar(this.dataset.nome)">
+        ${window.Mesa.rosto(x.nome)}
+        <span class="hro-quem-nome">${esc(x.nome)}</span>
+        ${barra('Vida', x.vida, x.vida_max, '')}${barra('Mana', x.mana, x.mana_max, 'mana')}
+      </button>`).join('');
+  }
+
+  function recursos(p) {
     return [
-      recurso('Vida', `${v.atual}/${v.max}`, detalheVida, v.atual === 0 ? 'hro-recurso-perigo' : ''),
-      p.mana.max ? recurso('Mana', `${p.mana.atual}/${p.mana.max}`) : '',
-      recurso('CA', p.ca),
       recurso('Iniciativa', p.iniciativa),
       recurso('Proficiência', p.proficiencia),
       recurso('Percepção passiva', p.percepcao_passiva),
@@ -150,33 +189,37 @@
   function atributos(p) {
     return p.atributos.map(a => `
       <div class="hro-atributo" data-sigla="${esc(a.sigla)}">
-        <span class="hro-atributo-sigla" title="${esc(a.nome)}">${esc(a.sigla)}</span>
         <span class="hro-atributo-mod">${esc(a.mod)}</span>
-        <span class="hro-atributo-valor">${a.valor}</span>
+        <span class="hro-atributo-sigla">${esc(a.nome)}</span>
+        <span class="hro-atributo-valor">valor ${a.valor}</span>
         <span class="hro-atributo-save ${a.salvaguarda_proficiente ? 'hro-prof' : ''}"
-              title="${a.salvaguarda_proficiente ? 'Salvaguarda da classe: soma a proficiência' : 'Salvaguarda'}">
-          salv. ${esc(a.salvaguarda)}</span>
+              title="${a.salvaguarda_proficiente ? 'Salvaguarda da classe: soma a proficiência' : 'Salvaguarda'}"><i></i>salv. ${esc(a.salvaguarda)}</span>
       </div>`).join('');
   }
 
+  // As treinadas primeiro, da maior para a menor: é nelas que o jogador aposta.
   function pericias(p) {
-    return p.pericias.map(x => `
+    const valor = (x) => parseInt(String(x.bonus).replace('−', '-'), 10) || 0;
+    const linha = (x) => `
       <div class="hro-pericia ${x.proficiente ? 'hro-prof' : ''}" data-pericia="${esc(x.nome)}">
         <span class="hro-pericia-bonus">${esc(x.bonus)}</span>
         <span class="hro-pericia-nome">${esc(maiuscula(x.nome))}</span>
         <span class="hro-pericia-sigla">${esc(x.sigla)}</span>
-      </div>`).join('')
-      + '<p class="hro-legenda"><span class="hro-ponto"></span> proficiente (soma a proficiência)</p>';
+      </div>`;
+    const ordem = [...p.pericias].sort((a, b) => valor(b) - valor(a));
+    const parte = (titulo, dica, l) => (l.length
+      ? `<h3 class="lcl-secao" title="${dica}">${titulo}</h3>${l.map(linha).join('')}` : '');
+    return parte('Treinadas', 'Somam a proficiência', ordem.filter(x => x.proficiente))
+      + parte('As outras', 'Só o atributo', ordem.filter(x => !x.proficiente));
   }
 
   function ataques(p) {
     if (!p.ataques.length) return '<div class="lcl-vazio">Nenhuma arma equipada.</div>';
     return p.ataques.map(a => `
       <div class="lcl-item hro-ataque">
-        <div class="lcl-item-cabeca">
-          <span class="lcl-item-nome">${esc(maiuscula(a.arma))}</span>
-          <span class="lcl-marca">${esc(a.alcance)}</span>
-        </div>
+        <span class="shp-item-icone">${window.Mesa.icone(window.Mesa.doItem(a.arma, 'arma'), 25)}</span>
+        <span class="lcl-item-nome">${esc(maiuscula(a.arma))}</span>
+        <span class="hro-ataque-alcance">${esc(a.alcance)}</span>
         <div class="hro-ataque-numeros">
           <span><small>acerto</small> <b>${esc(a.acerto)}</b></span>
           <span><small>dano</small> ${a.dano ? `<b>${esc(a.dano)}</b>${a.tipo ? ` ${esc(a.tipo)}` : ''}`
@@ -224,24 +267,26 @@
     const p = _last.personagem;
     if (!p) {
       q('hro-nome').textContent = _quem || 'Herói';
-      ['hro-sub', 'hro-xp', 'hro-estado', 'hro-recursos', 'hro-atributos', 'hro-pericias',
+      window.Mesa.placa(document.querySelector('#hro-frame .lcl-title'), '');
+      ['hro-sub', 'hro-grupo', 'hro-rosto', 'hro-vida', 'hro-xp', 'hro-estado', 'hro-recursos', 'hro-atributos', 'hro-pericias',
        'hro-ataques', 'hro-habilidades', 'hro-equipamento', 'hro-quem'].forEach(id => { q(id).innerHTML = ''; });
       mensagem('Este personagem não é do grupo ou não tem ficha.', true);
       return;
     }
     _quem = p.nome;
-    const grupo = _last.grupo || [];
+    const nomes = _last.grupo || [];
+    window.Mesa.grupo(nomes);
+    window.Mesa.placa(document.querySelector('#hro-frame .lcl-title'), p.nome);
     q('hro-nome').textContent = p.nome;
-    q('hro-sub').innerHTML =
-      (grupo.length > 1
-        ? `<select class="hro-quem-sel" aria-label="Personagem" onchange="window.Herois._trocar(this.value)">`
-          + grupo.map(n => `<option value="${esc(n)}" ${n === p.nome ? 'selected' : ''}>${esc(n)}</option>`).join('')
-          + '</select>'
-        : '')
-      + `<span>${esc(maiuscula(p.classe))} · ${esc(maiuscula(p.raca))} · nível <b>${p.nivel}</b></span>`;
+    q('hro-sub').textContent = `${maiuscula(p.raca)} · ${maiuscula(p.classe)} · nível ${p.nivel}`;
+    q('hro-grupo-bloco').classList.toggle('so-um', nomes.length < 2);
+    q('hro-grupo').classList.toggle('cheio', nomes.length > 3);
+    q('hro-grupo').innerHTML = grupo(_last, p); window.Mesa.mostrarEscolhido(q('hro-grupo'));
+    q('hro-rosto').innerHTML = rosto(p);
+    q('hro-vida').innerHTML = vida(p);
     q('hro-xp').innerHTML = `
       <div class="hro-xp-trilho"><div class="hro-xp-fill" style="width:${p.xp_pct}%"></div></div>
-      <span>${p.nivel >= 20 ? `${p.xp} XP · nível máximo` : `${p.xp} / ${p.xp_proximo} XP`}</span>`;
+      <span>${p.nivel >= 20 ? `${p.xp} XP · nível máximo` : `${p.xp} de ${p.xp_proximo} XP para o nível ${p.nivel + 1}`}</span>`;
     q('hro-estado').innerHTML = estado(p);
     q('hro-recursos').innerHTML = recursos(p);
     q('hro-atributos').innerHTML = atributos(p);
@@ -285,6 +330,25 @@
     }
   }
 
+  // Uma linha do resumo: quem, a faixa, o número e a barra de -100 a 100. O
+  // motivo fica embaixo, em duas linhas no máximo: inteiro, ele era um bloco
+  // de texto em que não se achava o número.
+  function laco(figura, quem, faixa, valor, motivo) {
+    const pos = Math.max(0, Math.min(100, (valor + 100) / 2));
+    return `
+      <div class="hro-laco" data-tom="${window.Mesa.tom(valor)}">
+        ${figura}
+        <span class="hro-laco-quem">${esc(quem)}</span>
+        <span class="hro-laco-valor">${valor >= 0 ? '+' : ''}${valor}</span>
+        <span class="hro-laco-faixa">${esc(faixa)}</span>
+        <div class="psn-barra" role="img" aria-label="${esc(quem)}: ${valor} de -100 a 100">
+          <div class="psn-barra-meio"></div>
+          <div class="psn-barra-marca" style="left:${pos}%"></div>
+        </div>
+        ${motivo ? `<p class="hro-laco-motivo" title="${esc(motivo)}">${esc(motivo)}</p>` : ''}
+      </div>`;
+  }
+
   // A ficha do companheiro é ESTA tela (o índice manda quem tem ficha para
   // cá), e ela não dizia nada sobre a relação: o jogador só via isso na tela
   // do Mundo. Aqui vai o resumo — atitude com o grupo, lealdade e o que ele
@@ -300,23 +364,24 @@
       if (!d || !d.existe) return;
 
       const partes = [];
+      const disco = (id) => `<span class="hro-laco-disco">${window.Mesa.icone(id, 20)}</span>`;
       if (d.atitude) {
-        partes.push(`<p class="hro-relacao-linha"><span>Com o grupo</span>
-          <strong>${esc(d.atitude.rotulo)}</strong> (${d.atitude.valor >= 0 ? '+' : ''}${d.atitude.valor})</p>`);
+        partes.push(laco(disco('peao'), 'Pelo grupo', d.atitude.rotulo, d.atitude.valor));
       }
       if (d.laco && d.laco.lealdade) {
-        partes.push(`<p class="hro-relacao-linha"><span>Lealdade</span>
-          <strong>${esc(d.laco.lealdade.faixa)}</strong> (${d.laco.lealdade.valor >= 0 ? '+' : ''}${d.laco.lealdade.valor})</p>`);
+        partes.push(laco(disco('coracao'), 'Lealdade', d.laco.lealdade.faixa, d.laco.lealdade.valor));
       }
-      (d.entre || []).slice(0, 4).forEach(rel => {
-        partes.push(`<p class="hro-relacao-linha"><span>Com ${esc(rel.nome)}</span>
-          <strong>${esc(rel.rotulo)}</strong> (${rel.valor >= 0 ? '+' : ''}${rel.valor})${
-            rel.motivo ? ` — ${esc(rel.motivo)}` : ''}</p>`);
+      const todos = d.entre || [];
+      todos.slice(0, 4).forEach(rel => {
+        partes.push(laco(window.Mesa.rosto(rel.nome), `Por ${rel.nome}`, rel.rotulo, rel.valor, rel.motivo));
       });
       if (!partes.length) return;
+      const resto = todos.length - 4;
+      if (resto > 0) partes.push(`<p class="hro-laco-mais">E por mais ${resto} ${resto === 1 ? 'pessoa' : 'pessoas'}.</p>`);
+      q('hro-relacao-titulo').textContent = `O que ${_quem} sente`;
 
       partes.push(`<button class="lcl-btn lcl-btn-sec" onclick="window.Herois._relacoes()"
-                    title="Abrir a ficha de relação, onde dá para ajustar">Ver e ajustar</button>`);
+                    title="Abrir a ficha de relação, onde dá para ajustar">Relações de ${esc(_quem)}</button>`);
       q('hro-relacao').innerHTML = partes.join('');
       bloco.classList.remove('hidden');
     } catch (_) {

@@ -51,11 +51,12 @@
           <button class="cbt-close" onclick="window.Combat._dismiss()"
                   aria-label="Fechar tela de combate"
                   title="Fechar — o combate continua e pode ser retomado">✕</button>
-          <h1 class="cbt-title">O Confronto <span id="cbt-round">— Rodada 1</span></h1>
+          <h1 class="cbt-title">O Confronto <span id="cbt-round">Rodada 1</span></h1>
           <div id="cbt-vez" class="cbt-vez" aria-live="polite"></div>
           <div id="cbt-order" class="cbt-initiative"></div>
         </header>
 
+        <div id="cbt-campo" class="cbt-campo">
         <div id="cbt-zonas" class="cbt-zonas hidden"></div>
 
         <div class="cbt-battlefield">
@@ -68,12 +69,18 @@
             <div id="cbt-party" class="cbt-team"></div>
           </section>
         </div>
+        <div id="cbt-faixa" class="cbt-faixa" aria-hidden="true"></div>
+        </div>
 
         <div class="cbt-lower">
           <div id="cbt-actionbar" class="cbt-action-panel">
-            <div id="cbt-action-title" class="cbt-action-title">Aguardando…</div>
-            <div id="cbt-ultimo" class="cbt-ultimo"></div>
-            <div id="cbt-prompt" class="cbt-economy"></div>
+            <div class="cbt-vezbox">
+              <div id="cbt-quem" class="cbt-quem"></div>
+              <div id="cbt-action-title" class="cbt-action-title">Aguardando…</div>
+              <div id="cbt-quem-linha" class="cbt-quem-linha"></div>
+              <div id="cbt-ultimo" class="cbt-ultimo"></div>
+              <div id="cbt-prompt" class="cbt-economy"></div>
+            </div>
             <div id="cbt-buttons" class="cbt-btn-grid"></div>
             <div id="cbt-targets" class="cbt-picker hidden"></div>
             <div id="cbt-livre" class="cbt-picker hidden"></div>
@@ -88,6 +95,8 @@
       </div>`;
     document.body.appendChild(o);
 
+    window.addEventListener('resize', () => { if (_open && _last) posicionar(_last); });
+
     // Sombra sob o título grudado só com o painel rolado (ver CSS).
     const painel = document.getElementById('cbt-actionbar');
     painel.addEventListener('scroll', () => {
@@ -99,6 +108,9 @@
     // o alvo só podia ser escolhido numa segunda lista de botões, longe de
     // quem ele era — e no celular essa lista ficava abaixo da dobra.
     document.getElementById('cbt-frame').addEventListener('click', (ev) => {
+      // Escolhendo para onde ir: a zona acesa é o botão.
+      const zona = ev.target.closest('.cbt-zona-ir[data-zona]');
+      if (zona) { _mover(zona.dataset.zona, zona.dataset.dash === '1'); return; }
       const linha = ev.target.closest('.cbt-card[data-nome]');
       if (!linha) return;
       const nome = linha.dataset.nome;
@@ -111,7 +123,7 @@
     // A linha é um botão (role="button"): Enter e Espaço fazem o mesmo que o toque.
     document.getElementById('cbt-frame').addEventListener('keydown', (ev) => {
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
-      const linha = ev.target.closest && ev.target.closest('.cbt-card[data-nome]');
+      const linha = ev.target.closest && ev.target.closest('.cbt-card[data-nome], .cbt-zona-ir[data-zona]');
       if (!linha || ev.target !== linha) return;
       ev.preventDefault();
       linha.click();
@@ -125,7 +137,7 @@
       pill.className = 'hidden';
       pill.textContent = 'Retomar combate';
       pill.onclick = () => window.Combat._reopen();
-      document.body.appendChild(pill);
+      (document.getElementById('neste-lugar') || document.body).appendChild(pill);
     }
   }
 
@@ -211,6 +223,77 @@
   const lado = (c) => (c && c.lado) || (c && c.is_party ? 'grupo' : 'inimigo');
   const comOGrupo = (c) => lado(c) !== 'inimigo';
 
+  const rostoDe = (c, dentro, cls) => (comOGrupo(c)
+    ? window.Mesa.rosto(c.name, dentro, cls) : window.Mesa.rostoInimigo(c.name, dentro, cls));
+
+  // Na tela larga o mesmo cartão vira uma ficha redonda em pé no campo: o anel
+  // em volta é a vida, o escudo é a CA e o resto abre ao passar ou tocar. No
+  // celular o disco some e o cartão continua sendo uma linha.
+  function fichaDe(c) {
+    const pct = c.hp_max > 0 ? Math.max(0, Math.min(100, (c.hp / c.hp_max) * 100)) : 0;
+    const tom = pct <= 25 ? 'critica' : (pct <= 50 ? 'baixa' : '');
+    return `<span class="cbt-ficha ${tom}" style="--vida:${pct}">${rostoDe(c)}<i class="cbt-ficha-ca" title="Classe de Armadura">${c.ca}</i></span>`
+      + `<span class="cbt-ficha-nome" aria-hidden="true">${esc(c.name)} <i>${c.hp}/${c.hp_max}${Number(c.hp_temp || 0) ? ` +${c.hp_temp}` : ''}</i></span>`;
+  }
+
+  // Onde cada ficha fica: dentro da própria zona, o grupo à esquerda e os
+  // inimigos à direita. O tamanho sai do espaço que sobra para a zona mais
+  // cheia, então um contra um enche a mesa e seis contra seis ainda cabe.
+  function posicionar(snap) {
+    const campo = document.getElementById('cbt-campo');
+    const W = campo ? campo.clientWidth : 0;
+    const H = campo ? campo.clientHeight : 0;
+    if (!W || !H) return;
+    const zonas = (snap.zonas || []).length > 1 ? snap.zonas : [null];
+    const alto = 34, baixo = 44;           // nome da zona em cima, último lance embaixo
+    const util = Math.max(60, H - alto - baixo);
+    const largura = W / zonas.length;
+    const gente = zonas.map((z, i) => {
+      const daqui = (snap.combatants || []).filter(c => z === null || c.zona === z || (i === 0 && !zonas.includes(c.zona)));
+      return [daqui.filter(comOGrupo), daqui.filter(c => !comOGrupo(c))].filter(l => l.length);
+    });
+    // Em quantas fileiras: as que deixam as fichas maiores.
+    let maxLinhas = 1;
+    let tam = 0;
+    for (let n = 1; n <= 3; n++) {
+      const t = Math.min(112, ...gente.filter(l => l.length).map(lados => {
+        const cols = lados.reduce((a, l) => a + Math.ceil(l.length / n), 0);
+        const fileiras = Math.max(...lados.map(l => Math.min(n, l.length)));
+        return Math.min(largura / cols - 20, util / fileiras - 34);
+      }));
+      if (t >= tam) { tam = t; maxLinhas = n; }
+    }
+    const partes = [];
+    zonas.forEach((z, i) => {
+      const lados = gente[i];
+      const colunas = lados.map(l => Math.ceil(l.length / maxLinhas));
+      const total = colunas.reduce((a, b) => a + b, 0);
+      if (!total) return;
+      const cel = largura / total;
+      let antes = 0;
+      lados.forEach((l, k) => {
+        const linhas = Math.min(maxLinhas, Math.ceil(l.length / colunas[k]));
+        l.forEach((c, n) => {
+          const col = Math.floor(n / linhas);
+          const naColuna = Math.min(linhas, l.length - col * linhas);
+          partes.push([c.name, i * largura + (antes + col + 0.5) * cel, alto + util * ((n % linhas) + 0.5) / naColuna, cel]);
+        });
+        antes += colunas[k];
+      });
+    });
+    campo.style.setProperty('--ficha', `${Math.round(Math.max(40, tam))}px`);
+    partes.forEach(([nome, x, y, cel]) => {
+      const el = _cartaoDe(nome);
+      if (!el) return;
+      el.style.setProperty('--x', `${Math.round(x)}px`);
+      el.style.setProperty('--y', `${Math.round(y)}px`);
+      el.style.setProperty('--cel', `${Math.round(cel)}px`);
+      // O balão de detalhes não sai do campo: puxa para dentro perto da borda.
+      el.style.setProperty('--dx', `${Math.round(Math.max(126 - x, Math.min(0, W - 126 - x)))}px`);
+      el.classList.toggle('cbt-em-cima', y < H / 2);
+    });
+  }
+
   // A linha do combatente. Tudo o que decide a jogada (nome, vez, CA, vida,
   // condições) cabe em ~56px; o que é consulta (classe, mana, concentração,
   // defesas) fica nos detalhes, que abrem no toque. No desktop há espaço e os
@@ -247,6 +330,7 @@
       c.is_current ? 'cbt-cur' : ''} ${
       out ? 'cbt-out' : (asleep ? 'cbt-asleep' : '')} ${
       aberto ? 'cbt-aberto' : ''}">
+      ${fichaDe(c)}
       <div class="cbt-c-header">
         ${posicao ? `<span class="cbt-ini" title="Posição na iniciativa">${posicao}</span>` : ''}
         <span class="cbt-name">${esc(c.name)}</span>
@@ -255,15 +339,17 @@
         ${c.zona ? `<span class="cbt-zona-tag" title="Zona do campo de batalha">${esc(c.zona)}</span>` : ''}
         <span class="cbt-ca" title="Classe de Armadura">CA ${c.ca}</span>
       </div>
+      <div class="cbt-balao">
       <div class="cbt-bars">
         ${bar('HP', c.hp, c.hp_max, 'hp',
               temp ? ` <span class="cbt-temp" title="PV temporários — absorvem dano antes dos PV reais">+${temp}</span>` : '')}
         ${c.mp_max > 0 ? bar('MP', c.mp, c.mp_max, 'mp') : ''}
       </div>
+      ${detalhes ? `<div class="cbt-detalhes">${detalhes}</div>` : ''}
+      </div>
       ${(conds || dim) ? `<div class="cbt-conds">${conds}${
         dim ? `<span class="cbt-cond cbt-cond-out">${esc(c.status)}</span>` : ''
       }</div>` : ''}
-      ${detalhes ? `<div class="cbt-detalhes">${detalhes}</div>` : ''}
     </div>`;
   }
 
@@ -288,13 +374,14 @@
   function render(snap) {
     ensureDom();
     document.getElementById('cbt-end-overlay').classList.add('hidden');
+    const casas = _anima() ? _casas() : {};
 
     const enemies = (snap.combatants || []).filter(c => !comOGrupo(c));
     const party   = (snap.combatants || []).filter(comOGrupo);
     const posicao = n => (snap.order || []).indexOf(n) + 1;
     const dePe    = lista => lista.filter(c => !isOut(c.status)).length;
 
-    document.getElementById('cbt-round').textContent = `— Rodada ${snap.round || 1}`;
+    document.getElementById('cbt-round').textContent = `Rodada ${snap.round || 1}`;
 
     const vez = vezDoTurno(snap);
     document.getElementById('cbt-vez').innerHTML = vez.agora
@@ -302,13 +389,13 @@
         + (vez.proximo ? `<span class="cbt-vez-sep">·</span><span>Próximo: ${esc(vez.proximo)}</span>` : '')
       : '';
 
-    document.getElementById('cbt-order').innerHTML = (snap.order || [])
+    document.getElementById('cbt-order').innerHTML = '<span class="cbt-ord-titulo">Ordem</span>' + (snap.order || [])
       .map((n, i) => {
-        const ch   = (snap.combatants || []).find(c => c.name === n);
-        const dead = ch && isOut(ch.status);
-        return `<span class="cbt-ord ${i === snap.turn_index ? 'on' : ''} ${dead ? 'cbt-ord-dead' : ''}">${esc(n)}</span>`;
-      })
-      .join('<span class="cbt-ord-sep">›</span>');
+        const ch   = (snap.combatants || []).find(c => c.name === n) || { name: n };
+        const dead = isOut(ch.status);
+        return `<span class="cbt-ord ${i === snap.turn_index ? 'on' : ''} ${i < snap.turn_index ? 'cbt-ord-foi' : ''} ${dead ? 'cbt-ord-dead' : ''}"`
+          + ` title="${esc(n)}">${rostoDe(ch)}<span class="cbt-ord-nome">${esc(n)}</span></span>`;
+      }).join('');
 
     document.getElementById('cbt-n-inimigos').textContent = enemies.length ? `${dePe(enemies)}/${enemies.length}` : '';
     document.getElementById('cbt-n-grupo').textContent    = party.length ? `${dePe(party)}/${party.length}` : '';
@@ -326,68 +413,77 @@
     // O último acontecimento, dentro da barra de ação: no celular o diário
     // fica lá embaixo, e o jogador tocava "Atacar" sem ver o que tinha
     // acabado de acontecer.
-    const ultimo = linhas.length ? linhas[linhas.length - 1] : null;
+    // No fim da luta, o que interessa é o golpe que a decidiu, e não
+    // "Combate encerrado".
+    const ultimo = linhas.filter(e => snap.is_active || !/^(combat_end|side_wiped)$/.test(e.type)).pop() || null;
     document.getElementById('cbt-ultimo').textContent = ultimo ? (ultimo.msg || ultimo.type || '') : '';
+    document.getElementById('cbt-faixa').textContent = ultimo ? (ultimo.msg || ultimo.type || '') : '';
+    posicionar(snap);
 
     renderActionBar(snap);
-    animarMudancas(snap);
+    encenar(snap, casas);
   }
 
-  // ---- Animações ---------------------------------------------------
-  // O render redesenha os cartões do zero, então quem mudou é descoberto
-  // comparando com o render anterior: o número do dano ou da cura flutua,
-  // a barra de vida desliza do valor antigo ao novo (redesenhada, ela
-  // perdia a transição), o cartão treme no dano, esmaece ao cair, e o de
-  // quem passa a jogar pulsa. Abrir um combate novo dá um tranco na tela.
+  // ---- A encenação -------------------------------------------------
+  // O render redesenha os cartões do zero, já com o resultado. O que houve
+  // entre um desenho e outro (o trecho novo do log, quem mudou de vida ou de
+  // zona, de quem é a vez) vai para Anim.lutar (animacoes.js), que encena por
+  // cima: o golpe, a flecha, a magia, a queda.
   let _antes = null;       // { nome: { hp, max, fora } } do render anterior
   let _vezAntes = null;
+  let _logAntes = null;
   let _entrando = false;
-  const _anima = () => typeof window.animacoesLigadas === 'function' && window.animacoesLigadas();
+  let _abriuEm = 0;        // quando a abertura do combate começou
+  let _cenaAte = 0;        // até quando a cena em curso vai
+  const _anima = () => !!window.Anim && window.Anim.ligadas();
   const _cartaoDe = (nome) => [...document.querySelectorAll('#combat-overlay .cbt-card[data-nome]')]
     .find(el => el.dataset.nome === nome);
+  const _faltaDaCena = () => Math.max(0, _cenaAte - Date.now());
 
-  function animarMudancas(snap) {
+  // Em que casa do campo cada ficha está (só na tela larga, onde há fichas).
+  function _casas() {
+    const onde = {};
+    document.querySelectorAll('#combat-overlay .cbt-card[data-nome]').forEach(el => {
+      const x = parseFloat(el.style.getPropertyValue('--x')), y = parseFloat(el.style.getPropertyValue('--y'));
+      const ficha = el.querySelector('.cbt-ficha');
+      if (Number.isFinite(x) && Number.isFinite(y) && ficha && ficha.getClientRects().length) onde[el.dataset.nome] = [x, y];
+    });
+    return onde;
+  }
+
+  function encenar(snap, casasAntes) {
     const agora = {};
     (snap.combatants || []).forEach(c => {
       agora[c.name] = { hp: Number(c.hp) || 0, max: Number(c.hp_max) || 0, fora: isOut(c.status) };
     });
     const vez = ((snap.combatants || []).find(c => c.is_current) || {}).name || null;
+    const por = (nome) => (snap.combatants || []).find(c => c.name === nome);
     if (_anima()) {
-      const frame = document.getElementById('cbt-frame');
-      if (_entrando && frame) {
-        frame.classList.add('cbt-inicio');
-        const tirar = (e) => { if (e.animationName === 'combateComeca') { frame.classList.remove('cbt-inicio');
-                                 frame.removeEventListener('animationend', tirar); } };
-        frame.addEventListener('animationend', tirar);
+      let dura = 0;
+      const fichas = () => (snap.order || []).map(por).filter(Boolean)
+        .map(c => ({ el: _cartaoDe(c.name), grupo: comOGrupo(c) }));
+      if (_entrando) {
+        _abriuEm = Date.now();
+        dura = window.Anim.comecoDoCombate(fichas());
+      } else if (Date.now() - _abriuEm < 2200) {
+        window.Anim.porFichas(fichas(), Date.now() - _abriuEm);
+      } else if (_antes) {
+        const moveu = {};
+        Object.entries(_casas()).forEach(([nome, [x, y]]) => {
+          const de = casasAntes[nome];
+          if (de && Math.hypot(de[0] - x, de[1] - y) > 12) moveu[nome] = [de[0] - x, de[1] - y];
+        });
+        dura = window.Anim.lutar({
+          antes: _antes, agora, moveu, eventos: window.Anim.eventosNovos(_logAntes, snap.log),
+          cartaoDe: _cartaoDe, quadro: document.getElementById('cbt-campo'), vez, vezAntes: _vezAntes,
+          doGrupo: (nome) => { const c = por(nome); return !!c && comOGrupo(c); },
+        });
       }
-      if (_antes) {
-        for (const [nome, a] of Object.entries(agora)) {
-          const b = _antes[nome];
-          const cartao = b && _cartaoDe(nome);
-          if (!cartao) continue;
-          const delta = a.hp - b.hp;
-          if (delta !== 0) {
-            const fill = cartao.querySelector('.cbt-bar-fill.hp');
-            if (fill && b.max > 0) {
-              const alvo = fill.style.width;
-              fill.style.width = `${Math.max(0, Math.min(100, (b.hp / b.max) * 100))}%`;
-              requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = alvo; }));
-            }
-            cartao.classList.add(delta < 0 ? 'cbt-levou-dano' : 'cbt-curou');
-            const num = document.createElement('span');
-            num.className = `cbt-flutua ${delta < 0 ? 'dano' : 'cura'}`;
-            num.textContent = delta < 0 ? String(delta) : `+${delta}`;
-            num.setAttribute('aria-hidden', 'true');
-            num.addEventListener('animationend', () => num.remove());
-            cartao.appendChild(num);
-          }
-          if (a.fora && !b.fora) cartao.classList.add('cbt-caiu');
-        }
-        if (vez && vez !== _vezAntes) _cartaoDe(vez)?.classList.add('cbt-vez-nova');
-      }
+      _cenaAte = Math.max(_cenaAte, Date.now() + dura);
     }
     _antes = agora;
     _vezAntes = vez;
+    _logAntes = snap.log || [];
     _entrando = false;
   }
 
@@ -401,6 +497,7 @@
 
     const desc  = snap.zona_desc || {};
     const atual = (snap.combatants || []).find(c => c.is_current);
+    faixa.style.setProperty('--zonas', zonas.length);
     faixa.innerHTML = zonas.map(z => {
       const dentro = (snap.combatants || []).filter(c => c.zona === z && !isOut(c.status));
       const fichas = dentro.map(c =>
@@ -419,7 +516,8 @@
         : '<span class="cbt-zona-vazia">vazia</span>';
       // Escuridão, Névoa, Silêncio: a área cobre a zona inteira.
       const cobre = ((snap.zonas_efeito || {})[z] || []);
-      return `<div class="cbt-zona${aqui}${cobre.length ? ' cbt-zona-coberta' : ''}" title="${esc(desc[z] || '')}">`
+      return `<div data-zona="${esc(z)}" class="cbt-zona${aqui}${cobre.length ? ' cbt-zona-coberta' : ''}" title="${esc(desc[z] || '')}">`
+           + (window.Mesa.doLugar(z) === 'alfinete' ? '' : `<span class="cbt-zona-desenho">${window.Mesa.icone(window.Mesa.doLugar(z), 92)}</span>`)
            + `<div class="cbt-zona-nome">${esc(z)}</div>`
            + (cobre.length ? `<div class="cbt-zona-efeito">${esc(cobre.join(' · '))}</div>` : '')
            + `<div class="cbt-zona-pins">${fichas || '<span class="cbt-zona-vazia">vazia</span>'}</div>`
@@ -437,9 +535,22 @@
     tgtEl.classList.add('hidden'); tgtEl.innerHTML = '';
     _pick = null; _confirmar = null;
     marcarLinhas({}, {});
+    marcarZonas([]);
     document.getElementById('cbt-actionbar').classList.remove('cbt-escolhendo');
 
     const cur = (snap.combatants || []).find(c => c.is_current);
+    const quem = document.getElementById('cbt-quem');
+    const linha = document.getElementById('cbt-quem-linha');
+    quem.innerHTML = cur ? rostoDe(cur) : '';
+    linha.innerHTML = cur
+      ? `<span>CA ${cur.ca}${cur.zona ? ` · ${esc(cur.zona)}` : ''}</span>${bar('HP', cur.hp, cur.hp_max, 'hp')}${cur.mp_max > 0 ? bar('MP', cur.mp, cur.mp_max, 'mp') : ''}` : '';
+    // A luta acabou: o campo fica à vista com o último golpe, sem botão nenhum.
+    if (snap.result && !snap.is_active) {
+      titleEl.textContent = 'A luta está decidida';
+      promptEl.textContent = ''; btnEl.innerHTML = '';
+      acompanharAlturaDaBarra();
+      return;
+    }
     if (!cur) {
       titleEl.textContent = 'Aguardando…';
       promptEl.textContent = ''; btnEl.innerHTML = '';
@@ -536,25 +647,30 @@
     const itemUsable = (hasAcaoItem && !acaoUsed) || (hasBonusItem && !bonusUsed);
     const atkDis = ((acaoUsed && golpes <= 0) || _busy) ? 'disabled' : '';
 
+    const primeiros = (l, n) => l.slice(0, n).join(', ') + (l.length > n ? '…' : '');
+    const armas = (cur.armas || []).map(a => String(a.nome).toLowerCase());
+    const acao = (desenho, rotulo, legenda, d, chamada, dica) =>
+      `<button class="cbt-btn cbt-acao" ${d} data-legenda="${esc(legenda)}" onclick="${chamada}"${dica ? ` title="${esc(dica)}"` : ''}>`
+      + `<span class="cbt-acao-ic">${window.Mesa.icone(desenho, 24)}</span><span class="cbt-acao-txt">${rotulo}</span></button>`;
     const botoes = [
-      `<button class="cbt-btn" ${atkDis} onclick="window.Combat._sel('attack')">Atacar${
-        golpes > 0 ? ` <small>· mais ${golpes}</small>` : ''}</button>`,
+      acao('espada', `Atacar${golpes > 0 ? ` <small>· mais ${golpes}</small>` : ''}`,
+           armas.length ? primeiros(armas, 2) : 'de mãos nuas', atkDis, "window.Combat._sel('attack')"),
     ];
     if ((cur.habilidades || []).length) {
       const d = (habUsable && !_busy) ? '' : 'disabled';
-      botoes.push(`<button class="cbt-btn" ${d} onclick="window.Combat._sel('ability')">Habilidade</button>`);
+      botoes.push(acao('raio', 'Habilidade', primeiros(cur.habilidades.map(h => h.nome_exibido || h.nome), 1), d, "window.Combat._sel('ability')"));
     }
     if ((cur.itens_combate || []).length) {
       const d = (itemUsable && !_busy) ? '' : 'disabled';
-      botoes.push(`<button class="cbt-btn" ${d} onclick="window.Combat._sel('item')">Item</button>`);
+      botoes.push(acao('pocao', 'Item', primeiros(cur.itens_combate.map(i => `${i.qtd} ${String(i.nome).toLowerCase()}`), 1), d, "window.Combat._sel('item')"));
     }
     if (temZonas) {
       const d = (moveUsed || _busy) ? 'disabled' : '';
-      botoes.push(`<button class="cbt-btn" ${d} onclick="window.Combat._sel('move')">Mover</button>`);
+      botoes.push(acao('passos', 'Mover', 'para outra zona', d, "window.Combat._sel('move')"));
     }
     botoes.push(
-      `<button class="cbt-btn" ${acaoDis} onclick="window.Combat._manobras()" title="Defender, Ajudar, Esconder-se, Agarrar, Empurrar, Preparar, Fugir">Manobras</button>`,
-      `<button class="cbt-btn" ${dis} onclick="window.Combat._free()">Ação Livre</button>`);
+      acao('manobra', 'Manobras', 'defender, ajudar…', acaoDis, 'window.Combat._manobras()', 'Defender, Ajudar, Esconder-se, Agarrar, Empurrar, Preparar, Fugir'),
+      acao('fala', 'Ação Livre', 'descreva o que faz', dis, 'window.Combat._free()'));
     if (botaoAuto) botoes.push(botaoAuto);
     // No celular a grade tem 4 colunas: o "Encerrar Turno" ocupa o que sobra
     // da última fileira, e nunca menos de duas colunas — numa só o rótulo
@@ -652,11 +768,41 @@
     });
   }
 
+  // Acende no mapa as zonas aonde o movimento chega, para mover tocando nelas
+  // como se ataca tocando no alvo. `opcoes`: [{ z, dash, risco }]; vazio apaga.
+  function marcarZonas(opcoes) {
+    const campo = document.getElementById('cbt-campo');
+    if (!campo) return;
+    const cur = ((_last || {}).combatants || []).find(c => c.is_current);
+    campo.classList.toggle('cbt-movendo', opcoes.length > 0);
+    campo.querySelectorAll('.cbt-zona[data-zona]').forEach(el => {
+      const o = opcoes.find(x => x.z === el.dataset.zona);
+      const convite = el.querySelector('.cbt-zona-convite');
+      if (convite) convite.remove();
+      el.classList.toggle('cbt-zona-ir', !!o);
+      el.classList.toggle('cbt-zona-longe', opcoes.length > 0 && !o && !el.classList.contains('cbt-zona-aqui'));
+      if (!o) {
+        ['role', 'tabindex', 'aria-label', 'data-dash'].forEach(a => el.removeAttribute(a));
+        return;
+      }
+      el.dataset.dash = o.dash ? '1' : '0';
+      el.setAttribute('role', 'button');
+      el.tabIndex = 0;
+      el.setAttribute('aria-label', `Mover para ${o.z}${o.dash ? ', gastando a Ação com a Disparada' : ''}`
+        + (o.risco.length ? `. Inimigos lá: ${o.risco.join(', ')}` : ''));
+      el.insertAdjacentHTML('beforeend',
+        `<span class="cbt-zona-convite" aria-hidden="true">${cur ? window.Mesa.rosto(cur.name) : ''}`
+        + `<span class="cbt-convite-longo">Ir para ${esc(o.z)}${o.dash ? '<small> · Disparada, gasta a Ação</small>' : ''}</span>`
+        + `<span class="cbt-convite-curto">${o.dash ? 'Disparada' : 'Ir até lá'}</span></span>`);
+    });
+  }
+
   // Abre um seletor (arma, alvo, habilidade, item, zona) no painel de ação.
   // `folha`: no celular o painel vira uma folha alta e os botões de ação
   // saem de cena — a lista de magias não cabia na barra e rolava por dentro
   // de um espaço de três linhas.
   function abrirSeletor(html, folha) {
+    marcarZonas([]);
     const tgtEl = document.getElementById('cbt-targets');
     tgtEl.innerHTML = html;
     tgtEl.classList.remove('hidden');
@@ -833,6 +979,7 @@
     const pill = _pill();
 
     if (snap.is_active) {
+      esquecerFim();
       // Reabre sozinho — exceto se o usuário fechou a tela de propósito.
       if (!_open && !_userClosed) openOverlay();
       if (_open) {
@@ -841,7 +988,8 @@
         if (!snap.current_is_party && !snap.reacao_pendente && !_busy) {
           clearTimeout(_autoTimer);
           if (_autoGuard++ < 80) {
-            _autoTimer = setTimeout(() => act({ action: 'enemy' }), 650);
+            // O inimigo espera a cena do lance anterior terminar.
+            _autoTimer = setTimeout(() => act({ action: 'enemy' }), Math.max(650, _faltaDaCena() + 120));
           }
         } else {
           _autoGuard = 0;
@@ -852,8 +1000,13 @@
       }
     } else if (snap.result && _open) {
       clearTimeout(_autoTimer); _autoGuard = 0;
+      // Uma segunda leitura do mesmo fim redesenhava o campo no meio da queda
+      // (e piscava o painel já aberto).
+      if (_fimVisto) return;
+      _fimVisto = true;
+      const assistindo = _antes !== null && !_entrando;
       render(snap);
-      renderResult(snap.result);
+      renderResult(snap.result, assistindo);
     } else if (_open) {
       _antes = null;
       close(true);
@@ -865,7 +1018,20 @@
     }
   }
 
-  function renderResult(res) {
+  // O fim da luta: o painel só abre depois da última cena, com um respiro para
+  // ler o campo. Quem chega com a luta já acabada (recarregou a página) e quem
+  // a encerrou pelo botão não têm golpe nenhum para ver.
+  const RESPIRO = 900;         // depois da última cena encenada
+  const SEM_ANIMACAO = 1600;   // animações desligadas: tempo de ler o lance
+  let _fimVisto = false;
+  let _fimTimer = null;
+  function esquecerFim() {
+    clearTimeout(_fimTimer);
+    _fimTimer = null;
+    _fimVisto = false;
+  }
+
+  function renderResult(res, assistindo) {
     const tgtEl = document.getElementById('cbt-targets');
     tgtEl.classList.add('hidden'); tgtEl.innerHTML = '';
 
@@ -901,9 +1067,19 @@
           <button class="cbt-btn cbt-primary" onclick="window.Combat._continue()">Continuar a história ▶</button>
         </div>
       </div>`;
-    ov.classList.remove('hidden');
+    const mostrar = () => {
+      _fimTimer = null;
+      if (!_open || !ov.querySelector('.cbt-end-modal')) return;
+      ov.classList.remove('hidden');
+      if (window.Anim) window.Anim.fimDoCombate(ov, res.outcome);
+    };
+    const cena = _anima() ? _faltaDaCena() : 0;
+    const falta = !assistindo || res.outcome === 'interrompido' ? cena
+      : (_anima() ? cena + RESPIRO : SEM_ANIMACAO);
+    if (falta) _fimTimer = setTimeout(mostrar, falta); else mostrar();
     _antes = null;
     _vezAntes = null;
+    _logAntes = null;
   }
 
   async function sync() {
@@ -950,6 +1126,7 @@
     if (el) el.classList.add('hidden');
     document.body.classList.remove('combat-on');
     _open = false;
+    esquecerFim();
     // A fila de telas (game.js) espera o combate: nível e loja não abrem
     // sozinhas por cima dele. Fechou, é a vez delas.
     window.dispatchEvent(new Event('rpg:tela-fechou'));
@@ -1134,23 +1311,21 @@
         .map((z, j) => ({ z, passos: i < 0 ? 1 : Math.abs(j - i) }))
         .filter(o => o.passos >= 1
                   && (o.passos <= livres || (o.passos === livres + 1 && !eco.acao_usada)))
-        .map(o => Object.assign(o, { dash: o.passos > livres }));
+        // Avisa quem espera la: entrar numa zona ocupada tranca o
+        // combatente, e sair depois provoca ataque de oportunidade.
+        .map(o => Object.assign(o, { dash: o.passos > livres,
+          risco: (snap.combatants || []).filter(c => c.zona === o.z && !isOut(c.status)
+                    && comOGrupo(c) !== comOGrupo(cur)).map(c => c.name) }));
       if (!opcoes.length) {
         if (window.showToast) window.showToast('Nenhuma zona ao alcance.');
         return;
       }
       abrirSeletor(
-        `<div class="cbt-tgt-title">Mover para${aqui ? ' (de ' + esc(aqui) + ')' : ''}:</div>`
+        `<div class="cbt-tgt-title">Mover para${aqui ? ' (de ' + esc(aqui) + ')' : ''}: <small>toque na zona do mapa ou escolha aqui</small></div>`
         + `<div class="cbt-picker-btns">`
         + opcoes.map(o => {
             const dash = o.dash;
-            // Avisa quem espera la: entrar numa zona ocupada tranca o
-            // combatente, e sair depois provoca ataque de oportunidade.
-            const ocupada = (snap.combatants || [])
-              .filter(c => c.zona === o.z && !isOut(c.status)
-                        && comOGrupo(c) !== comOGrupo(cur))
-              .map(c => c.name);
-            const risco = ocupada.length ? ` <small>· ${esc(ocupada.join(', '))}</small>` : '';
+            const risco = o.risco.length ? ` <small>· ${esc(o.risco.join(', '))}</small>` : '';
             return `<button class="cbt-btn" onclick="window.Combat._mover('${jsNome(o.z)}',${dash})">`
                  + `${esc(o.z)}${risco}`
                  + (dash ? ` <em class="cbt-eco-tag eco-acao">Disparada</em>` : '')
@@ -1158,6 +1333,7 @@
           }).join('')
         + BOTAO_CANCELAR
         + `</div>`, false);
+      marcarZonas(opcoes);
       return;
     }
 
@@ -1561,6 +1737,7 @@
     if (painel) painel.classList.remove('cbt-escolhendo');
     _pick = null; _confirmar = null;
     marcarLinhas({}, {});
+    marcarZonas([]);
     acompanharAlturaDaBarra();
   }
   // ---- Ação Livre, sem sair da luta -------------------------------

@@ -35,8 +35,8 @@
       <div id="dia-frame" role="dialog" aria-modal="true" aria-labelledby="dia-titulo">
         <header class="lcl-header">
           <button class="lcl-close" onclick="window.Diario._fechar()" aria-label="Fechar" title="Fechar">✕</button>
-          <div id="dia-campanha" class="lcl-caminho"></div>
-          <h1 class="lcl-title" id="dia-titulo">O Diário</h1>
+          <h1 class="lcl-title"><b id="dia-titulo">O Diário</b>
+            <span id="dia-campanha" class="lcl-tipo"></span></h1>
         </header>
 
         <div class="dia-corpo">
@@ -292,14 +292,13 @@
   const ordem = () => ['resumo', ...capitulos().map(c => c.numero),
                        ...((_last.eventos_sem_capitulo || []).length ? ['sem'] : [])];
 
-  // Ir a outra página folheando: para a frente se ela vem depois, para trás
-  // se vem antes (utils.js, virarPagina). Antes a página trocava de uma vez.
+  // Ir a outra página: a nova desliza do lado de onde ela vem (animacoes.js).
   function irVirando(numero) {
     const alvo = numero === 'sem' || numero === 'resumo' ? numero : parseInt(numero, 10);
-    if (alvo === _pagina || typeof window.virarPagina !== 'function') { ir(numero); return; }
+    if (alvo === _pagina || !window.Anim) { ir(numero); return; }
     const paginas = ordem();
     const passo = paginas.indexOf(alvo) >= paginas.indexOf(_pagina) ? 1 : -1;
-    window.virarPagina(q('dia-pagina'), passo, () => ir(numero));
+    window.Anim.deslizar(q('dia-pagina'), passo, () => ir(numero));
   }
 
   function virar(passo) {

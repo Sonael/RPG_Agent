@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RPG Agent — O Índice</title>
+  <title>RPG Agent: suas campanhas</title>
 
   <!-- PWA: instalável no Android e iOS -->
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#2b303a">
+  <meta name="theme-color" content="#2b3042">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,60 +23,76 @@
   <link rel="icon" type="image/png" href="/static/icons/favicon-32.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Cinzel:wght@600;700;900&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,700;1,7..72,400&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/style.css?v=115">
-  <!-- Chegou virando a página (utils.js, virarParaOutraPagina): a capa não
-       abre de novo. Aqui no <head>, antes de a capa começar a animar. -->
-  <script>
-    try {
-      if (sessionStorage.getItem('rpg_chegou_virando')) {
-        document.documentElement.classList.add('chegou-virando');
-        sessionStorage.removeItem('rpg_chegou_virando');
-      }
-    } catch (e) {}
-  </script>
+  <!-- O tema antes de a página pintar: sem isto, quem joga no escuro via um
+       clarão a cada página. Quem confere o nome é o loadTheme (utils.js). -->
+  <script>try { document.documentElement.setAttribute('data-theme', localStorage.getItem('rpg_theme') || 'pergaminho');
+    var a = localStorage.getItem('rpg_animacoes');
+    document.documentElement.classList.toggle('anim-on', a === 'ligadas' || (a !== 'desligadas' && !matchMedia('(prefers-reduced-motion: reduce)').matches)); } catch (e) {}</script>
+  <link rel="stylesheet" href="/static/css/tabuleiro.css?v=1">
+  <link rel="stylesheet" href="/static/css/temas.css?v=1">
+  <link rel="stylesheet" href="/static/css/tabuleiro-editores.css?v=1">
+  <link rel="stylesheet" href="/static/css/animacoes.css?v=1">
 </head>
-<body>
-  <div class="scene">
-    <div class="tome">
-      <div class="tome-cover animate-open"></div> 
-      <div class="tome-spine"></div>
-      <div class="bookmark"></div>
+<body class="tabuleiro">
+  <div class="tb-mesa tb-menu">
 
-      <div class="page-left">
-        <h1 class="book-title">RPG<br>Agent</h1>
-        <div class="lista-legenda">As Suas Histórias</div>
-        
-        <div class="scroll-area">
-          <div id="campaign-list" class="campaign-list">
-            <div class="empty-state acolchoada">Carregando pergaminhos...</div>
-          </div>
+    <header class="tb-topo">
+      <div class="tb-topo-lado">
+        <button type="button" id="mestre-btn" class="tb-pilula" onclick="abrirMestre()" title="Quem narra as suas histórias, e as chaves de IA">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4C11 4 7 9 6 18l-2 2M6 18c8 0 12-4 14-14M9 13h6"/></svg>
+          <span id="mestre-nome">Mestre</span>
+        </button>
+      </div>
+      <div class="tb-placa">
+        <span id="marca-d20"></span>
+        <div>
+          <h1>RPG Agent</h1>
+          <p id="menu-contagem">Suas campanhas</p>
         </div>
+      </div>
+      <div class="tb-topo-lado" id="topo-atalhos">
+        <button type="button" class="tb-pilula so-icone-no-celular" onclick="logout()" aria-label="Sair da conta">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4H5v16h8M10 12h10M16.5 8l4 4-4 4"/></svg>
+          <span>Sair da conta</span>
+        </button>
+      </div>
+    </header>
 
-        <div class="bottom-actions">
-          <button class="clean-button" onclick="openWizard()">Nova Campanha</button>
-          <button class="clean-button" onclick="openImportModal()">Importar Arquivo</button>
-          <button class="clean-button" style="color: var(--ink-sys); border-color: var(--ink-sys);" onclick="logout()">Fechar o Livro</button>
+    <!-- A campanha escolhida: menu.js, desenharPalco() -->
+    <main id="palco" class="tb-palco" aria-live="polite">
+      <div class="tb-painel tb-vago"><p>Arrumando a mesa...</p></div>
+    </main>
+
+    <nav class="tb-prateleira" aria-label="Suas campanhas">
+      <div id="campaign-list" class="tb-fila"></div>
+      <div class="tb-fila fixa">
+        <button type="button" class="tb-nova" onclick="openWizard()"><span id="peca-nova"></span><b>Nova campanha</b><small>do zero ou com IA</small></button>
+        <button type="button" class="tb-nova" onclick="openImportModal()"><span id="peca-importar"></span><b>Importar</b><small>de um arquivo</small></button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- O modelo e as chaves saíram do meio do menu: mexe-se neles uma vez. -->
+  <div id="mestre-overlay" class="tb-veu hidden">
+    <section class="tb-painel tb-janela" role="dialog" aria-modal="true" aria-labelledby="mestre-titulo">
+      <div class="tb-janela-topo">
+        <div>
+          <h2 id="mestre-titulo">Ajustes do Mestre</h2>
+          <p>Quem narra as suas histórias. Vale para todas as campanhas.</p>
         </div>
-        <div class="page-number left">3</div>
+        <button type="button" class="tb-fechar" onclick="fecharMestre()" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
 
-      <div class="page-right">
-        <h2 class="preambulo-titulo">Prefácio da Sessão</h2>
-        <div class="preambulo-sub">Configurações globais antes de iniciar o jogo</div>
-
-        <div class="form-grid">
-          <div class="form-section">
-            <h3>Motor de História (IA)</h3>
-            <p class="campo-ajuda">Selecione a inteligência artificial responsável por conduzir a narrativa
-              (<strong>★</strong> = a sugerida). Os números são a cota gratuita: pedidos por minuto e por dia.</p>
-            <div class="field-group campo-abaixo">
-              <!-- Lista de RESERVA. Havendo chave Google salva, loadGeminiModels()
-                   substitui os grupos Google por aquilo que a API realmente
-                   oferece — os IDs vêm do Google, não daqui. Estas opções só
-                   aparecem antes de a chave ser preenchida, ou se a consulta
-                   falhar. Os grupos com ":" no valor (DeepSeek) são preservados. -->
-              <select id="model-select" onchange="onModelChange()">
+      <div class="tb-janela-corpo">
+        <div class="tb-coluna">
+          <span class="tb-rotulo">Quem narra</span>
+          <!-- O <select> guarda a escolha e recebe a lista que vem do Google
+               (loadGeminiModels); quem aparece são os cartões abaixo. -->
+          <select id="model-select" class="hidden" aria-hidden="true" tabindex="-1" onchange="onModelChange()">
                 <optgroup label="Google Gemini 3.x">
                   <option value="gemini-3.1-flash-lite-preview">★ Gemini 3.1 Flash-Lite — 15 RPM / 500 RPD</option>
                   <option value="gemini-3-flash">Gemini 3 Flash — 5 RPM / 20 RPD</option>
@@ -95,458 +111,410 @@
                   <option value="deepseek:deepseek-reasoner">DeepSeek R1 671B</option>
                 </optgroup>
               </select>
+          <div id="modelos" class="tb-modelos" role="radiogroup" aria-label="Quem narra"></div>
+          <div id="ollama-status" class="campo-status"></div>
+        </div>
+        <div class="tb-coluna">
+          <span class="tb-rotulo">As chaves</span>
+          <div class="tb-chave">
+            <div class="tb-chave-topo">
+              <label for="google-api-key-input">Google AI Studio</label>
+              <span id="selo-google" class="tb-selo nao">sem chave</span>
             </div>
-            <!-- Rede de segurança: os rótulos foram encurtados para caber no
-                 <select> fechado, mas os modelos vindos da API do Google podem
-                 ter nomes maiores. Esta linha só aparece quando o texto de fato
-                 não coube — ver mostrarRotuloCompletoDoModelo(). -->
-            <div id="model-full-label"></div>
-            <div id="ollama-status" class="campo-status"></div>
+            <span class="tb-entrada-texto com-olho">
+              <input id="google-api-key-input" type="password" autocomplete="off" placeholder="AIza..." oninput="onApiKeyChange()">
+              <button type="button" class="btn-olho" aria-controls="google-api-key-input"
+                      aria-pressed="false" aria-label="Mostrar a chave: Google AI Studio"
+                      title="Mostrar a chave" onclick="alternarChaveVisivel(this)">
+                <svg class="icone-olho" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg class="icone-olho-off" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                  <line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+              </button>
+            </span>
+            <div class="tb-chave-pe">
+              <a class="link-criar-chave" target="_blank" rel="noopener noreferrer"
+                 href="https://aistudio.google.com/apikey">Criar uma chave no site</a>
+              <button type="button" id="apagar-google" class="btn-apagar-chave hidden"
+                      onclick="apagarChave('google')">Apagar a chave</button>
+            </div>
           </div>
+          <div class="tb-chave">
+            <div class="tb-chave-topo">
+              <label for="deepseek-api-key-input">DeepSeek</label>
+              <span id="selo-deepseek" class="tb-selo nao">sem chave</span>
+            </div>
+            <span class="tb-entrada-texto com-olho">
+              <input id="deepseek-api-key-input" type="password" autocomplete="off" placeholder="sk-..." oninput="onApiKeyChange()">
+              <button type="button" class="btn-olho" aria-controls="deepseek-api-key-input"
+                      aria-pressed="false" aria-label="Mostrar a chave: DeepSeek"
+                      title="Mostrar a chave" onclick="alternarChaveVisivel(this)">
+                <svg class="icone-olho" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg class="icone-olho-off" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                  <line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+              </button>
+            </span>
+            <div class="tb-chave-pe">
+              <a class="link-criar-chave" target="_blank" rel="noopener noreferrer"
+                 href="https://platform.deepseek.com/api_keys">Criar uma chave no site</a>
+              <button type="button" id="apagar-deepseek" class="btn-apagar-chave hidden"
+                      onclick="apagarChave('deepseek')">Apagar a chave</button>
+            </div>
+          </div>
+          <div id="apikeys-status" class="campo-status" role="status"></div>
+        </div>
+      </div>
 
-          <div class="form-section">
-            <h3>Credenciais de Acesso</h3>
-            <p class="campo-ajuda">Insira as chaves API necessárias para processar a história:</p>
-            <div class="field-group campo-abaixo">
-              <label style="font-size: 12px;">Google AI Studio:
-                <a class="link-criar-chave" target="_blank" rel="noopener noreferrer"
-                   href="https://aistudio.google.com/apikey">criar chave</a>
-                <button type="button" id="apagar-google" class="btn-apagar-chave hidden"
-                        onclick="apagarChave('google')">apagar</button>
-              </label>
-              <!-- O olho existe para conferir uma chave colada: sem ele, um
-                   caractere a mais só aparece como erro genérico do modelo. -->
-              <div class="campo-com-olho">
-                <input id="google-api-key-input" type="password" placeholder="AIza..." oninput="onApiKeyChange()">
-                <button type="button" class="btn-olho" aria-controls="google-api-key-input"
-                  aria-pressed="false" aria-label="Mostrar a chave do Google AI Studio"
-                  title="Mostrar a chave" onclick="alternarChaveVisivel(this)">
-                  <svg class="icone-olho" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                  </svg>
-                  <svg class="icone-olho-off" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
-                    <line x1="1" y1="1" x2="23" y2="23"/>
-                  </svg>
-                </button>
-              </div>
+      <div class="tb-janela-pe">
+        <p>Tudo aqui é guardado sozinho.</p>
+        <button type="button" class="tb-botao cheio" onclick="fecharMestre()">Pronto</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- As telas de criar e editar: uma mesa inteira, como as do jogo. O estilo
+       é o tabuleiro-editores.css; os desenhos que se repetem, o oficina.js. -->
+  <div id="import-overlay" class="of-tela hidden">
+    <div class="import-box of-mesa" role="dialog" aria-modal="true" aria-labelledby="import-titulo">
+      <header class="of-topo">
+        <div class="of-placa">
+          <span class="of-disco" id="import-disco"></span>
+          <div><h2 id="import-titulo">Importar campanha</h2><p>Traga uma história que começou em outro chat</p></div>
+        </div>
+        <button type="button" class="of-voltar" onclick="closeImportModal()" aria-label="Voltar ao menu"><span>Voltar ao menu</span></button>
+      </header>
+
+      <div class="of-corpo of-importar">
+        <section class="of-faixa-generos">
+          <h3 class="of-rotulo">O gênero da história</h3>
+          <div id="import-generos" class="of-colmeia fila"></div>
+          <label class="of-caixa import-regras">
+            <input type="checkbox" id="import-dnd" checked onchange="setImportTheme(currentImportTheme)">
+            <span>Com regras de D&amp;D 5e (fichas, inventário e habilidades no arquivo)</span>
+          </label>
+          <small class="regras-dica hidden" id="import-regras-dica">Romance, sci-fi e faroeste são sempre narrativos: as regras de D&amp;D são de fantasia medieval.</small>
+        </section>
+
+        <div class="of-casas">
+          <section class="of-painel of-casa" data-casa="1">
+            <div class="of-painel-topo"><span class="of-numero">1</span><h3>Copie o pedido</h3></div>
+            <p class="of-nota">Cole este texto no chat em que a história aconteceu. Ele devolve a campanha pronta para trazer.</p>
+            <div id="import-prompt-text" tabindex="0" aria-label="O texto do pedido"></div>
+            <button type="button" id="copy-prompt-btn" class="clean-button" onclick="copyImportPrompt()">Copiar</button>
+          </section>
+          <section class="of-painel of-casa" data-casa="2">
+            <div class="of-painel-topo"><span class="of-numero">2</span><h3>Cole a resposta</h3></div>
+            <p class="of-nota">O bloco JSON inteiro, como o outro chat escreveu.</p>
+            <textarea id="import-json-input" placeholder="Cole o JSON aqui..." aria-label="O JSON da campanha" oninput="onImportJsonChange()"></textarea>
+            <div id="import-json-status" class="campo-nota" role="status"></div>
+          </section>
+          <section class="of-painel of-casa" data-casa="3">
+            <div class="of-painel-topo"><span class="of-numero">3</span><h3>Dê um nome</h3></div>
+            <div class="of-conferido" id="import-conferido"></div>
+            <div class="field-group">
+              <label for="import-campaign-name">Nome da campanha</label>
+              <input type="text" id="import-campaign-name" placeholder="Ex: O Caso do Hotel">
+            </div>
+            <button type="button" id="import-confirm-btn" class="tb-botao tb-ouro" onclick="confirmImport()" disabled>Importar</button>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="wizard-overlay" class="of-tela hidden">
+    <div class="wizard-box of-mesa" id="wizard-box" role="dialog" aria-modal="true" aria-labelledby="wz-titulo">
+      <header class="of-topo">
+        <div class="of-placa">
+          <span class="of-disco" id="wz-disco"></span>
+          <div><h2 id="wz-titulo">Nova campanha</h2><p id="wz-sub">Monte o mundo antes de sentar à mesa</p></div>
+        </div>
+        <button type="button" class="of-voltar" onclick="closeWizard()" aria-label="Voltar ao menu"><span>Voltar ao menu</span></button>
+      </header>
+
+      <div class="of-corpo" id="wizard-scroll">
+        <div id="wz-panel-1" class="of-mundo">
+          <section class="of-painel of-genero">
+            <h3 class="of-rotulo">O gênero</h3>
+            <div id="wz-generos" class="of-colmeia"></div>
+            <select id="wz-type" class="tb-so-leitor" tabindex="-1" aria-hidden="true" onchange="onWizardTypeChange()">
+              <option value="fantasia">Fantasia / Aventura</option>
+              <option value="dark_fantasy">Dark Fantasy</option>
+              <option value="romance">Romance / Drama</option>
+              <option value="horror">Horror / Suspense</option>
+              <option value="misterio">Mistério / Investigação</option>
+              <option value="scifi">Sci-Fi / Cyberpunk</option>
+              <option value="faroeste">Faroeste</option>
+            </select>
+            <h3 class="of-rotulo">As regras</h3>
+            <div id="wz-cartoes-regras" class="of-regras"></div>
+            <select id="wz-regras" class="tb-so-leitor" tabindex="-1" aria-hidden="true" onchange="onWizardTypeChange()">
+              <option value="dnd">D&D 5e</option>
+              <option value="livre">Narrativa livre</option>
+            </select>
+            <small class="regras-dica hidden" id="wz-regras-dica">Romance, sci-fi e faroeste são sempre narrativos: as regras de D&amp;D são de fantasia medieval.</small>
+          </section>
+
+          <section class="of-painel of-historia">
+            <div class="field-group of-nome">
+              <label for="wz-name">Nome da campanha</label>
+              <input type="text" id="wz-name" placeholder="A Maldição de..." autocomplete="off" oninput="wizardValidate()">
+            </div>
+            <div class="field-group of-cresce">
+              <label for="wz-summary">A história até aqui</label>
+              <textarea id="wz-summary" rows="5" placeholder="O que já aconteceu..."></textarea>
+            </div>
+            <div class="field-group of-cresce">
+              <label for="wz-scene">A cena inicial</label>
+              <textarea id="wz-scene" rows="4" placeholder="Onde a história começa..."></textarea>
             </div>
             <div class="field-group">
-              <label style="font-size: 12px;">DeepSeek API:
-                <a class="link-criar-chave" target="_blank" rel="noopener noreferrer"
-                   href="https://platform.deepseek.com/api_keys">criar chave</a>
-                <button type="button" id="apagar-deepseek" class="btn-apagar-chave hidden"
-                        onclick="apagarChave('deepseek')">apagar</button>
-              </label>
-              <div class="campo-com-olho">
-                <input id="deepseek-api-key-input" type="password" placeholder="sk-..." oninput="onApiKeyChange()">
-                <button type="button" class="btn-olho" aria-controls="deepseek-api-key-input"
-                  aria-pressed="false" aria-label="Mostrar a chave da DeepSeek"
-                  title="Mostrar a chave" onclick="alternarChaveVisivel(this)">
-                  <svg class="icone-olho" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                  </svg>
-                  <svg class="icone-olho-off" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
-                    <line x1="1" y1="1" x2="23" y2="23"/>
-                  </svg>
-                </button>
-              </div>
+              <label for="wz-location">O local atual</label>
+              <input type="text" id="wz-location" list="wz-lugares" placeholder="Ex: Pântano dos Sussurros">
+              <!-- Sugestões para o local atual, "Fica dentro de" e "Onde está":
+                   os locais digitados nesta tela. -->
+              <datalist id="wz-lugares"></datalist>
             </div>
-            <div id="apikeys-status" class="campo-status"></div>
-          </div>
+          </section>
+
+          <section class="of-painel of-oraculo wz-ai-box">
+            <span class="of-oraculo-dado" id="wz-oraculo-dado" aria-hidden="true"></span>
+            <h3>Deixe o Oráculo criar</h3>
+            <p class="of-nota" id="wz-ai-hint">Conte a ideia em uma ou duas frases. Ele escreve a história, a cena, os lugares e os personagens, e você muda o que quiser.</p>
+            <textarea id="wz-ai-prompt" rows="4" aria-label="A ideia da campanha" placeholder="Ex: Um grupo de mercenários protege um farol que acende sozinho..."></textarea>
+            <label class="of-caixa" for="wz-ai-melhor">
+              <input type="checkbox" id="wz-ai-melhor">
+              <span><b>Usar um modelo melhor para criar o mundo</b> (Gemini 4 Hydrogen).
+                O mundo costuma sair mais rico e coerente, mas pode demorar um pouco: até cerca de um minuto.
+                Se ele estiver indisponível, o mundo é criado com o modelo de sempre.</span>
+            </label>
+            <button type="button" class="tb-botao tb-ouro" onclick="generateLore()" id="wz-ai-btn">Gerar com IA</button>
+            <div id="wz-ai-status" class="campo-nota" role="status"></div>
+          </section>
+
+          <section class="of-lugares">
+            <div class="of-secao-topo"><h3>Lugares</h3><button type="button" class="of-mais" onclick="addWzLocation()">+ Local</button></div>
+            <div id="wz-locations-list" class="of-grade-lugares"></div>
+          </section>
+          <section class="of-acontecimentos">
+            <div class="of-secao-topo"><h3>O que já aconteceu</h3><button type="button" class="of-mais" onclick="addWzEvent()">+ Evento</button></div>
+            <div id="wz-events-list" class="of-linha-do-tempo"></div>
+          </section>
         </div>
 
-        <!-- Diz o que falta enquanto o botão está travado: um botão inerte
-             sem explicação já fez o jogador achar que era defeito. Clicar
-             rola até a lista de campanhas — no mobile ela fica fora da tela. -->
-        <div class="barra-iniciar">
-          <div id="start-hint" onclick="irParaAsCampanhas()">
+        <div id="wz-panel-2" class="of-gente hidden">
+          <aside class="of-elenco">
+            <div class="of-secao-topo"><h3>O elenco</h3></div>
+            <p id="wz-char-mode-hint" class="of-nota"></p>
+            <div id="wz-elenco" class="of-quens"></div>
+            <button type="button" class="of-mais" onclick="addWzChar()">+ Personagem</button>
+          </aside>
+          <div class="of-ficha-area">
+            <div id="wz-chars-list"></div>
+            <div id="wz-chars-empty"></div>
           </div>
-          <button id="start-btn" class="btn-main" onclick="startSession()" disabled>Iniciar Sessão</button>
-        </div>
-        <div class="page-number right">4</div>
-      </div>
-    </div>
-  </div>
-
-  <div id="import-overlay" class="hidden">
-    <div class="import-box">
-      <div class="modal-header">
-        <div>
-          <div class="modal-subtitle">Importar Campanha</div>
-          <div class="modal-title">Trazer história de outro chat</div>
-        </div>
-        <button class="close-btn" onclick="closeImportModal()">✕</button>
-      </div>
-      
-      <div class="import-tabs">
-        <button class="import-tab active" data-theme="fantasia" onclick="setImportTheme('fantasia')">Fantasia</button>
-        <button class="import-tab" data-theme="dark_fantasy" onclick="setImportTheme('dark_fantasy')">Dark Fantasy</button>
-        <button class="import-tab" data-theme="romance" onclick="setImportTheme('romance')">Romance</button>
-        <button class="import-tab" data-theme="horror" onclick="setImportTheme('horror')">Horror</button>
-        <button class="import-tab" data-theme="misterio" onclick="setImportTheme('misterio')">Mistério</button>
-        <button class="import-tab" data-theme="scifi" onclick="setImportTheme('scifi')">Sci-Fi</button>
-        <button class="import-tab" data-theme="faroeste" onclick="setImportTheme('faroeste')">Faroeste</button>
-      </div>
-      <label class="import-regras">
-        <input type="checkbox" id="import-dnd" checked onchange="setImportTheme(currentImportTheme)">
-        Com regras de D&D 5e (fichas, inventário e habilidades no JSON)
-      </label>
-      <small class="regras-dica hidden" id="import-regras-dica">Romance, sci-fi e faroeste são sempre narrativos: as regras de D&amp;D são de fantasia medieval.</small>
-
-      <div class="field-group">
-        <label>Passo 1: Copie o prompt e use na sua IA anterior</label>
-        <div id="import-prompt-text" class="scroll-area"></div>
-        <button id="copy-prompt-btn" class="clean-button" onclick="copyImportPrompt()">Copiar Prompt</button>
-      </div>
-
-      <div class="field-group">
-        <label>Passo 2: Cole o JSON gerado</label>
-        <textarea id="import-json-input" placeholder="Cole o JSON aqui..." style="min-height:100px;" oninput="onImportJsonChange()"></textarea>
-        <div id="import-json-status" class="campo-nota"></div>
-      </div>
-
-      <div class="field-group">
-        <label>Passo 3: Dê um nome à Campanha</label>
-        <input type="text" id="import-campaign-name" placeholder="Ex: O Caso do Hotel">
-      </div>
-
-      <div class="acoes-direita">
-        <button class="clean-button" style="width: auto;" onclick="closeImportModal()">Cancelar</button>
-        <button id="import-confirm-btn" class="btn-main" style="width: auto;" onclick="confirmImport()" disabled>Importar</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="wizard-overlay" class="moldura-tela hidden">
-    <div class="wizard-box" id="wizard-box">
-      
-      <div class="wizard-header">
-        <div class="modal-header rente">
-          <div class="modal-title">Nova Campanha</div>
-          <button class="close-btn" onclick="closeWizard()">✕</button>
-        </div>
-        <div class="wz-steps">
-          <div class="wz-step-dot active" id="wz-dot-1" onclick="wizardGoTo(1)"><span>1</span> Mundo & História</div>
-          <div class="wz-line"></div>
-          <div class="wz-step-dot" id="wz-dot-2" onclick="wizardGoTo(2)"><span>2</span> Personagens</div>
-          <!-- Só no romance e na fantasia: o mundo do gênero, o mesmo passo
-               do editor da campanha. -->
-          <div class="wz-line hidden" id="wz-line-3"></div>
-          <div class="wz-step-dot hidden" id="wz-dot-3" onclick="wizardGoTo(3)"><span>3</span> <span id="wz-dot-3-nome">Mundo</span></div>
-        </div>
-      </div>
-
-      <div class="wizard-body scroll-area" id="wizard-scroll">
-        <div id="wz-panel-1">
-          
-          <div class="wz-ai-box">
-            <div class="linha-secao">
-              <span style="font-family:'Playfair Display', serif; font-weight:700;">Deixe o Oráculo Criar</span>
-              <label class="rotulo-inline"><input type="checkbox" id="wz-ai-toggle" onchange="toggleAiCreate(this.checked)"> Ativar IA</label>
-            </div>
-            <div id="wz-ai-section" class="hidden field-group">
-              <textarea id="wz-ai-prompt" rows="2" placeholder="Descreva a ideia básica. Ex: Um grupo de mercenários..."></textarea>
-              <label class="opcao-modelo-melhor" for="wz-ai-melhor">
-                <input type="checkbox" id="wz-ai-melhor">
-                <span><strong>Usar um modelo melhor para criar o mundo</strong> (Gemini 4 Hydrogen).
-                  O mundo costuma sair mais rico e coerente, mas pode demorar um pouco: até cerca de um minuto.
-                  Se ele estiver indisponível, o mundo é criado com o modelo de sempre.</span>
-              </label>
-              <button class="clean-button" onclick="generateLore()" id="wz-ai-btn">Gerar com IA</button>
-              <div id="wz-ai-status" class="campo-nota"></div>
-            </div>
-            <div id="wz-ai-hint" style="font-size:13px; color:var(--text-muted); font-style:italic;">Ative para deixar a IA gerar o resumo, cena e locais a partir de uma ideia sua.</div>
-          </div>
-
-          <div class="form-grid compacta">
-            <div class="field-group rente">
-              <label>Nome da Campanha *</label>
-              <input type="text" id="wz-name" placeholder="Ex: A Maldição..." oninput="wizardValidate()">
-            </div>
-            <div class="field-group rente">
-              <label>Gênero *</label>
-              <select id="wz-type" onchange="onWizardTypeChange()"
-                      title="O tom do mundo — vale para toda cena, do combate ao romance">
-                <option value="fantasia">Fantasia / Aventura</option>
-                <option value="dark_fantasy">Dark Fantasy</option>
-                <option value="romance">Romance / Drama</option>
-                <option value="horror">Horror / Suspense</option>
-                <option value="misterio">Mistério / Investigação</option>
-                <option value="scifi">Sci-Fi / Cyberpunk</option>
-                <option value="faroeste">Faroeste</option>
-              </select>
-            </div>
-            <div class="field-group rente">
-              <label>Regras</label>
-              <select id="wz-regras" onchange="onWizardTypeChange()"
-                      title="D&D 5e em fantasia, dark fantasy, horror e mistério">
-                <option value="dnd">D&D 5e — fichas, combate tático, loja</option>
-                <option value="livre">Narrativa livre — sem fichas</option>
-              </select>
-              <small class="regras-dica hidden" id="wz-regras-dica">Romance, sci-fi e faroeste são sempre narrativos: as regras de D&amp;D são de fantasia medieval.</small>
-            </div>
-          </div>
-
-          <div class="field-group">
-            <label>Resumo da História</label>
-            <textarea id="wz-summary" rows="3" placeholder="O que já aconteceu..."></textarea>
-          </div>
-
-          <div class="field-group">
-            <label>Cena Inicial</label>
-            <textarea id="wz-scene" rows="2" placeholder="Onde a história começa..."></textarea>
-          </div>
-
-          <div class="field-group">
-            <label>Local Atual</label>
-            <input type="text" id="wz-location" list="wz-lugares" placeholder="Ex: Pântano dos Sussurros">
-            <!-- Sugestões para Local Atual, "Fica dentro de" e "Onde está":
-                 os locais digitados neste wizard. -->
-            <datalist id="wz-lugares"></datalist>
-          </div>
-
-          <div class="field-group">
-            <div class="linha-secao">
-              <label>Locais Importantes</label>
-              <button class="clean-button btn-inline-mini" onclick="addWzLocation()">+ Local</button>
-            </div>
-            <div id="wz-locations-list"></div>
-          </div>
-
-          <div class="field-group">
-            <div class="linha-secao">
-              <label>Eventos Iniciais</label>
-              <button class="clean-button btn-inline-mini" onclick="addWzEvent()">+ Evento</button>
-            </div>
-            <div id="wz-events-list"></div>
-          </div>
-
-        </div>
-
-        <div id="wz-panel-2" class="hidden">
-          <div class="linha-secao linha-secao-larga">
-            <div>
-              <div class="modal-title" style="font-size:18px;">Grupo & NPCs</div>
-              <div id="wz-char-mode-hint" class="modal-hint"></div>
-            </div>
-            <button class="clean-button btn-inline" onclick="addWzChar()">+ Personagem</button>
-          </div>
-          
-          <div id="wz-chars-list"></div>
-          <div id="wz-chars-empty" class="empty-state">Nenhum personagem adicionado.</div>
         </div>
 
         <!-- Passo 3: o mundo do gênero (menu.js, mundoRender). O que a IA
              preparou tem parte que é do mestre: fica atrás de um aviso. -->
         <div id="wz-panel-3" class="hidden">
           <datalist id="wz-pessoas"></datalist>
-          <div id="wz-mundo-aviso" class="wz-mundo-aviso">
+          <div id="wz-mundo-aviso" class="of-painel of-lacrado">
+            <span class="of-lacre" aria-hidden="true"></span>
             <p id="wz-mundo-aviso-texto"></p>
-            <button type="button" id="wz-mundo-mostrar" class="clean-button btn-inline" onclick="wzMostrarMundo()">Mostrar e editar</button>
+            <button type="button" id="wz-mundo-mostrar" class="clean-button" onclick="wzMostrarMundo()">Mostrar e editar</button>
           </div>
-          <div id="wz-mundo" class="hidden"></div>
+          <div id="wz-mundo" class="of-colecoes hidden"></div>
         </div>
       </div>
 
-      <div class="wizard-footer">
-        <button id="wz-back-btn" class="clean-button hidden btn-inline" onclick="wizardBack()">Voltar</button>
-        <div class="acoes-rodape">
-          <div id="wz-err" style="color:var(--ink-sys); font-size:13px;"></div>
-          <button id="wz-next-btn" class="btn-main btn-inline" onclick="wizardNext()">Próximo</button>
-          <button id="wz-create-btn" class="btn-main hidden btn-inline" onclick="createCampaignFromWizard()">Criar e Iniciar</button>
+      <footer class="of-pe">
+        <button type="button" id="wz-back-btn" class="clean-button hidden" onclick="wizardBack()">Voltar</button>
+        <nav class="wz-steps" aria-label="Passos">
+          <button type="button" class="wz-step-dot active" id="wz-dot-1" onclick="wizardGoTo(1)"><span>1</span> <b>Mundo e história</b></button>
+          <i class="wz-line"></i>
+          <button type="button" class="wz-step-dot" id="wz-dot-2" onclick="wizardGoTo(2)"><span>2</span> <b>Personagens</b></button>
+          <!-- Só no romance e na fantasia: o mundo do gênero, o mesmo passo
+               do editor da campanha. -->
+          <i class="wz-line hidden" id="wz-line-3"></i>
+          <button type="button" class="wz-step-dot hidden" id="wz-dot-3" onclick="wizardGoTo(3)"><span>3</span> <b id="wz-dot-3-nome">Mundo</b></button>
+        </nav>
+        <div class="of-pe-fim">
+          <div id="wz-err" class="of-erro" role="alert"></div>
+          <button type="button" id="wz-next-btn" class="btn-main" onclick="wizardNext()">Próximo</button>
+          <button type="button" id="wz-create-btn" class="tb-botao tb-ouro hidden" onclick="createCampaignFromWizard()">Criar e iniciar</button>
         </div>
-      </div>
-
+      </footer>
     </div>
   </div>
 
-  <!-- ═══════════════════════════════════════════ EDITAR CAMPANHA ═══ -->
-  <div id="edit-overlay" class="moldura-tela hidden">
-    <div class="edit-campaign-box">
-
-      <div class="wizard-header">
-        <div class="modal-header rente">
-          <div class="modal-title">Editar Campanha</div>
-          <button class="close-btn" onclick="closeEditOverlay()">✕</button>
+  <div id="edit-overlay" class="of-tela hidden">
+    <div class="edit-campaign-box of-mesa" role="dialog" aria-modal="true" aria-labelledby="ed-titulo">
+      <header class="of-topo">
+        <div class="of-placa">
+          <span class="of-disco" id="ed-disco"></span>
+          <div><h2 id="ed-titulo">Editar campanha</h2><p id="ed-sub"></p></div>
         </div>
-        <div class="wz-steps">
-          <div class="wz-step-dot active" id="ed-dot-1" onclick="editGoTo(1)"><span>1</span> Mundo & História</div>
-          <div class="wz-line"></div>
-          <div class="wz-step-dot" id="ed-dot-2" onclick="editGoTo(2)"><span>2</span> Personagens</div>
-          <div class="wz-line"></div>
-          <div class="wz-step-dot" id="ed-dot-3" onclick="editGoTo(3)"><span>3</span> Locais & Eventos</div>
-          <!-- Só no romance ("Relações") e na fantasia ("Mundo"): o que é da
-               campanha inteira, e não de um personagem. -->
-          <div class="wz-line hidden" id="ed-line-4"></div>
-          <div class="wz-step-dot hidden" id="ed-dot-4" onclick="editGoTo(4)"><span>4</span> <span id="ed-dot-4-nome">Mundo</span></div>
-        </div>
-      </div>
+        <button type="button" class="of-voltar" onclick="closeEditOverlay()" aria-label="Voltar ao menu"><span>Voltar ao menu</span></button>
+      </header>
 
-      <div class="wizard-body scroll-area" id="edit-scroll">
+      <div class="of-corpo" id="edit-scroll">
+        <div id="ed-panel-1" class="of-mundo">
+          <section class="of-painel of-genero">
+            <h3 class="of-rotulo">O gênero</h3>
+            <div id="ed-generos" class="of-colmeia"></div>
+            <select id="ed-type" class="tb-so-leitor" tabindex="-1" aria-hidden="true" onchange="edRenderChars(); edRenderStep()">
+              <option value="fantasia">Fantasia / Aventura</option>
+              <option value="dark_fantasy">Dark Fantasy</option>
+              <option value="romance">Romance / Drama</option>
+              <option value="horror">Horror / Suspense</option>
+              <option value="misterio">Mistério / Investigação</option>
+              <option value="scifi">Sci-Fi / Cyberpunk</option>
+              <option value="faroeste">Faroeste</option>
+            </select>
+            <h3 class="of-rotulo">As regras</h3>
+            <div id="ed-cartoes-regras" class="of-regras"></div>
+            <select id="ed-regras" class="tb-so-leitor" tabindex="-1" aria-hidden="true" onchange="edRenderChars()">
+              <option value="dnd">D&D 5e</option>
+              <option value="livre">Narrativa livre</option>
+            </select>
+            <small class="regras-dica hidden" id="ed-regras-dica">Romance, sci-fi e faroeste são sempre narrativos: as regras de D&amp;D são de fantasia medieval.</small>
+          </section>
 
-        <!-- Passo 1: Mundo & História -->
-        <div id="ed-panel-1">
-          <div class="form-grid compacta">
-            <div class="field-group rente">
-              <label>Nome da Campanha *</label>
-              <input type="text" id="ed-name" placeholder="Nome da campanha">
+          <section class="of-painel of-historia">
+            <div class="field-group of-nome">
+              <label for="ed-name">Nome da campanha</label>
+              <input type="text" id="ed-name" placeholder="Nome da campanha" autocomplete="off">
             </div>
-            <div class="field-group rente">
-              <label>Gênero</label>
-              <select id="ed-type" onchange="edRenderChars(); edRenderStep()"
-                      title="O tom do mundo — vale para toda cena, do combate ao romance">
-                <option value="fantasia">Fantasia / Aventura</option>
-                <option value="dark_fantasy">Dark Fantasy</option>
-                <option value="romance">Romance / Drama</option>
-                <option value="horror">Horror / Suspense</option>
-                <option value="misterio">Mistério / Investigação</option>
-                <option value="scifi">Sci-Fi / Cyberpunk</option>
-                <option value="faroeste">Faroeste</option>
-              </select>
+            <div class="field-group of-cresce">
+              <label for="ed-summary">A história até aqui</label>
+              <textarea id="ed-summary" rows="6" placeholder="O que já aconteceu..."></textarea>
             </div>
-            <div class="field-group rente">
-              <label>Regras</label>
-              <select id="ed-regras" onchange="edRenderChars()"
-                      title="D&D 5e em fantasia, dark fantasy, horror e mistério">
-                <option value="dnd">D&D 5e — fichas, combate tático, loja</option>
-                <option value="livre">Narrativa livre — sem fichas</option>
-              </select>
-              <small class="regras-dica hidden" id="ed-regras-dica">Romance, sci-fi e faroeste são sempre narrativos: as regras de D&amp;D são de fantasia medieval.</small>
+            <div class="field-group of-cresce">
+              <label for="ed-scene">A cena atual</label>
+              <textarea id="ed-scene" rows="3" placeholder="Onde a história está agora..."></textarea>
             </div>
-          </div>
-          <div class="field-group">
-            <label>Resumo da História</label>
-            <textarea id="ed-summary" rows="4" placeholder="O que já aconteceu..."></textarea>
-          </div>
-          <div class="field-group">
-            <label>Cena Atual</label>
-            <textarea id="ed-scene" rows="2" placeholder="Onde a história está agora..."></textarea>
-          </div>
-          <div class="field-group">
-            <label>Local Atual</label>
-            <input type="text" id="ed-location" list="ed-lugares" placeholder="Ex: Pântano dos Sussurros">
-            <!-- Sugestões para Local Atual, "Fica dentro de" e "Onde está":
-                 os locais do passo 3 e as lojas da campanha. -->
-            <datalist id="ed-lugares"></datalist>
-          </div>
-          <!-- O relógio do mundo: só anda no jogo quando o mestre avança o
-               tempo. Aqui dá para acertar o dia e a hora (os encontros
-               marcados do romance dependem dele). Vazio: ainda não começou. -->
-          <div class="field-group">
-            <label>Relógio do mundo</label>
-            <div class="cwc-row2">
-              <div><span class="cwc-label">Dia</span>
-                <input type="number" id="ed-relogio-dia" min="1" placeholder="vazio: ainda não começou"></div>
-              <div><span class="cwc-label">Hora (0 a 23)</span>
-                <input type="number" id="ed-relogio-hora" min="0" max="23" placeholder="8"></div>
+            <div class="field-group">
+              <label for="ed-location">O local atual</label>
+              <input type="text" id="ed-location" list="ed-lugares" placeholder="Ex: Pântano dos Sussurros">
+              <!-- Sugestões para o local atual, "Fica dentro de" e "Onde está":
+                   os locais do passo 3 e as lojas da campanha. -->
+              <datalist id="ed-lugares"></datalist>
             </div>
-          </div>
-          <!-- O protagonista é marcado no cartão do personagem (passo 2),
-               como no wizard: "É você (protagonista)". -->
-          <!-- Observações do mestre (quest_flags): fatos do mundo que o mestre
-               guarda ("a ponte caiu"). Saíram da barra lateral do jogo, onde
-               ocupavam espaço do jogador; aqui ficam para quem cuida da campanha. -->
-          <div class="field-group campo-abaixo">
-            <div class="linha-secao">
-              <label>Observações do mestre</label>
-              <button id="ed-flag-add" class="clean-button btn-inline-mini" onclick="addEditFlag()">+ Observação</button>
-            </div>
-            <div class="sb-nota">Fatos do mundo que o mestre registra durante o jogo, como "ponte_caiu = sim".</div>
-            <div id="ed-flags-list"></div>
+          </section>
+
+          <div class="of-coluna">
+            <!-- O relógio do mundo: só anda no jogo quando o mestre avança o
+                 tempo. Aqui dá para acertar o dia e a hora (os encontros
+                 marcados do romance dependem dele). Vazio: ainda não começou. -->
+            <section class="of-painel of-relogio">
+              <h3 class="of-rotulo">O relógio do mundo</h3>
+              <div id="ed-mostrador" class="of-mostrador" aria-hidden="true"></div>
+              <div class="of-par">
+                <div class="field-group"><label for="ed-relogio-dia">Dia</label>
+                  <input type="number" id="ed-relogio-dia" min="1" placeholder="vazio" oninput="edMostrarRelogio()"></div>
+                <div class="field-group"><label for="ed-relogio-hora">Hora (0 a 23)</label>
+                  <input type="number" id="ed-relogio-hora" min="0" max="23" placeholder="8" oninput="edMostrarRelogio()"></div>
+              </div>
+            </section>
+            <!-- Observações do mestre (quest_flags): fatos do mundo que o mestre
+                 guarda ("a ponte caiu"). Ficam aqui, para quem cuida da campanha. -->
+            <section class="of-painel of-observacoes">
+              <div class="of-secao-topo"><h3 class="of-rotulo">Observações do mestre</h3>
+                <button type="button" id="ed-flag-add" class="of-mais" onclick="addEditFlag()">+ Nova</button></div>
+              <p class="of-nota">Fatos do mundo que o mestre registra durante o jogo, como "ponte_caiu = sim".</p>
+              <div id="ed-flags-list"></div>
+            </section>
           </div>
         </div>
 
-        <!-- Passo 2: Personagens -->
-        <div id="ed-panel-2" class="hidden">
-          <div class="linha-secao linha-secao-larga">
-            <div>
-              <div class="modal-title" style="font-size:18px;">Personagens & NPCs</div>
-              <div class="modal-subtitle">Edite os personagens existentes ou adicione novos</div>
-            </div>
-            <button class="clean-button btn-inline" onclick="addEditChar()">+ Personagem</button>
+        <div id="ed-panel-2" class="of-gente hidden">
+          <aside class="of-elenco">
+            <div class="of-secao-topo"><h3>O elenco</h3></div>
+            <div id="ed-elenco" class="of-quens"></div>
+            <button type="button" class="of-mais" onclick="addEditChar()">+ Personagem</button>
+          </aside>
+          <div class="of-ficha-area">
+            <div id="ed-chars-list"></div>
+            <div id="ed-chars-empty"></div>
           </div>
-          <div id="ed-chars-list"></div>
-          <div id="ed-chars-empty" class="empty-state" style="display:none;">Nenhum personagem.</div>
         </div>
 
-        <!-- Passo 3: Locais & Eventos -->
-        <div id="ed-panel-3" class="hidden">
-          <div class="field-group">
-            <div class="linha-secao">
-              <label>Locais Importantes</label>
-              <button class="clean-button btn-inline-mini" onclick="addEditLoc()">+ Local</button>
-            </div>
-            <div id="ed-locs-list"></div>
-          </div>
-          <div class="field-group campo-abaixo">
-            <div class="linha-secao">
-              <label>Eventos</label>
-              <button class="clean-button btn-inline-mini" onclick="addEditEvt()">+ Evento</button>
-            </div>
-            <div id="ed-evts-list"></div>
-          </div>
+        <div id="ed-panel-3" class="of-passo-lugares hidden">
+          <section class="of-lugares">
+            <div class="of-secao-topo"><h3>Lugares</h3><button type="button" class="of-mais" onclick="addEditLoc()">+ Local</button></div>
+            <div id="ed-locs-list" class="of-grade-lugares"></div>
+          </section>
+          <section class="of-acontecimentos">
+            <div class="of-secao-topo"><h3>O que já aconteceu</h3><button type="button" class="of-mais" onclick="addEditEvt()">+ Evento</button></div>
+            <div id="ed-evts-list" class="of-linha-do-tempo"></div>
+          </section>
         </div>
 
         <!-- Passo 4: o mundo do gênero (menu.js, edRenderMundo) -->
         <div id="ed-panel-4" class="hidden">
           <datalist id="ed-pessoas"></datalist>
-          <div id="ed-mundo"></div>
-        </div>
-
-      </div>
-
-      <div class="wizard-footer">
-        <button id="ed-back-btn" class="clean-button hidden btn-inline" onclick="editBack()">Voltar</button>
-        <div class="acoes-rodape">
-          <div id="ed-err" style="color:var(--ink-sys);font-size:13px;"></div>
-          <button id="ed-next-btn" class="btn-main btn-inline" onclick="editNext()">Próximo</button>
-          <button id="ed-save-btn" class="btn-main hidden btn-inline" onclick="saveEditedCampaign()">Salvar Alterações</button>
+          <div id="ed-mundo" class="of-colecoes"></div>
         </div>
       </div>
 
+      <footer class="of-pe">
+        <button type="button" id="ed-back-btn" class="clean-button hidden" onclick="editBack()">Voltar</button>
+        <nav class="wz-steps" aria-label="Passos">
+          <button type="button" class="wz-step-dot active" id="ed-dot-1" onclick="editGoTo(1)"><span>1</span> <b>Mundo e história</b></button>
+          <i class="wz-line"></i>
+          <button type="button" class="wz-step-dot" id="ed-dot-2" onclick="editGoTo(2)"><span>2</span> <b>Personagens</b></button>
+          <i class="wz-line"></i>
+          <button type="button" class="wz-step-dot" id="ed-dot-3" onclick="editGoTo(3)"><span>3</span> <b>Lugares e eventos</b></button>
+          <!-- Só no romance ("Relações") e na fantasia ("Mundo"): o que é da
+               campanha inteira, e não de um personagem. -->
+          <i class="wz-line hidden" id="ed-line-4"></i>
+          <button type="button" class="wz-step-dot hidden" id="ed-dot-4" onclick="editGoTo(4)"><span>4</span> <b id="ed-dot-4-nome">Mundo</b></button>
+        </nav>
+        <div class="of-pe-fim">
+          <div id="ed-err" class="of-erro" role="alert"></div>
+          <button type="button" id="ed-next-btn" class="btn-main" onclick="editNext()">Próximo</button>
+          <button type="button" id="ed-save-btn" class="tb-botao tb-ouro hidden" onclick="saveEditedCampaign()">Salvar</button>
+        </div>
+      </footer>
     </div>
   </div>
 
   <div id="dialog-overlay" class="hidden">
-    <div class="dialog-box" id="dialog-box">
-      <div id="dialog-accent" style="height: 4px; border-radius: 8px 8px 0 0; position: absolute; top: 0; left: 0; right: 0;"></div>
-      
-      <div id="dialog-inner">
-        <div id="dialog-head" class="modal-header dialogo-cabeca">
-          <div id="dialog-icon" style="position: absolute; left: 0; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: bold;"></div>
-          <div class="modal-title dialogo-titulo" id="dialog-title"></div>
-        </div>
-        
-        <div id="dialog-message" class="dialogo-mensagem"></div>
-      </div>
-      
-      <div id="dialog-buttons" class="acoes-centro"></div>
+    <div class="dialog-box aviso" id="dialog-box" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-message">
+      <div id="dialog-icon" class="aviso-selo" aria-hidden="true"></div>
+      <div class="aviso-titulo" id="dialog-title"></div>
+      <div id="dialog-message" class="aviso-mensagem"></div>
+      <div id="dialog-buttons" class="aviso-botoes"></div>
     </div>
+  </div>
   </div>
 
   <script src="/static/js/utils.js?v=29"></script>
+  <script src="/static/js/pecas.js?v=1"></script>
+  <script src="/static/js/mesa.js?v=1"></script>
+  <script src="/static/js/oficina.js?v=1"></script>
+  <script src="/static/js/animacoes.js?v=1"></script>
   <script src="/static/js/menu.js?v=101"></script>
   <script>
-    // Animação de volta para a capa quando carregado da cache
-    window.addEventListener('pageshow', function(event) {
-      if (event.persisted || (window.performance && window.performance.navigation.type === 2)) {
-        const cover = document.querySelector('.tome-cover');
-        if (cover) {
-          cover.classList.remove('animate-open');
-          void cover.offsetWidth; 
-          cover.classList.add('animate-close');
-          setTimeout(() => {
-            cover.classList.remove('animate-close');
-            cover.classList.add('animate-open');
-          }, 100);
-        }
-      }
+    // Voltou pelo botão do navegador: a página pode vir congelada do cache,
+    // no meio da saída e com o botão em "Iniciando...".
+    window.addEventListener('pageshow', (event) => {
+      if (!event.persisted) return;
+      document.body.classList.remove('tb-saindo');
+      if (window.Anim) window.Anim.limpar();
+      loadCampaigns();
     });
 
     // Keys e Interceção
@@ -572,6 +540,11 @@
         : '';
       // "apagar" só existe quando há o que apagar.
       document.getElementById(`apagar-${nome}`)?.classList.toggle('hidden', !tem);
+      const selo = document.getElementById(`selo-${nome}`);
+      if (selo) {
+        selo.textContent = tem ? 'guardada' : 'sem chave';
+        selo.className = `tb-selo ${tem ? 'sim' : 'nao'}`;
+      }
     }
 
     async function loadApiKeys() {
@@ -611,6 +584,8 @@
         };
         _pintarStatusDaChave('google', d.chaves.google);
         _pintarStatusDaChave('deepseek', d.chaves.deepseek);
+        window._chavesConhecidas = true;
+        atualizarMestre();
       } catch (_) {}
 
       // A LISTA DE MODELOS SÓ PODE SER PEDIDA DEPOIS DAQUI.
@@ -640,6 +615,7 @@
     }
 
     async function salvarChavesNoServidor() {
+      clearTimeout(_gravandoChave);
       const gk = document.getElementById('google-api-key-input').value.trim();
       const dk = document.getElementById('deepseek-api-key-input').value.trim();
       // Campo vazio quer dizer "não mexa": a chave guardada continua lá, e é
@@ -673,6 +649,8 @@
         };
         _pintarStatusDaChave('google', d.chaves.google);
         _pintarStatusDaChave('deepseek', d.chaves.deepseek);
+        window._chavesConhecidas = true;
+        atualizarMestre();
         if (status) {
           status.style.color = 'var(--text-muted)';
           status.textContent = 'Chave guardada na sua conta.';
@@ -686,7 +664,7 @@
     window.apagarChave = async function (nome) {
       if (typeof showConfirm === 'function') {
         const ok = await showConfirm('Apagar a chave',
-          'A chave sai da sua conta. Você pode colar outra depois.', 'danger', 'Apagar');
+          'A chave sai da sua conta. Você pode colar outra depois.', 'danger', 'Apagar', { icone: 'chave' });
         if (!ok) return;
       }
       try {
@@ -699,6 +677,7 @@
         if (d.ok) {
           window._chavesDefinidas[nome] = false;
           _pintarStatusDaChave(nome, d.chaves[nome]);
+          atualizarMestre();
         }
       } catch (_) {}
     };
@@ -717,31 +696,23 @@
     loadApiKeys();
 
     // ────────────────────────────────────────────────────────
-    // FUNÇÃO ROBUSTA DE LOGOUT (Com Animação de Fechar Livro)
+    // FUNÇÃO ROBUSTA DE LOGOUT
     // ────────────────────────────────────────────────────────
     window.logout = async function() {
       // 1. Mostrar Pop-up de Confirmação nativo
       if (typeof showConfirm === 'function') {
-        const ok = await showConfirm('Sair da conta', 'Você será desconectado.', 'danger', 'Sair');
+        const ok = await showConfirm('Sair da conta?', 'As suas campanhas ficam guardadas.', 'warning', 'Sair', { icone: 'sair', cancelar: 'Ficar' });
         if (!ok) return;
       } else {
         if (!confirm('Sair da conta?')) return;
       }
       
-      // 2. Animação de Fechar o Livro
-      const cover = document.querySelector('.tome-cover');
-      if (cover) {
-        cover.classList.remove('animate-open');
-        void cover.offsetWidth; 
-        cover.classList.add('animate-close');
-      }
-
-      // 3. Avisa o Servidor
+      // 2. Avisa o servidor
       try {
         if (typeof authFetch === 'function') await authFetch('/api/session/end', { method: 'POST' });
       } catch (e) {}
       
-      // 4. Limpa Memória Local
+      // 3. Limpa a memória local
       if (typeof clearTokens === 'function') {
           clearTokens();
       } else {
@@ -750,8 +721,8 @@
       }
       localStorage.removeItem('rpg_session');
       
-      // 5. Redireciona
-      setTimeout(() => { window.location.href = '/login.html'; }, cover ? 1100 : 0);
+      // 4. Redireciona
+      window.location.href = '/login.html';
     };
   </script>
 </body>
