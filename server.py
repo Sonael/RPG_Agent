@@ -1530,7 +1530,7 @@ def add_security_headers(resp):
 import hashlib as _hashlib
 
 _STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-_VERSAO_RE = re.compile(r'(/static/([\w./\-]+\.(?:js|css)))\?v=[\w.\-]+')
+_VERSAO_RE = re.compile(r'(/static/([\w./\-]+\.(?:js|css|png)))\?v=[\w.\-]+')
 _versoes_lidas: dict[str, tuple[float, int, str]] = {}
 
 

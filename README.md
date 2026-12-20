@@ -4451,8 +4451,14 @@ passar por nenhuma loja.
 - **`static/sw.js`**, o service worker. Servido da **raiz** (`/sw.js`) para
   o escopo cobrir `/menu.html` e `/game.html`.
 - **`static/offline.html`**, a tela "Acordando o servidor…".
-- **`static/icons/`**, ícones PNG (192/512, versão `maskable` e
-  `apple-touch-icon` de 180px).
+- **`static/icons/`**, o ícone do app: quem viaja, de capuz e mochila, olhando
+  o vale com o castelo ao longe. São três desenhos em SVG, que são a fonte, e
+  os PNG tirados deles: `icone.svg` com a moldura da mesa (192/512),
+  `icone-cheio.svg` sem moldura e com a figura no centro, para o recorte do
+  Android e do iPhone (`maskable` e `apple-touch-icon` de 180px), e
+  `icone-pequeno.svg` com menos detalhe, para a aba (`favicon-32`). Ao trocar
+  um PNG, suba o `?v=` dele no manifest: é o endereço novo que faz o app já
+  instalado buscar o ícone.
 - Meta tags PWA (`manifest`, `theme-color`, `apple-mobile-web-app-*`) e o
   registro do service worker estão no `<head>` de `login/menu/game.html`.
 
