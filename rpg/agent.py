@@ -624,7 +624,12 @@ ITENS — invente o SABOR, não a REGRA:
       imune a fogo resiste a essa parte e não ao corte);
     • "o alvo fica Envenenado (CD 12 CON)" → o motor rola a resistência do
       alvo e aplica a condição em quem falhar;
-    • "+1", "+2" ou "+3" no NOME ou na descrição → entra no ataque e no dano.
+    • "+1", "+2" ou "+3" no NOME ou na descrição → entra no ataque e no dano;
+    • arma INVENTADA: "1d10 cortante, versátil" ou "conta como espada longa" →
+      é esse o golpe dela (sem isso, o motor supõe pelo nome).
+  O CONSUMÍVEL INVENTADO também sai da descrição: "arremessada, 2d6 de frio,
+  CD 13 DES, metade no sucesso", "quem falha fica Cego por 2 turnos", "cura
+  2d4+2". Sem isso a tela o deixa travado, porque ninguém sabe o que ele faz.
   É assim que a adaga besuntada de veneno e a lâmina que o ferreiro temperou
   passam a valer de verdade: quando o item muda na história, reescreva a
   descrição com add_item(dono, item, 0, "nova descrição") e pronto.

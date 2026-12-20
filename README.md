@@ -407,7 +407,8 @@ fora da conta. O que confirma as perguntas daqui para a frente são as linhas
 
 ### Modelos suportados
 
-Selecionados no menu (chave de API gerenciada pelo usuário no `localStorage`):
+Selecionados no menu (a chave de API é do jogador, guardada cifrada na conta
+dele, `rpg/chaves.py`):
 
 - **Google Gemini**, a lista vem da conta do jogador (a mesma chamada que
   lista os modelos no Google), agrupada por família: Gemini 4 (Hydrogen,
@@ -925,6 +926,27 @@ slots; casos comuns cobertos). Resumo:
   ("Cota de Malha +1", "Escudo +2") e o item mágico feito de armadura
   ("Placas Anãs"); `_recalculate_ca` soma o +N da armadura e do escudo.
 
+#### A arma que a história inventou (`rpg/itens_proprios.py`)
+
+A "Lâmina do Crepúsculo" causava 1d6 sem tipo, qualquer que fosse a
+descrição. Agora `itens.arma` procura o item na campanha aberta (mochilas,
+saque no chão, lojas) e lê dele o golpe. O que manda mais vem primeiro:
+
+1. **nome exato do SRD**: o SRD decide, e a descrição não mexe;
+2. **o dado na descrição**: "1d10 cortante, versátil (1d12)". O dado extra
+   ("+1d6 de fogo") continua sendo extra;
+3. **a arma que ela diz ser**: "conta como espada longa", com as propriedades
+   e a proficiência da original;
+4. **a família do nome**: lâmina e katana são espada longa, estilete é adaga,
+   mosquete é 1d12 à distância. É um palpite, e o `add_item` avisa o Mestre.
+
+"Espada Longa de Vhar" é espada longa até a descrição dar outro dado. O teto é
+1d12 ou 2d6, o das maiores armas do SRD. "1d8 cortante, versátil" não é mais
+cobrado como efeito a balancear; "+3 no ataque" continua sendo. Nenhuma
+ferramenta nova: o Mestre escreve a descrição que já escrevia, e o `add_item`
+responde com o que o motor entendeu. `itens.arma_do_srd` é a consulta pura ao
+compêndio. Testes em `test_itens_proprios.py`.
+
 ### O compêndio de itens (`rpg/itens.py`)
 
 Os itens do SRD 5.1 em tabela local, como as magias: 37 armas, 12 armaduras e o
@@ -1051,6 +1073,12 @@ eram "efeito desconhecido — descreva em Ação Livre".
   sem teste (10 usos); o Frasco de Óleo aceso é arremesso de 5 de fogo. Item
   comum do SRD sem uso no motor (o pergaminho em branco) deixou de aparecer como
   consumível desconhecido.
+- **Consumível inventado** (`itens_proprios.ler_consumivel`): a descrição
+  também vale aqui. "Explode: 3d6 perfurante, CD 14 DES, metade no sucesso"
+  rola a salvaguarda e o dano; "quem falha fica Cego por 2 turnos" aplica a
+  condição pelo prazo; "restaura 2d4+2" cura, na luta e na mochila. Tetos: 4d8,
+  CD 19, dez turnos. O que fica na mão depois de usado (amuleto, varinha, "por
+  dia") nunca é gasto por esse caminho, e o que não diz nada segue travado.
 - **Munição e arremesso:** depois da luta volta metade das flechas, virotes,
   balas e agulhas gastas; a arma de arremesso jogada de longe (a azagaia na
   zona vizinha) sai da mão e é recolhida no fim da luta. `end_combat` diz quem
@@ -1606,7 +1634,17 @@ O turno **só avança** quando:
 - o jogador foge (consome Ação + sai), ou
 - o sistema detecta que um lado foi todo derrotado.
 
-`rpg/tools_dnd.py:_ability_action_type` detecta Bônus por nome (PT e EN), com
+**Uma magia por turno, com exceção do truque.** Quem conjura com a ação bônus
+(Palavra Curativa, Passo Nebuloso, uma magia Acelerada) só pode usar a Ação
+para um truque, e quem conjurou uma magia de círculo com a Ação não conjura
+mais com a bônus. Atacar, usar item e as características de classe continuam
+livres; reatacar com a Arma Espiritual que já está em campo não é conjurar.
+Pergaminho, varinha e a magia preparada contam. A recusa vem antes de gastar
+mana, e o botão aparece travado com o motivo (`_segunda_magia_do_turno`, campo
+`trava` do cartão). Testes em `test_magia_bonus.py`.
+
+A magia do SRD e a característica de classe dizem se custam Ação ou Bônus
+(`_slot_da_habilidade`); o resto, `_ability_action_type` detecta pelo nome, com
 Ação como padrão. O custo de um item vem da ficha dele (`_efeito_de_item`, ver
 [Submenu Item](#submenu-item-itens-com-efeito)).
 
@@ -2967,7 +3005,7 @@ ocupado, lugar e pessoa levando às fichas (e o Ver no mapa voltando com foco),
 o foco num lugar fora do caminho e o saque esperando o mapa fechar. Regressões
 injetadas (caminho fechado, saque por cima, mestre ocupado ignorado, busca com
 acento, foco sem abrir os ancestrais, Ver no mapa sem foco, fala errada, tudo
-aberto) foram todas pegas. Capturas novas (ainda não geradas): `mapa-mundo` e
+aberto) foram todas pegas. Capturas novas (`scripts/capturar_telas.py`): `mapa-mundo` e
 `mapa-busca`.
 
 ## Visão geral do grupo
@@ -3028,7 +3066,7 @@ redesenho com a tela aberta e o saque esperando ela fechar. Regressões
 injetadas (saque por cima, mestre ocupado, sem redesenho, botão livre sem
 ferido, nível abrindo a ficha, curto sem dado de vida, sem aviso de limite,
 morto nas contas, teto da exaustão ignorado) foram todas pegas. Captura nova
-(ainda não gerada): `grupo-visao-geral`.
+(`scripts/capturar_telas.py`): `grupo-visao-geral`.
 
 ### Companheiro sem ficha de regras
 
@@ -3133,7 +3171,7 @@ esperando ele fechar. Regressões injetadas (entrada abrindo o editor, entrada
 nova com 404, sem destaque, sem nomes do texto, evento sem capítulo, mover
 quebrado, sem redesenho, saque por cima, eventos de todos os capítulos, nome
 dentro de palavra, número do evento em texto) foram todas pegas. Capturas
-novas (ainda não geradas): `diario-capitulo` e `diario-sem-capitulo`.
+novas (`scripts/capturar_telas.py`): `diario-capitulo` e `diario-sem-capitulo`.
 
 A página Até aqui e o exportar somam dois testes de motor (o `ate_aqui` e o
 nome de arquivo seguro) e três de navegador (o resumo com o local e a volta ao
@@ -3177,7 +3215,7 @@ clicar, o editor para novo personagem e novo membro, o redesenho com a tela
 aberta e o saque esperando. Regressões injetadas (sem redesenho, saque por
 cima, busca só no nome, herói abrindo a ficha de NPC, filtro "aqui" ignorado,
 morto contado como presente, membro morto no grupo) foram todas pegas.
-Capturas novas (ainda não geradas): `personagens-indice` e
+Capturas novas (`scripts/capturar_telas.py`): `personagens-indice` e
 `personagens-aqui`.
 
 ## Grimório: o SRD fala inglês
@@ -3375,7 +3413,7 @@ fechar sem mudanças, abandonar, encerrada que não se mexe, chave sem acento
 barra lateral abrindo a tela nela, a encerrada na aba certa, marcar com a
 barra lateral acompanhando e o aviso ao fechar (e nenhum aviso sem mudanças),
 Falar com quem deu, o link para a ficha do personagem e o abandono com
-confirmação. Capturas novas (ainda não geradas): `missoes-ativas` e
+confirmação. Capturas novas (`scripts/capturar_telas.py`): `missoes-ativas` e
 `missoes-encerradas`.
 
 ## Tela de saque ("O Espólio")
@@ -3456,7 +3494,7 @@ justificativa), a ferramenta e o resumo do combate, e as rotas.
 carga prevista, moedas para uma pessoa, concluir com a mensagem ao mestre e o
 item na mochila, a pílula, e que o saque espera a ficha do herói fechar.
 `test_ficha_heroi_navegador.py` confere o mesmo para o descanso. Capturas
-novas (ainda não geradas): `saque-no-chao` e `saque-divisao`.
+novas (`scripts/capturar_telas.py`): `saque-no-chao` e `saque-divisao`.
 
 ## Tela de descanso ("A Fogueira")
 
@@ -4712,6 +4750,8 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── test_teste_pelo_decision.py  Teste de habilidade decidido sem dado
 │   ├── test_lugar_pelo_decision.py  Troca de lugar que a campanha não registrou
 │   ├── test_o_que_a_cena_deixa.py   Item que mudou de mão, lugar errado, quem está na cena, evento repetido
+│   ├── test_itens_proprios.py   Arma e consumível inventados, lidos da descrição
+│   ├── test_magia_bonus.py      Uma magia por turno, com exceção do truque
 │   ├── test_registro_sem_repeticao.py  Turno corrigido, lugar com parêntese e nome conhecido entram uma vez só
 │   ├── test_erros_de_ferramenta.py       Turno segue após ferramenta inventada ou quebrada
 │   └── legacy/            Suítes em formato de script (não coletadas)
@@ -4731,7 +4771,9 @@ o nome do pacote. Também não há variável de ambiente nova.
     ├── manifest.webmanifest  Manifesto do PWA
     ├── sw.js              Service worker (servido em /sw.js)
     ├── icons/             Ícones do PWA (192/512/maskable/apple-touch)
-    ├── css/style.css      Tema livro/tomo + tela de combate
+    ├── css/style.css      A base: estrutura das telas, formulários e combate
+    ├── css/tabuleiro*.css  O visual de mesa de tabuleiro, por cima da base
+    ├── css/temas.css      Os outros temas (gerado); animacoes.css, as animações
     └── js/
         ├── utils.js       authFetch, toast, dialog, temas, fontes, guia/PWA
         ├── auth.js        Login / cadastro / confirmação
@@ -4764,8 +4806,8 @@ export SUPABASE_SERVICE_KEY="..."        # Postgrest (servidor escreve campanhas
 export OLLAMA_API_BASE="http://localhost:11434"
 ```
 
-As chaves de **Gemini** e **DeepSeek** são fornecidas pelo usuário no menu
-(persistidas em `localStorage` e injetadas em `/api/session/start`).
+As chaves de **Gemini** e **DeepSeek** são fornecidas pelo jogador no menu e
+guardadas cifradas na conta dele (`rpg/chaves.py`).
 
 ### Dependências
 
@@ -4814,12 +4856,13 @@ services:
 ```
 
 As chaves do Supabase ficam nos *Environment* do Render. As chaves de
-Gemini/DeepSeek vêm do usuário (localStorage do navegador), não do servidor.
+Gemini/DeepSeek são de cada jogador, cifradas na conta, não do ambiente.
 
 ### Rodar testes
 
 ```bash
-pytest                    # suíte completa (110 testes)
+pytest                    # suíte completa (perto de 4 mil testes, cerca de 1 h)
+pytest -n 3 --dist loadfile   # a mesma, em paralelo (pytest-xdist)
 pytest -m "not slow"      # sem o fuzzer
 pytest tests/test_monster_attacks.py -v
 
@@ -4838,26 +4881,17 @@ fuzz cheio (10k combates) fica como passo manual antes de publicar.
 
 Documentadas honestamente, coisas que sei que poderiam estar melhores:
 
-- **Restrição de magia "Bônus + Ação"** (PHB: se lançar magia Bônus, sua
-  Ação só pode ser cantrip) **não está modelada**. Exige flag `is_cantrip`
-  nas habilidades. Default tolerante.
-- **Detecção de habilidades Bônus por nome** cobre ~12 padrões 5e
-  conhecidos. Habilidades caseiras com nomes incomuns ficam como Ação.
-  Fix futuro: campo `tipo_acao` explícito em `learn_ability`/`learn_spell`.
-- **Itens consumíveis genéricos** (pergaminhos, ácido, fogo alquímico) são
-  consumidos + logados, mas o efeito mecânico é narrado pela IA no recap
-  (não tem regra inline). Poções de cura têm regra mecânica direta.
-- **Reação só dispara na fuga.** A Reação existe na economia e o ataque de
-  oportunidade funciona, mas o único gatilho é sair do combate — sem
-  posicionamento no jogo, não há "afastar-se de um inimigo adjacente" para
-  detectar. Shield e Counterspell (reações *escolhidas* pelo jogador) ainda
-  não existem: exigem interromper o turno de outra criatura para perguntar.
-- **Arma customizada de jogador cai em 1d6.** `combat_action("attack")`
-  passa um dado padrão e conta com `_fetch_weapon_data` para corrigi-lo;
-  isso funciona para armas reais do SRD, mas uma arma inventada pela
-  narrativa ("Lâmina do Crepúsculo") não é encontrada e fica no fallback.
-  É a mesma classe de bug já corrigida do lado dos monstros, e o conserto é
-  o mesmo: gravar o dado na ficha em vez de redescobri-lo a cada golpe.
+- **A ação de uma habilidade caseira sai do nome.** A magia do SRD e a
+  característica de classe dizem o próprio custo (`_slot_da_habilidade`); uma
+  técnica inventada que seja ação bônus só é reconhecida se o nome lembrar uma
+  das conhecidas (`_ABILITY_BONUS_PATTERNS`). Sem isso, custa a Ação.
+- **Item inventado só faz o que a descrição diz.** O motor lê dela o dado da
+  arma e o efeito do consumível (`rpg/itens_proprios.py`). Sem descrição, a
+  arma vale pelo nome ("Katana" é uma espada longa) e o consumível fica
+  travado na tela, com o motivo. Bomba inventada acerta um alvo, não a zona.
+- **A regra de uma magia por turno vale na tela tática.** É lá que existe a
+  economia do turno; `use_ability` chamado pelo Mestre, fora dela, não a
+  confere.
 - **Tipo de dano em magia depende da descrição.** Ataques com arma e stat
   blocks de monstro têm o tipo resolvido com segurança; magias da ficha são
   lidas do texto ("3d6 dano de fogo"). Uma habilidade caseira com descrição
@@ -4871,21 +4905,19 @@ Documentadas honestamente, coisas que sei que poderiam estar melhores:
 - **Prata/adamante são detectados pelo NOME do item.** "espada prateada"
   fura a imunidade do lobisomem; "espada longa (revestida em prata)" não.
   Enquanto o inventário não tiver campo de material, é heurística de texto.
-- **Sub-features de arquétipo**, só as de efeito numérico claro têm hook no
-  motor (faixa de crítico, Golpe Divino, Resistência Dracônica, Estilo de
-  Combate). Manobras, reações e recursos de pool (Ki, Dado de Superioridade)
-  ficam como descrição que a IA-mestre arbitra; exigiriam um subsistema de
-  reações/recursos.
+- **Característica que depende da cena é do Mestre.** As de efeito numérico
+  têm regra no motor: crítico ampliado, Golpe Divino, estilos, ki, manobras
+  (`rpg/superioridade.py`), reações (`rpg/reacoes.py`) e as ações de classe e
+  de arquétipo (`rpg/resolucao.py`, `rpg/subclasses.py`). As outras aparecem no
+  cartão com o selo "o Mestre decide".
 - **Tokens em `localStorage`**, o XSS está mitigado (sanitização DOMPurify),
   mas a migração do refresh token para cookie `httpOnly` é um item pendente
   de endurecimento.
 - **`main.py` (CLI)** foi removido, o sistema só roda via servidor web.
 - **Multimodal**: a IA hoje só lê/escreve texto (sem imagens).
-- **Reset do `_active_by_user` em memória**: se o processo do servidor
-  reinicia, sessões ativas perdem o bind, o próximo request reconstrói o
-  contexto, mas a campanha "ativa" do usuário precisa de um `start_session`
-  novo. Em produção long-running isso não é problema; em dev com hot-reload
-  pode confundir.
+- **Sessão na memória do processo** (`_ACTIVE_BY_USER`, em `rpg/memory.py`):
+  se o servidor reinicia, quem estava jogando reabre a campanha pelo menu. Nada
+  se perde, porque cada turno termina gravado.
 
 ---
 

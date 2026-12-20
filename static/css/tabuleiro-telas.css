@@ -371,7 +371,6 @@ body.game-page #hro-frame .lcl-secao { margin: 0 0 10px; padding: 0; }
 body.game-page #hro-quem-bloco { margin: 0; }
 body.game-page #hro-quem p { margin: 0 0 9px; font-size: 15px; line-height: 1.45; color: var(--tb-tinta); }
 body.game-page #hro-quem p + p { color: var(--tb-tinta-2); }
-body.game-page .hro-relacao-linha { font-size: 14.5px; }
 body.game-page #hro-relacao .lcl-btn { width: 100%; margin-top: 8px; border: 1px solid var(--tb-roxo); background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); }
 .hro-grupo { display: flex; flex-direction: column; gap: 12px; }
 body.game-page .hro-quem-sel {

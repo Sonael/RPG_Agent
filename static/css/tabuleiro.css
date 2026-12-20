@@ -1,10 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
    TABULEIRO: o visual novo do jogo
 
-   Por enquanto vale no login e no menu (body.tabuleiro). O jogo continua no
-   livro (style.css) até as telas dele passarem para cá. Este arquivo vem
-   DEPOIS do style.css, que ainda desenha o wizard, o editor e os avisos: aqui
-   eles só trocam de paleta.
+   Vale em todas as páginas (body.tabuleiro). Vem DEPOIS do style.css, que é a
+   base: lá está a estrutura das telas, aqui a aparência que se vê.
 
    Nomes com prefixo tb-, para nunca esbarrar numa classe do livro.
    ═══════════════════════════════════════════════════════════════════ */

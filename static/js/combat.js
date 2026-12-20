@@ -1163,6 +1163,8 @@
     if (h.tipo_acao === 'acao' && eco.acao_usada) return 'ação já usada';
     // Sacerdote de Guerra, Rajada de Golpes: só depois da ação Atacar.
     if (h.exige_ataque && !eco.atacou) return 'ataque primeiro (ação Atacar)';
+    // Uma magia de ação bônus no turno: a outra só pode ser truque.
+    if (h.trava) return h.trava;
     return '';
   }
 
@@ -1507,7 +1509,7 @@
     abrirSeletor(
       `<div class="cbt-tgt-title">Preparar qual magia? <small>· gasta a mana agora</small></div>`
       + `<div class="cbt-picker-btns">`
-      + magias.map(h => `<button class="cbt-btn" ${h.custo_mana > (cur.mp || 0) ? 'disabled' : ''} `
+      + magias.map(h => `<button class="cbt-btn" ${h.custo_mana > (cur.mp || 0) || h.trava ? 'disabled' : ''} title="${esc(h.trava || '')}" `
           + `onclick="window.Combat._prepararMagiaEm('${jsNome(h.nome)}')">${esc(h.nome_exibido || h.nome)}`
           + `<small> · ${h.custo_mana || 0} mana</small></button>`).join('')
       + BOTAO_CANCELAR + `</div>`, false);

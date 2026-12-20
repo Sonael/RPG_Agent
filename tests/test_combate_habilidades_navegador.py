@@ -22,6 +22,7 @@ Depende do Playwright, que não está em requirements-dev.txt. Sem ele o arquivo
 """
 import copy
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -177,6 +178,25 @@ def test_detalhes_mostra_a_descricao_no_toque(celular):
     prosa = desc.locator("p").first.inner_text()
     assert len(prosa) > 30 and "Sem descrição" not in prosa, prosa
     assert cartao.locator(".cbt-hab-info").inner_text() == "Fechar"
+    assert not erros, erros[:3]
+
+
+def test_depois_da_palavra_curativa_so_truque(celular):
+    """Uma magia por turno: a tela trava a outra e diz por quê, sem gastar nada."""
+    pg, erros = celular()
+    antes = _mana(pg, "Helena")
+    _escolher(pg, "Palavra Curativa")
+    pg.click("#cbt-targets button:has-text('Natasha')")
+    pg.wait_for_timeout(1200)
+    assert _mana(pg, "Helena") == antes - 1
+    pg.click("#cbt-buttons button:has-text('Habilidade')")
+    guia = _cartao(pg, "Raio Guia")
+    assert guia.locator(".cbt-hab-usar").is_disabled()
+    assert "só truque" in guia.locator(".cbt-hab-trava").inner_text()
+    assert _cartao(pg, "Chama Sagrada").locator(".cbt-hab-usar").is_enabled()
+    guia.scroll_into_view_if_needed()
+    if os.environ.get("FOTO"):
+        pg.screenshot(path=os.environ["FOTO"])
     assert not erros, erros[:3]
 
 

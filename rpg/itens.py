@@ -233,7 +233,7 @@ def magico(nome: str) -> dict | None:
     if not achado:
         # "Peitoral de Adamante", "Espada Curta Língua de Fogo": o item
         # mágico feito daquela armadura ou arma.
-        for procura in (armadura, arma):
+        for procura in (armadura, arma_do_srd):
             dados = procura(base)
             if dados and dados.get("item_magico"):
                 e = dict(magicos()[dados["item_magico"]])
@@ -254,7 +254,7 @@ def magico(nome: str) -> dict | None:
     if achado and achado[1].get("categoria") == "municao":
         chave, campo = "ammunition-plus", ""
     else:
-        a = arma(base)
+        a = arma_do_srd(base)
         if a:
             chave, campo, alvo = "weapon-plus", "base_arma", a["chave"]
         else:
@@ -282,6 +282,17 @@ def _arma_de(entrada: dict, bonus: int, magica: dict | None) -> dict:
 
 
 def arma(nome: str) -> dict | None:
+    """
+    A arma com este nome, no formato de arma_do_srd: a do SRD ou a que a
+    história inventou, lida da descrição que ela tem na campanha aberta
+    (rpg/itens_proprios.py, que acrescenta `propria` e `estimada`). É por aqui
+    que o motor pergunta; o próprio compêndio usa arma_do_srd.
+    """
+    from rpg import itens_proprios
+    return itens_proprios.arma(nome, arma_do_srd(nome))
+
+
+def arma_do_srd(nome: str) -> dict | None:
     """
     A arma do SRD por trás deste nome, com o bônus mágico:
     {chave, nome, nome_srd, dado, tipo_dano, grupo, distancia, propriedades,
@@ -384,7 +395,7 @@ def peso_kg(nome: str) -> float | None:
     achado = _exato(base)
     if achado and float(achado[1].get("peso_kg") or 0) > 0:
         return float(achado[1]["peso_kg"])
-    for procura in (arma, armadura):
+    for procura in (arma_do_srd, armadura):
         dados = procura(nome)
         if dados and float(dados.get("peso_kg") or 0) > 0:
             return float(dados["peso_kg"])
@@ -395,7 +406,7 @@ def peso_kg(nome: str) -> float | None:
 
 def nome_em_ingles(nome: str) -> str:
     """O nome do SRD (em inglês, minúsculo) de uma arma, armadura ou item; '' se não há."""
-    for procura in (arma, armadura):
+    for procura in (arma_do_srd, armadura):
         dados = procura(nome)
         if dados:
             return dados["nome_srd"].lower()

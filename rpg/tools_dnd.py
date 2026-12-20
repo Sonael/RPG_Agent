@@ -9469,6 +9469,8 @@ def _proficiente_com_arma(char: dict, arma: str) -> bool:
     a = _itens.arma(arma)
     if not a:
         return True                        # arma fora do SRD: o mestre decide
+    if a.get("propria") and a["chave"] == "propria":
+        return True                        # nem a descrição diz que arma do SRD ela é
     profs = _ARMAS_DA_CLASSE[_classe_com_tabela(char)]
     if a["grupo"] in profs or a["chave"] in profs:
         return True
@@ -10219,7 +10221,11 @@ def add_item(char_name: str, item_name: str, quantity: int = 1, description: str
         quantity:    Quantidade a adicionar (padrão: 1). Com 0, só troca a
                      descrição de um item que o personagem já tem (o ferreiro
                      que tempera a lâmina).
-        description: Descrição das propriedades do item (opcional).
+        description: Descrição das propriedades do item (opcional). Num item
+                     INVENTADO, é dela que o motor tira a regra. Arma: o dado
+                     e o tipo ('1d10 cortante, versátil', 'conta como espada
+                     longa'). Consumível: o efeito ('arremessada, 2d6 de
+                     frio, CD 13 DES, metade no sucesso'; 'cura 2d4+2').
     """
     char = memory.campaign["characters"].get(memory.char_key(char_name))
     if not char:
@@ -10265,9 +10271,12 @@ def _conferir_item_novo(item_name: str, description: str = "", nivel: int = 1) -
     Devolve (item sem quantidade, aviso). O aviso começa com quebra de linha,
     como add_item sempre anexou.
     """
+    from rpg import itens_proprios as _itens_proprios
     visivel, verdadeiro = _separar_disfarce(item_name)
     item_dict: dict = {"nome": visivel, "descricao": description}
     warning = ""
+    arma_propria = (None if verdadeiro or _itens.arma_do_srd(item_name)
+                    else _itens_proprios.ler_arma(item_name, description))
 
     # Disfarçado: o que ele é fica guardado, e o grupo só vê o que vê.
     if verdadeiro:
@@ -10294,10 +10303,13 @@ def _conferir_item_novo(item_name: str, description: str = "", nivel: int = 1) -
         if not (description or "").strip() and item_dict["identificado"]:
             item_dict["descricao"] = _resumo_do_magico(srd_data)
     elif _precisa_de_conferencia(item_name, description):
+        # O dado e as propriedades são o que faz dela uma arma comum: "1d8
+        # cortante, versátil" não é regra inventada a balancear.
+        _regra = _itens_proprios.sem_o_golpe(description) if arma_propria else description
         # Fora do SRD: fica marcado. A marca é FATO, não julgamento — vale
         # tanto para um item de sabor quanto para um que mexe na regra.
         item_dict["custom"] = True
-        if _tem_efeito_mecanico(item_name, description):
+        if _tem_efeito_mecanico(item_name, _regra):
             # Este o motor vai cobrar: item inventado COM regra é o que
             # desequilibra a mesa sem ninguém perceber.
             item_dict["efeito_mecanico"] = True
@@ -10322,13 +10334,42 @@ def _conferir_item_novo(item_name: str, description: str = "", nivel: int = 1) -
                 f"justify_custom_item(). Sem isso não há como saber se "
                 f"é lembrança de família ou espada +3."
             )
-        else:
+        elif not arma_propria:
             warning = (
                 f"\n'{item_name}' não está no SRD — registrado como "
                 f"item próprio da sua campanha. Sem efeito mecânico "
                 f"declarado, então é sabor: nada a balancear."
             )
+    if not srd_data:
+        warning += _como_o_motor_usa(item_name, description, arma_propria)
     return item_dict, warning
+
+
+def _como_o_motor_usa(nome: str, descricao: str, arma: dict | None) -> str:
+    """
+    O que o motor leu de um item inventado (rpg/itens_proprios.py), para o
+    mestre corrigir na hora: o golpe seguinte sai com este número.
+    """
+    if arma:
+        tipo = _TIPO_DE_DANO_PT.get(arma["tipo_dano"], "")
+        como = f" (como {arma['parecida']})" if arma["parecida"] and arma["parecida"] != nome else ""
+        nota = f"\nNota: em combate '{nome}' causa {arma['dado']} {tipo}".rstrip() + como + "."
+        if arma["limitada"]:
+            nota += " O dado escrito passava do teto de uma arma (1d12 ou 2d6)."
+        elif arma["estimada"]:
+            nota += (" É um palpite pelo nome: para outro dado, escreva na descrição, por exemplo "
+                     "'1d10 cortante, versátil', ou 'conta como espada longa'.")
+        return nota
+    ficha = _efeito_de_item(nome, descricao)
+    if not ficha:
+        return ""
+    if ficha.get("proprio"):
+        return f"\nNota: em combate o motor aplica '{nome}' assim: {ficha['rotulo']}."
+    if ficha["efeito"] == "desconhecido":
+        return (f"\nNota: o motor ainda não sabe o que '{nome}' faz, e a tela o deixa travado. Escreva na "
+                f"descrição: 'arremessada, 2d6 de frio, CD 13 DES, metade no sucesso', 'cura 2d4+2', "
+                f"'quem falha fica Cego por 2 turnos'.")
+    return ""
 
 
 def justify_custom_item(char_name: str, item_name: str, reason: str) -> str:
@@ -11607,6 +11648,8 @@ def _uso_na_mochila(dono: dict, item: dict) -> dict | None:
     elif (dono.get("status") or "").lower() in ("inconsciente", "dormindo", "estabilizado"):
         uso.update(pode=False, motivo=(f"{dono.get('name', '')} está {dono.get('status')}: "
                                        f"outro do grupo precisa dar a poção pela mochila dele."))
+    elif efeito == "arremesso" and ficha.get("leitura"):
+        uso.update(pode=False, rotulo="Ler", motivo="Pergaminho contra um alvo: só em combate, pela tela tática.")
     elif efeito == "desconhecido":
         uso.update(pode=False, motivo=("O motor não conhece o efeito deste item. "
                                        "Descreva o uso no chat para o mestre resolver."))
@@ -11670,8 +11713,8 @@ def _usar_na_mochila(char: str, item_nome: str, alvo_nome: str = "") -> str:
             st["death_saves_falhas"] = 0
         quem = "bebeu" if recv is dono else f"deu a {recv['name']}"
         nota_teto = f" (teto {teto} pela exaustão)" if teto < int(st.get("vida_max", 0) or 0) else ""
-        msg = (f"{dono['name']} {quem} {slot_inv['nome']}: {n_d}d{sides} "
-               f"[{' + '.join(str(r) for r in rolls)}] +{bonus} = +{cura} PV "
+        msg = (f"{dono['name']} {quem} {slot_inv['nome']}: {_texto_da_rolagem(n_d, sides, rolls, bonus)} "
+               f"= +{cura} PV "
                f"• {recv['name']} {antes}→{depois}/{int(st.get('vida_max', 0) or 0)}{nota_teto}")
     elif ficha["efeito"] == "resistencia":
         tipo = ficha["tipo_dano"]
@@ -17490,14 +17533,62 @@ def _slot_da_habilidade(name: str, hab: dict | None = None, char: dict | None = 
     return "bonus" if _ability_action_type(name, hab) == "bonus" else "acao"
 
 
+# ── Magia como ação bônus ─────────────────────────────────────────────────
+# "Você não pode conjurar outra magia no mesmo turno, exceto um truque com
+# tempo de conjuração de uma ação" (SRD, Conjurando uma Magia). Sem isto o
+# clérigo curava com Palavra Curativa e soltava Espírito Guardião no mesmo
+# turno, duas magias com círculo por rodada. Vale nos dois sentidos, e
+# a ordem não importa: quem conjurou com a Ação não conjura mais com a bônus.
+
+def _magia_conjurada(hab: dict | None, char: dict | None) -> tuple[str, int] | None:
+    """(nome, círculo) quando usar esta habilidade É conjurar; None para o resto."""
+    if not isinstance(hab, dict):
+        return None
+    from rpg import resolucao
+    if resolucao.acao_de_classe(hab.get("nome", ""))[0] or resolucao.reuso_gratis(char or {}, hab):
+        return None                        # característica, ou a Arma Espiritual que já está em campo
+    m = _srd(hab)
+    if m:
+        return hab.get("nome", ""), int(m.get("nivel", 0) or 0)
+    return (hab.get("nome", ""), _nivel_da_magia(hab)) if _e_magia(hab) else None
+
+
+def _segunda_magia_do_turno(eco: dict, slot: str | None, magia: tuple[str, int] | None) -> str:
+    """Por que esta magia não sai neste turno, ou ''."""
+    if not magia:
+        return ""
+    if slot == "acao" and magia[1] > 0 and eco.get("magia_bonus"):
+        return f"já conjurou {eco['magia_bonus']} como ação bônus: com a Ação, só truque"
+    if slot == "bonus" and eco.get("magia_acao"):
+        return f"já conjurou {eco['magia_acao']} com a Ação: sem magia de ação bônus neste turno"
+    return ""
+
+
+def _anotar_magia_do_turno(eco: dict, slot: str | None, magia: tuple[str, int] | None) -> None:
+    if not magia:
+        return
+    if slot == "bonus":
+        eco["magia_bonus"] = magia[0]
+    elif slot == "acao" and magia[1] > 0:
+        eco["magia_acao"] = magia[0]
+
+
+def _trava_de_magia(ch: dict, hab: dict, slot: str) -> str:
+    """A mesma regra, para o botão da tela: só na vez de quem conjura."""
+    cs = memory.campaign.get("combat_state") or {}
+    if not cs.get("is_active") or memory.char_key(_combat_current_actor() or "") != memory.char_key(ch.get("name", "")):
+        return ""
+    return _segunda_magia_do_turno(cs.get("turn_economy") or {}, slot, _magia_conjurada(hab, ch))
+
+
 def _ability_action_type(name: str, hab: dict | None = None) -> str:
     """
     'bonus' se a habilidade é Ação Bônus pela regra 5e; senão 'acao'.
 
     Com `hab`, pergunta ao compêndio primeiro. A lista de nomes abaixo não
     conhecia Palavra Curativa nem Arma Espiritual — ações bônus no SRD —, e a
-    tela tática gastava a AÇÃO do turno inteira para usá-las. Reação continua
-    contando como ação: a economia de turno ainda não tem reação.
+    tela tática gastava a AÇÃO do turno inteira para usá-las. A magia de
+    reação (Escudo Arcano, Contramágica) não passa por aqui: rpg/reacoes.py.
     """
     srd = _srd(hab) if hab is not None else _srd({"nome": name})
     if srd is not None:
@@ -17952,9 +18043,11 @@ def _cargas_maximas(item: dict, uso: dict) -> int:
     return int(item.get("cargas_max") or uso.get("cargas") or 0)
 
 
-def _efeito_de_item(item_name: str) -> dict | None:
+def _efeito_de_item(item_name: str, descricao: str | None = None) -> dict | None:
     """
-    Ficha de combate de um item, ou None quando ele não é consumível.
+    Ficha de combate de um item, ou None quando ele não é consumível. O que o
+    motor não conhece pelo nome ele lê da descrição (rpg/itens_proprios.py);
+    sem `descricao`, vale a que o item tem na campanha.
 
     efeito: "cura" | "resistencia" | "antitoxina" | "arremesso" | "desconhecido"
     slot:   "acao" | "bonus"
@@ -17997,9 +18090,63 @@ def _efeito_de_item(item_name: str) -> dict | None:
     if _itens.comum(item_name):
         return None
 
+    from rpg import itens_proprios
+    proprio = itens_proprios.ler_consumivel(
+        item_name, itens_proprios.descricao_na_campanha(item_name) if descricao is None else descricao)
+    if proprio:
+        return proprio
+
     if any(kw in n for kw in (_norm_txt(k) for k in _CONSUMABLE_KEYWORDS)):
         return {"efeito": "desconhecido", "slot": "acao", "motivo": _MOTIVO_DESCONHECIDO}
     return None
+
+
+def _texto_da_rolagem(n: int, faces: int, rolls: list, bonus: int) -> str:
+    """'2d4: [1 + 3] +2', ou só o número quando o item não rola dado."""
+    if not n:
+        return str(bonus)
+    return f"{n}d{faces}: [{' + '.join(str(r) for r in rolls)}]" + (f" +{bonus}" if bonus else "")
+
+
+def _lancar_item_proprio(ator: dict, alvo: dict, nome: str, ficha: dict, tag: str) -> tuple[str, int, int]:
+    """
+    Um consumível da campanha contra um alvo: salvaguarda do atributo escrito,
+    dano (metade no sucesso, se a descrição diz) e condição.
+    Devolve (linha, dano, PV que sobraram).
+    """
+    st = alvo["sheet"]
+    cd = ficha.get("cd") or (_PERGAMINHO_CD_ATAQUE[1][0] if ficha.get("leitura") else _cd_de_arremesso(ator))
+    passou, texto_save = _rolar_salvaguarda(alvo, ficha["salvaguarda"], int(cd), contra=ficha["condicao"])
+    verbo = "leu" if ficha.get("leitura") else "arremessou"
+    linha = f"{ator['name']} {verbo} {nome} em {alvo['name']} [{tag}]: {texto_save} — " \
+            + ("passou" if passou else "falhou")
+    dano, hp = 0, int(st.get("vida_atual", 0) or 0)
+    n_d, faces, bonus = ficha["dado"]
+    if n_d and (not passou or ficha["metade"]):
+        rolls = [random.randint(1, faces) for _ in range(n_d)]
+        bruto = sum(rolls) + bonus
+        if passou:
+            bruto //= 2
+        res = _apply_damage(alvo, bruto, ficha["tipo_dano"], source_name=ator["name"], arma_magica=True)
+        dano, hp = res["dano"], res["hp_depois"]
+        pt = _TIPO_DANO_ITEM_PT.get(ficha["tipo_dano"], ficha["tipo_dano"])
+        linha += (f"{' (metade)' if passou else ''}: {n_d}d{faces} [{' + '.join(map(str, rolls))}] "
+                  f"= {dano} de {pt} • HP {res['hp_antes']}→{hp}/{int(st.get('vida_max', 0) or 0)}")
+        if res["notas"]:
+            linha += " (" + "; ".join(res["notas"]) + ")"
+        if hp == 0 and res["hp_antes"] > 0:
+            linha += _mark_at_zero_hp(alvo, ator["name"])
+    elif passou:
+        linha += ", sem efeito"
+    if ficha["condicao"] and not passou and hp > 0:
+        conds = st.setdefault("condicoes", [])
+        if not any(_norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c))
+                   == _norm_txt(ficha["condicao"]) for c in conds):
+            conds.append({"nome": ficha["condicao"], "duracao": ficha["duracao"], "por": ator["name"]})
+        prazo = ficha["duracao"]
+        linha += f" • {alvo['name']} está {ficha['condicao'].upper()}" \
+                 + (f" por {prazo} turno{'s' if prazo > 1 else ''}" if prazo else "")
+    return linha, dano, hp
 
 
 _PROFANOS = ("undead", "morto-vivo", "morto vivo", "mortos-vivos", "fiend", "infernal",
@@ -18839,7 +18986,10 @@ def _combatant_weapons(ch: dict) -> list[dict]:
 
 def _cartao_de_habilidade(h: dict, ch: dict, r: dict) -> dict:
     """O cartão de uma habilidade na tela tática (r: habilidade.resolver)."""
-    from rpg import resolucao as _resolucao_snap
+    from rpg import resolucao as _resolucao_snap, subclasses as _sub_snap
+    slot = _slot_da_habilidade(h.get("nome", ""), h, ch) or "livre"
+    if slot == "acao" and _sub_snap.conjuracao_rapida(ch, h):
+        slot = "bonus"                     # Metamagia Acelerada armada: o botão diz o que vai custar
     return {
         # `nome` é o da FICHA: é por ele que use_ability procura. O que a
         # tela mostra é `nome_exibido`, o nome oficial em português.
@@ -18859,7 +19009,9 @@ def _cartao_de_habilidade(h: dict, ch: dict, r: dict) -> dict:
         "concentracao": r["concentracao"],
         "reacao":       r["acao"] == "reacao",
         # "acao" | "bonus" | "livre" (Guiar Ataque, Ataque Imprudente).
-        "tipo_acao":    (_slot_da_habilidade(h.get("nome", ""), h, ch) or "livre"),
+        "tipo_acao":    slot,
+        # Por que a regra de uma magia por turno a trava agora ("" se não trava).
+        "trava":        _trava_de_magia(ch, h, slot),
         # O que acontece ao usar: motor | efeito | acao_de_classe |
         # narrativa (o Mestre decide). O cartão mostra o texto.
         "resolucao":    r["resolucao"],
@@ -18910,7 +19062,7 @@ def _magias_de_itens(ch: dict) -> list[dict]:
                 "nome": f"Maravilha [{it['nome']}]", "nome_exibido": f"Maravilha ({it['nome']})",
                 "descricao": uso.get("nota", ""), "resumo": "um efeito ao acaso, d100",
                 "dado": "", "efeito": "", "rotulo": "efeito ao acaso", "tipo_dano": "", "salvaguarda": "",
-                "area": "", "alvos": "um", "concentracao": False, "tipo_acao": "acao",
+                "area": "", "alvos": "um", "concentracao": False, "tipo_acao": "acao", "trava": "",
                 "resolucao": "motor", "resolucao_texto": "o motor rola o d100 da varinha",
                 "modos": [], "alvo_modo": "inimigo", "target_mode": "single", "alvos_por_modo": {},
                 "projeteis": False, "max_alvos": 1, "de_item": it["nome"],
@@ -18933,6 +19085,7 @@ def _magias_de_itens(ch: dict) -> list[dict]:
                 "nome": f"{m['nome']} [{it['nome']}]",
                 "nome_exibido": f"{m['nome']} ({it['nome']})",
                 "custo_mana": 0, "tipo_acao": "acao", "de_item": it["nome"],
+                "trava": _trava_de_magia(ch, {"nome": m["nome"]}, "acao"),
                 "usos": restam, "usos_max": (_cargas_maximas(it, uso) if uso["tipo"] == "cargas" else None),
                 "modos": ([{"id": f"c{c}", "texto": f"{c}º círculo: {k} carga{'s' if k > 1 else ''}", "alvo": ""}
                            for c, k in circulos] if len(circulos) > 1 else []),
@@ -19624,6 +19777,11 @@ def combat_action(action: str, actor: str = "", target: str = "",
 
         elif a == "ability" and _magia_de_item_no_nome(ability or ""):
             _magia_i, _item_i = _magia_de_item_no_nome(ability)
+            _conj_i = _magia_conjurada({"nome": _magia_i}, None)
+            _segunda = _segunda_magia_do_turno(eco, "acao", _conj_i)
+            if _segunda:
+                return {"ok": False, "message": f"Erro: {actor} {_segunda}. Nada foi gasto.",
+                        "snapshot": combat_snapshot()}
             err = _use_slot(eco, "acao")
             if err:
                 return {"ok": False, "message": err, "snapshot": combat_snapshot()}
@@ -19631,6 +19789,7 @@ def combat_action(action: str, actor: str = "", target: str = "",
             if msg.lstrip().startswith(("Erro:", "Aviso:")):
                 eco["acao_usada"] = False
                 return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
+            _anotar_magia_do_turno(eco, "acao", _conj_i)
 
         elif a == "ability":
             if not ability:
@@ -19684,6 +19843,13 @@ def combat_action(action: str, actor: str = "", target: str = "",
             _rapida = _sub_c.conjuracao_rapida(ch_pre, hab_pre) if (slot == "acao" and hab_pre) else ""
             if _rapida:
                 slot = "bonus"
+            # Antes de usar: a Arma Espiritual recém-conjurada já conta como
+            # em campo, e reatacar com ela não é conjurar.
+            _conj = _magia_conjurada(hab_pre, ch_pre)
+            _segunda = _segunda_magia_do_turno(eco, slot, _conj)
+            if _segunda:
+                return {"ok": False, "message": f"Erro: {actor} {_segunda}. Nada foi gasto.",
+                        "snapshot": combat_snapshot()}
             if slot:
                 err = _use_slot(eco, slot)
                 if err:
@@ -19698,6 +19864,7 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 if slot:
                     eco[slot + "_usada"] = False
                 return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
+            _anotar_magia_do_turno(eco, slot, _conj)
             if _rapida:
                 msg += _sub_c.consumir_rapida(ch_pre, _rapida)
             msg += _sub_c.lancar_gemea(actor, ability, (weapon or "").strip())
@@ -19807,12 +19974,11 @@ def combat_action(action: str, actor: str = "", target: str = "",
                     recv["status"] = "vivo"
                     st["death_saves_sucessos"] = 0
                     st["death_saves_falhas"]   = 0
-                detail = " + ".join(str(r) for r in rolls)
                 nota_teto = f" (teto {teto} pela exaustão)" if teto < hp_max else ""
                 _log_combat_event(
                     "item_heal", actor, recv["name"],
                     msg=(f"{actor} usou {slot_inv['nome']} em {recv['name']} "
-                         f"[{tag_eco}]: {n_d}d{sides}: [{detail}] +{bonus} = "
+                         f"[{tag_eco}]: {_texto_da_rolagem(n_d, sides, rolls, bonus)} = "
                          f"{heal} cura • HP {hp_antes}→{hp_depois}/{hp_max}{nota_teto}"),
                     item=slot_inv["nome"], rolls=list(rolls), heal=heal,
                     hp=hp_depois, hp_max=hp_max, slot=slot,
@@ -19843,6 +20009,12 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 msg = (f"{actor} tomou {slot_inv['nome']} [{tag_eco}]: vantagem em "
                        f"salvaguardas contra Envenenado até o fim do combate.")
                 _log_combat_event("item_buff", actor, actor, msg=msg, item=slot_inv["nome"], slot=slot)
+
+            elif ficha.get("proprio"):
+                linha, _dano_p, _hp_p = _lancar_item_proprio(ch, recv, slot_inv["nome"], ficha, tag_eco)
+                _log_combat_event("item_attack", actor, recv["name"], msg=linha,
+                                  item=slot_inv["nome"], slot=slot, dano=_dano_p, hp=_hp_p)
+                msg = linha + "."
 
             else:   # arremesso
                 cd = _cd_de_arremesso(ch)
@@ -20037,6 +20209,16 @@ def combat_action(action: str, actor: str = "", target: str = "",
             # Ajudar, Esconder-se, Agarrar, Escapar, Empurrar, Preparar: todas
             # gastam a Ação (rpg/manobras.py).
             from rpg import manobras as _manobras
+            # Preparar uma magia é conjurá-la agora e segurar o efeito (SRD).
+            _conj_p = None
+            if a == "ready" and (weapon or "").strip().startswith("magia:"):
+                _nome_p = _norm_txt((weapon or "").strip()[6:])
+                _conj_p = _magia_conjurada(next((h for h in ch_ator.get("habilidades") or [] if isinstance(h, dict)
+                                                 and _norm_txt(h.get("nome", "")) == _nome_p), None), ch_ator)
+                _segunda = _segunda_magia_do_turno(eco, "acao", _conj_p)
+                if _segunda:
+                    return {"ok": False, "message": f"Erro: {actor} {_segunda}. Nada foi gasto.",
+                            "snapshot": combat_snapshot()}
             err = _use_slot(eco, "acao")
             if err:
                 return {"ok": False, "message": err, "snapshot": combat_snapshot()}
@@ -20058,6 +20240,7 @@ def combat_action(action: str, actor: str = "", target: str = "",
             if msg.startswith(("Erro:", "Aviso:")):
                 eco["acao_usada"] = False
                 return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
+            _anotar_magia_do_turno(eco, "acao", _conj_p)
             _log_combat_event(a, actor, alvo_m, msg=msg.split("\n")[0])
 
         elif a == "flee":
