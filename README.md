@@ -2091,6 +2091,30 @@ Com o teclado aberto a barra de baixo sai (classe `teclado-aberto` no
 a altura cheia nessa largura. A barra de endereço sozinha não passa do limite,
 e o foco que o jogo dá ao campo ao abrir, sem teclado, também não.
 
+### O botão de voltar do aparelho
+
+Toda tela do jogo (mapa, Mochila, combate, avisos) é uma camada por cima da
+mesma página. O navegador não sabia delas, e o "voltar" do Android, ou o gesto
+do iPhone, saía da partida para o menu quando a pessoa só queria fechar o mapa.
+
+`static/js/voltar.js` dá uma entrada do histórico a cada camada aberta e fecha
+a de cima quando alguém volta, pelo mesmo caminho do ✕ dela. As telas não
+precisam avisar nada: ele observa quais `#*-overlay` estão sem a classe
+`hidden`, mais a gaveta, a engrenagem, o aviso de nível e o bilhete de
+habilidade.
+
+- Fechar pelo ✕ tira a entrada: o próximo voltar não fica sem efeito.
+- Sem nada aberto, voltar continua saindo da partida.
+- Numa pergunta, voltar é desistir (o mesmo que Cancelar).
+- No combate, voltar desiste primeiro da escolha de alvo ou de magia; depois
+  fecha a tela, e a luta fica pausada, como no ✕.
+- Em Nova campanha e Editar campanha, voltar recua um passo por vez.
+
+Tela nova com id terminado em `-overlay` já entra sozinha, desde que o ✕ dela
+use uma das classes da lista `XIS` ou tenha função em `FECHAR`.
+`test_voltar_navegador.py` abre cada tela das duas páginas e reprova a que não
+fechar.
+
 ### Testes
 
 `test_barra_navegador.py` (20) confere a linha de onde, capítulo e hora (lado

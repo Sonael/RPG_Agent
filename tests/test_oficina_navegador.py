@@ -127,6 +127,7 @@ def test_importar_confere_o_json_antes_do_nome(abrir):  # noqa: F811
 
 def test_o_editor_do_jogo_tem_o_tamanho_do_que_edita(abrir):  # noqa: F811
     pg, erros = abrir("/game.html", "desligadas")
+    pg.wait_for_function("() => window._lastMem && window._lastMem.locations", timeout=15000)
     pg.evaluate("() => openEditModal('location', 'oakhaven', window._lastMem.locations[0])")
     caixa = pg.locator("#edit-overlay .edit-box").bounding_box()
     assert caixa["width"] < 1000 and caixa["height"] < 860, caixa
