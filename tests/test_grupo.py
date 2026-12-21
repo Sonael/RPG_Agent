@@ -169,7 +169,7 @@ def test_condicoes_concentracao_e_caido(trio):
     memory.campaign["characters"]["lyra"]["sheet"]["vida_atual"] = 0
     snap = grupo.group_snapshot()
     thorn = _heroi(snap, "Thorn")
-    assert thorn["condicoes"] == [{"nome": "envenenado", "duracao": 2}]
+    assert [(c["nome"], c["duracao"]) for c in thorn["condicoes"]] == [("envenenado", 2)]
     assert thorn["concentracao"] == "Bênção"
     lyra = _heroi(snap, "Lyra")
     assert lyra["precisa"][0] == "caído" and lyra["testes_de_morte"] is not None

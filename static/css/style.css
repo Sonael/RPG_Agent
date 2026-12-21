@@ -1815,9 +1815,10 @@ body.combat-on { overflow: hidden; }
     border-bottom: 1px solid var(--cbt-linha, #e6ded2);
   }
   .cbt-ultimo {
-    display: block; margin-bottom: var(--esp-2);
+    margin-bottom: var(--esp-2);
     font-size: 0.74rem; font-style: italic; color: var(--cbt-muted);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    /* Três linhas: em uma só, "3 raios = 11 • Cultista: 2 raios, nenhum a..." cortava quem levou o quê. */
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
   }
   .cbt-ultimo:empty { display: none; }
   .cbt-economy { gap: var(--esp-1); margin-bottom: var(--esp-2); }
@@ -1828,7 +1829,8 @@ body.combat-on { overflow: hidden; }
     font-size: 0.76rem; line-height: 1.15; text-align: center;
   }
   .cbt-btn-grid .cbt-btn.cbt-primary { grid-column: span var(--cbt-span, 4); }
-  .cbt-picker { max-height: none; margin-top: var(--esp-2); padding: var(--esp-2); }
+  /* Quem rola aqui é o painel: com overflow próprio, a lista dos raios não grudava. */
+  .cbt-picker { max-height: none; overflow: visible; margin-top: var(--esp-2); padding: var(--esp-2); }
   .cbt-picker-btns .cbt-btn { min-height: 40px; }
   .cbt-hab-lista { grid-template-columns: 1fr; }
   /* O painel de fim precisa cobrir a barra fixa. */

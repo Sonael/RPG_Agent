@@ -636,6 +636,29 @@ window.tensoesDaPessoa = tensoesDaPessoa;
 window.alternarChaveVisivel = alternarCampoSecreto;
 window.alternarSenhaVisivel = alternarCampoSecreto;
 
+// Abre a partida no servidor e guarda o que o game.html vai ler. Quem chama
+// decide como ir para lá (o menu mergulha na peça; a missão rápida recarrega).
+async function abrirSessao(campanha, modelo) {
+  const res = await authFetch(`${API}/api/session/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ campaign: campanha, model: modelo, campaign_type: 'fantasia', is_new: false, story_mode: 'existing', story_input: '', genre: '' }),
+  });
+  const d = await res.json();
+  if (!d.ok) throw new Error(d.error || 'Erro ao iniciar sessão');
+  localStorage.setItem('rpg_session', JSON.stringify({
+    campaign: d.campaign, model: d.model_label, model_id: d.model_id,
+    campaign_type: d.campaign_type || 'fantasia', dnd_mode: !!d.dnd_mode,
+    has_history: d.has_history, opening: d.opening,
+    campaign_config: d.campaign_config || null, model_limits: d.model_limits,
+    conversation_history: d.conversation_history || [],
+    // Sem isto a conversa antiga (antes das últimas 200 falas) não tinha como
+    // ser pedida: o botão dela nunca aparecia.
+    historico_comeca_em: d.historico_comeca_em || 0,
+  }));
+  return d;
+}
+
 function showAlert(title, msg, type = 'info') {
   return new Promise(r => { _dlgResolve = r; _openDlg(title, msg, type, [{label:'OK', primary:true, value:true}]); });
 }
@@ -1861,4 +1884,18 @@ window.guardando = function (botao, texto) {
     botao.removeAttribute('aria-busy');
     botao.innerHTML = antes;
   };
+};
+
+// ── O que uma condição faz ─────────────────────────────────────────
+// "Envenenado (10t)" não dizia o que muda nem quando passa. Recebe o que o
+// servidor manda ({nome, duracao, faz, prazo}) e devolve uma frase.
+window.condicaoCurta = function (c) {   // onde só cabe o nome e quando passa
+  const nome = String((c && c.nome) || c || '');
+  const quando = c && c.duracao && c.prazo ? ` (${c.prazo.replace(/^mais /, '')})` : '';
+  return nome.charAt(0).toUpperCase() + nome.slice(1) + quando;
+};
+window.explicarCondicao = function (c) {
+  const nome = String((c && c.nome) || c || '');
+  const partes = [c && c.faz, c && c.prazo && (c.duracao ? `passa em ${c.prazo.replace(/^mais /, '')}` : c.prazo)].filter(Boolean);
+  return nome.charAt(0).toUpperCase() + nome.slice(1) + (partes.length ? `: ${partes.join('; ')}` : '');
 };

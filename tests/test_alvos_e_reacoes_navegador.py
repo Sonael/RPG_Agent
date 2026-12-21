@@ -350,18 +350,21 @@ def test_misseis_magicos_dois_dardos_no_mesmo_alvo(tela):
         {"nome": "Magic Missile", "dado": "", "custo_mana": 2, "descricao": "", "nivel_magia": 1})
     pg, erros = abrir(estado, "O que fará Helena")
     _escolher(pg, "Mísseis Mágicos")
-    pg.wait_for_selector("#cbt-targets .cbt-tgt-title:has-text('até 3 alvos')")
+    pg.wait_for_selector("#cbt-targets .cbt-tgt-title:has-text('3 dardos')")
     pg.click("#cbt-targets button.cbt-btn:has-text('Cultista')")
     pg.click("#cbt-targets button.cbt-btn:has-text('Cultista')")
-    assert "×2" in pg.inner_text("#cbt-targets button.cbt-btn:has-text('Cultista')")
+    assert "2 dardos" in pg.inner_text("#cbt-targets button.cbt-btn:has-text('Cultista')")
+    # Um por um, onde cada dardo vai, e o que falta marcar.
+    assert pg.locator(".cbt-raios li").all_inner_texts() == ["Dardo 1 Cultista", "Dardo 2 Cultista", "Dardo 3 toque num alvo, ou vai em Cultista"]
+    assert pg.get_attribute('.cbt-card[data-nome="Cultista"]', "data-raios") == "2"      # no campo também
     pg.click("#cbt-targets button:has-text('Desfazer o último')")
     pg.click("#cbt-targets button.cbt-btn:has-text('Cultista')")
     pg.click("#cbt-targets button.cbt-btn:has-text('Acólito')")
-    assert "3/3 dardos" in pg.inner_text("#cbt-targets button:has-text('Confirmar')")
+    assert "3 de 3" in pg.inner_text("#cbt-targets button:has-text('Confirmar')")
     pg.click("#cbt-targets button:has-text('Confirmar')")
     pg.wait_for_function("() => !document.querySelector('#cbt-targets:not(.hidden) .cbt-tgt-title')", timeout=8000)
     log = " | ".join(e.get("msg", "") for e in _motor(pg)["log"])
-    assert "Magic Missile em Cultista, Cultista, Acólito" in log, log[-300:]
+    assert "Cultista: 2 dardos" in log and "Acólito: 1 dardo," in log, log[-300:]
     assert not erros, erros[:3]
 
 

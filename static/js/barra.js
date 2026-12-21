@@ -261,8 +261,8 @@
     else if (h.vida.atual === 0) marcas.push('<span class="sb-marca sb-marca-perigo">caído</span>');
     const conds = h.condicoes || [];
     if (conds.length) {
-      const nomes = conds.map(c => maiuscula(c.nome) + (c.duracao ? ` (${c.duracao}t)` : ''));
-      marcas.push(`<span class="sb-marca sb-marca-perigo" title="${esc(nomes.join(', '))}">`
+      const nomes = conds.map(c => window.explicarCondicao(c));
+      marcas.push(`<span class="sb-marca sb-marca-perigo" title="${esc(nomes.join('\n'))}">`
         + `${esc(maiuscula(conds[0].nome))}${conds.length > 1 ? ` +${conds.length - 1}` : ''}</span>`);
     }
     if (h.carga && h.carga.estado !== 'livre') {
@@ -421,14 +421,17 @@
     const m = missaoPrincipal();
     botao.classList.toggle('hidden', !m);
     if (!m) { botao.innerHTML = ''; return; }
-    const objs = m.objetivos || [];
+    // Na missão rápida contam as etapas: os objetivos das próximas ainda não
+    // estão na lista, e "1 de 1" pareceria o fim.
+    const r = m.rapida ? _mem.rapida : null;
+    const objs = r ? Array.from({ length: r.total }, (_, i) => ({ feito: i < r.etapa - 1 || r.fim === 'vitoria' || r.fim === 'custo' })) : m.objetivos || [];
     const feitos = objs.filter(o => o.feito).length;
-    const proximo = objs.find(o => !o.feito && o.texto);
+    const proximo = (m.objetivos || []).find(o => !o.feito && !o.falhou && o.texto && !o.opcional);
     const pct = objs.length ? Math.round((feitos / objs.length) * 100) : 0;
     botao.dataset.titulo = m.titulo || '';
     botao.title = `Abrir a missão: ${m.titulo || ''}`;
     botao.innerHTML = `
-      <span class="sb-missao-rotulo">${svg(ICONES.missoes, 16)} ${esc(maiuscula(window.nomeDaTela ? window.nomeDaTela('uma_missao', 'missão') : 'missão'))}</span>
+      <span class="sb-missao-rotulo">${svg(ICONES.missoes, 16)} ${esc(r ? `Missão rápida, etapa ${r.etapa}` : maiuscula(window.nomeDaTela ? window.nomeDaTela('uma_missao', 'missão') : 'missão'))}</span>
       <span class="sb-missao-titulo">${esc(m.titulo || '')}</span>
       ${proximo ? `<span class="sb-missao-passo">${esc(proximo.texto)}</span>` : ''}
       ${objs.length ? `<span class="sb-missao-progresso">${objs.length <= 6

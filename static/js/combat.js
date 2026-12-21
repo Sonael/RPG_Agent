@@ -80,6 +80,7 @@
               <div id="cbt-quem-linha" class="cbt-quem-linha"></div>
               <div id="cbt-ultimo" class="cbt-ultimo"></div>
               <div id="cbt-prompt" class="cbt-economy"></div>
+              <div id="cbt-recusa" class="cbt-recusa hidden" role="status"></div>
             </div>
             <div id="cbt-buttons" class="cbt-btn-grid"></div>
             <div id="cbt-targets" class="cbt-picker hidden"></div>
@@ -623,7 +624,8 @@
     // Ataque Extra: golpes da mesma ação Atacar que ainda faltam.
     const golpes    = Number(eco.ataques_restantes || 0);
     promptEl.innerHTML =
-      slot('Ação', acaoUsed, acaoUsed ? 'Ação já usada neste turno' : 'Ação disponível')
+      slot(eco.acao_extra && !acaoUsed ? '2 Ações' : 'Ação', acaoUsed, acaoUsed ? 'Ação já usada neste turno'
+        : eco.acao_extra ? 'Duas Ações neste turno (Surto de Ação)' : 'Ação disponível')
       + slot('Bônus', bonusUsed, bonusUsed ? 'Ação bônus já usada neste turno' : 'Ação bônus disponível')
       + (temZonas ? slot('Movimento', moveUsed, moveUsed
              ? 'Já se moveu neste turno'
@@ -761,6 +763,7 @@
     document.querySelectorAll('#combat-overlay .cbt-card[data-nome]').forEach(el => {
       const n = el.dataset.nome;
       const estado = alvos[n];
+      delete el.dataset.raios;
       el.classList.toggle('cbt-alvejavel', !!estado && estado !== 'fora' && estado !== 'sem_efeito');
       el.classList.toggle('cbt-inalcancavel', estado === 'fora' || estado === 'sem_efeito');
       el.classList.toggle('cbt-na-area', !!area[n]);
@@ -793,7 +796,7 @@
       el.insertAdjacentHTML('beforeend',
         `<span class="cbt-zona-convite" aria-hidden="true">${cur ? window.Mesa.rosto(cur.name) : ''}`
         + `<span class="cbt-convite-longo">Ir para ${esc(o.z)}${o.dash ? '<small> · Disparada, gasta a Ação</small>' : ''}</span>`
-        + `<span class="cbt-convite-curto">${o.dash ? 'Disparada' : 'Ir até lá'}</span></span>`);
+        + `<span class="cbt-convite-curto">${o.dash ? 'Gasta a Ação' : 'Ir até lá'}</span></span>`);
     });
   }
 
@@ -874,12 +877,32 @@
     const dardos = !!(h && h.projeteis);
     const quantos = (n) => (_pick.sel || []).filter(x => x === n).length;
     const sel = maxN > 1 ? _pick.sel : [];
+    // Raio Ardente solta raios; Mísseis Mágicos, dardos. O mesmo alvo pode levar
+    // vários, e a lista diz um por um onde cada um vai: dois nomes acesos para
+    // três raios faziam parecer que um não tinha sido marcado.
+    const proj = dardos ? (h.projetil || 'dardo') : '';
+    const lista = dardos && maxN > 1
+      ? `<ol class="cbt-raios" aria-live="polite" aria-label="Onde vai cada ${esc(proj)}">`
+        + Array.from({ length: maxN }, (_, i) => `<li class="${sel[i] ? 'cbt-raio-posto' : ''}">`
+          + `<b>${esc(maiusculo(proj))} ${i + 1}</b> ${sel[i] ? esc(sel[i])
+            : (sel.length ? `toque num alvo, ou vai em ${esc(sel[i % sel.length])}` : 'toque num alvo')}</li>`).join('')
+        + `</ol>` : '';
+    // Nos raios, Confirmar fica junto da lista: embaixo dos círculos e dos nomes
+    // ele saía da vista na tela do computador.
+    const acoesDaEscolha = ''
+      + (maxN > 1 && dardos && sel.length
+          ? `<button class="cbt-btn" onclick="window.Combat._desfazerAlvo()">Desfazer o último</button>` : '')
+      + (maxN > 1
+          ? `<button class="cbt-btn cbt-primary" ${sel.length ? '' : 'disabled'} onclick="window.Combat._confirmarAlvos()">`
+            + (dardos ? `Confirmar (${sel.length} de ${maxN})` : `Confirmar (${sel.length}/${maxN})`) + `</button>` : '');
     const html =
-      `<div class="cbt-tgt-title">${titulo}${maxN > 1 ? ` <small>· até ${maxN} alvos</small>` : ''}</div>`
+      `<div class="cbt-tgt-title">${titulo}${maxN > 1 ? ` <small>· ${dardos ? `${maxN} ${esc(proj)}s` : `até ${maxN} alvos`}</small>` : ''}</div>`
       + (h && h.resumo ? `<div class="cbt-tgt-resumo">${esc(h.resumo)}</div>` : '')
+      + (lista ? `<div class="cbt-raios-topo">${lista}<div class="cbt-picker-btns cbt-raios-acoes">${acoesDaEscolha}</div></div>` : '')
       + chips
       + `<div class="cbt-tgt-dica">${maxN > 1
-          ? `Toque para marcar até ${maxN} alvos e confirme.`
+          ? (dardos ? `Cada toque manda um ${esc(proj)}. Toque de novo no mesmo alvo para mandar outro nele.`
+                    : `Toque para marcar até ${maxN} alvos e confirme.`)
           : 'Toque no combatente ou escolha abaixo.'}</div>`
       + `<div class="cbt-picker-btns">`
       + live.map(c => {
@@ -894,7 +917,7 @@
           const quem = c.name === (cur && cur.name) ? ' (em si)' : '';
           const marcado = sel.includes(c.name);
           const vezes = dardos ? quantos(c.name) : 0;
-          const nVezes = vezes > 1 ? ` <small>×${vezes}</small>` : '';
+          const nVezes = vezes ? ` <span class="cbt-vezes">${vezes} ${esc(proj)}${vezes > 1 ? 's' : ''}</span>` : '';
           return `<button class="cbt-btn ${comOGrupo(c) ? 'cbt-alvo-aliado' : 'cbt-alvo-inimigo'}${fora ? ' cbt-fora' : ''}${marcado ? ' cbt-selecionado' : ''}" ${fora ? 'disabled' : ''}${dica} `
             + (maxN > 1 ? `aria-pressed="${marcado ? 'true' : 'false'}" data-vezes="${vezes}" ` : '')
             + `onclick="window.Combat._target('${jsNome(c.name)}')">${esc(c.name)}${quem}${nVezes}`
@@ -902,16 +925,19 @@
         }).join('')
       + (_pick.permiteNenhum
           ? `<button class="cbt-btn" onclick="window.Combat._target('')">O primeiro que chegar</button>` : '')
-      + (maxN > 1 && dardos && sel.length
-          ? `<button class="cbt-btn" onclick="window.Combat._desfazerAlvo()">Desfazer o último</button>` : '')
-      + (maxN > 1
-          ? `<button class="cbt-btn cbt-primary" ${sel.length ? '' : 'disabled'} onclick="window.Combat._confirmarAlvos()">`
-            + `Confirmar (${sel.length}/${maxN}${dardos ? ' dardos' : ''})</button>` : '')
+      + (dardos && maxN > 1 ? '' : acoesDaEscolha)
       + BOTAO_CANCELAR
       + `</div>`;
     abrirSeletor(html, false);
     marcarLinhas(estados, {});
+    // O peão mostra quantos raios vão nele: quem joga tocando no campo não olha a lista.
+    if (dardos && maxN > 1) document.querySelectorAll('#combat-overlay .cbt-card[data-nome]').forEach(el => {
+      const n = quantos(el.dataset.nome);
+      if (n) el.dataset.raios = n;
+    });
   }
+
+  function maiusculo(t) { return String(t).charAt(0).toUpperCase() + String(t).slice(1); }
 
   function _desfazerAlvo() {
     if (!_pick || !(_pick.sel || []).length) return;
@@ -1090,21 +1116,35 @@
     } catch (_) { /* silencioso — tenta de novo no próximo refreshMemory */ }
   }
 
+  // Por que a última ação não valeu. O aviso do canto some em segundos, e quem
+  // olhava o campo achava que o botão não fazia nada: aqui a razão fica escrita
+  // no painel até a próxima ação.
+  function mostrarRecusa(texto) {
+    const el = document.getElementById('cbt-recusa');
+    if (!el) return;
+    el.textContent = texto || '';
+    el.classList.toggle('hidden', !texto);
+    acompanharAlturaDaBarra();
+  }
+
   async function act(payload) {
     if (_busy) return;
     _busy = true;
     clearTimeout(_autoTimer);
+    mostrarRecusa('');
     try {
       renderActionBar(_last || {});
       const res = await doAction(payload);
+      let recusa = '';
       if (res && !res.ok && res.message) {
         // O motor escreve em markdown para o chat; no aviso os ** apareceriam.
-        const first = String(res.message).split('\n')[0].replace(/\*\*/g, '').slice(0, 160);
-        if (window.showToast) window.showToast(first);
+        recusa = String(res.message).split('\n')[0].replace(/\*\*/g, '').slice(0, 200);
+        if (window.showToast) window.showToast(recusa);
       }
       _busy = false;
       if (res && res.snapshot) await refresh(res.snapshot);
       else await sync();
+      mostrarRecusa(recusa);
     } catch (e) {
       _busy = false;
       if (window.showToast) window.showToast('Falha de conexão no combate.');
@@ -1330,7 +1370,7 @@
             const risco = o.risco.length ? ` <small>· ${esc(o.risco.join(', '))}</small>` : '';
             return `<button class="cbt-btn" onclick="window.Combat._mover('${jsNome(o.z)}',${dash})">`
                  + `${esc(o.z)}${risco}`
-                 + (dash ? ` <em class="cbt-eco-tag eco-acao">Disparada</em>` : '')
+                 + (dash ? ` <em class="cbt-eco-tag eco-acao">gasta a Ação</em>` : '')
                  + `</button>`;
           }).join('')
         + BOTAO_CANCELAR
@@ -1718,9 +1758,27 @@
     if (pill) pill.classList.add('hidden');
     sync();   // reabre e re-renderiza o estado atual
   }
-  function _mover(zona, dash) {
+  // Duas zonas custam a Ação do turno. A etiqueta pequena na zona não bastava:
+  // o jogador foi para o fundo do celeiro, e só depois viu que não atacava mais.
+  function perguntarDisparada(cur, zona) {
+    const zonas = (_last || {}).zonas || [];
+    const i = zonas.indexOf(cur.zona), j = zonas.indexOf(zona);
+    const eco = (_last || {}).turn_economy || {};
+    const antes = i >= 0 && j >= 0 && !eco.movimento_usado ? zonas[j > i ? j - 1 : j + 1] : '';
+    const parar = antes && antes !== cur.zona ? antes : '';
+    abrirSeletor(
+      `<div class="cbt-tgt-title">Ir até ${esc(zona)} gasta a sua Ação</div>`
+      + `<div class="cbt-tgt-dica">O movimento do turno alcança uma zona. A outra é a Disparada, e ${esc(cur.name)} não ataca nem conjura com a Ação neste turno.</div>`
+      + `<div class="cbt-picker-btns">`
+      + (parar ? `<button class="cbt-btn cbt-primary" onclick="window.Combat._mover('${jsNome(parar)}',false)">Parar em ${esc(parar)} e guardar a Ação</button>` : '')
+      + `<button class="cbt-btn" onclick="window.Combat._mover('${jsNome(zona)}',true,true)">Ir até ${esc(zona)} <em class="cbt-eco-tag eco-acao">gasta a Ação</em></button>`
+      + BOTAO_CANCELAR + `</div>`, false);
+  }
+
+  function _mover(zona, dash, certeza) {
     const cur = (_last && (_last.combatants || []).find(c => c.is_current)) || null;
     if (!cur) return;
+    if (dash && !certeza) { perguntarDisparada(cur, zona); return; }
     _cancel();
     // O "dash" viaja em `weapon` porque esse campo ja e o qualificador da
     // intencao no dispatcher (e ele que leva a arma no ataque).

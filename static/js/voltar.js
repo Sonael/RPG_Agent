@@ -26,6 +26,8 @@
     'wizard-overlay': () => chamar('closeWizard'),
     'import-overlay': () => chamar('closeImportModal'),
     'mestre-overlay': () => chamar('fecharMestre'),
+    'rapida-overlay':     () => window.Rapida?.fechar(),
+    'rapida-fim-overlay': () => window.Rapida?.fecharFim(),
     // Com o resultado na tela, é o "Apenas fechar"; no meio da luta, o ✕.
     'combat-overlay': () => (aVista('cbt-end-overlay') ? window.Combat?._closeOnly() : window.Combat?._dismiss()),
   };
@@ -40,8 +42,9 @@
   const passo = {
     'wizard-overlay': () => (typeof wzStep === 'number' ? wzStep : 1),
     'edit-overlay':   () => (typeof edStep === 'number' ? edStep : 1),
+    'rapida-overlay': () => window.Rapida?.passo() || 1,
   };
-  const voltarPasso = { 'wizard-overlay': 'wizardBack', 'edit-overlay': 'editBack' };
+  const voltarPasso = { 'wizard-overlay': 'wizardBack', 'edit-overlay': 'editBack', 'rapida-overlay': 'voltarDaMissaoRapida' };
 
   // As camadas abertas agora, da de baixo para a de cima: { id, fechar }.
   function abertas() {

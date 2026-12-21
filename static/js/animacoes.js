@@ -468,6 +468,8 @@ const Anim = (() => {
     'edit-overlay':       { gesto: 'ergue', itens: '.of-hex, .of-regra, .of-fileira > .of-painel, .of-col > .of-painel, .of-relogio' },
     'import-overlay':     { gesto: 'desenrola', itens: '.of-hex, .of-casa' },
     'mestre-overlay':     { gesto: 'ergue', itens: '' },
+    'rapida-overlay':     { gesto: 'ergue', itens: '.mr-missao, .mr-mini' },
+    'rapida-fim-overlay': { gesto: 'mural', itens: '.mr-nums > *, .mr-quem' },
     'guide-overlay':      { gesto: 'mural', itens: '.guide-casa, .guide-sec' },
     'dialog-overlay':     { gesto: 'carimbo', itens: '', festa: avisoCaiu },
   };

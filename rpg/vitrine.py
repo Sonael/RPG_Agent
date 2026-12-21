@@ -9,7 +9,7 @@ com a vida de cada um, a missão em andamento e o último acontecimento.
 Só leitura, e tolerante: a campanha pode ser antiga, importada ou escrita à
 mão, e um campo torto não pode derrubar o menu inteiro.
 """
-from rpg import memory
+from rpg import memory, rapida
 
 MAX_NO_GRUPO = 8
 MAX_ULTIMO = 320
@@ -98,4 +98,6 @@ def resumo(dados: dict) -> dict:
         "grupo": _grupo(dados, com_regras),
         "missao": _missao(dados),
         "ultimo": _ultimo(dados),
+        # {"etapa", "total", "fim"} na missão rápida; None na campanha comum.
+        "rapida": rapida.para_a_barra(dados),
     }

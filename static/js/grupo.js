@@ -81,7 +81,7 @@
       m.push(`<span class="hro-marca hro-marca-perigo">Caído: ${h.testes_de_morte.sucessos}S ${h.testes_de_morte.falhas}F</span>`);
     }
     (h.condicoes || []).forEach(c => m.push(
-      `<span class="hro-marca hro-marca-perigo">${esc(maiuscula(c.nome))}${c.duracao ? ` (${c.duracao}t)` : ''}</span>`));
+      `<span class="hro-marca hro-marca-perigo" title="${esc(window.explicarCondicao(c))}">${esc(window.condicaoCurta(c))}</span>`));
     if (h.exaustao) m.push(`<span class="hro-marca hro-marca-perigo">Exaustão ${h.exaustao}</span>`);
     if (h.concentracao) m.push(`<span class="hro-marca">Concentrado: ${esc(h.concentracao)}</span>`);
     (h.efeitos || []).forEach(e => m.push(`<span class="hro-marca hro-marca-efeito">${esc(e)}</span>`));

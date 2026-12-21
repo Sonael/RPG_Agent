@@ -731,8 +731,8 @@ TEXTO_DA_CONDICAO = {
     "petrificado": "não age e ataques contra ele têm vantagem",
     "caído": "ataca com desvantagem e ataques de perto contra ele têm vantagem",
     "cego": "ataca com desvantagem e ataques contra ele têm vantagem",
-    "amedrontado": "ataca com desvantagem",
-    "envenenado": "ataca com desvantagem",
+    "amedrontado": "ataca e faz testes com desvantagem",
+    "envenenado": "ataca e faz testes com desvantagem, na luta e fora dela",
     "contido": "não sai da zona, ataca com desvantagem e ataques contra ele têm vantagem",
     "imobilizado": "não sai da zona, ataca com desvantagem e ataques contra ele têm vantagem",
     "agarrado": "não sai da zona",
@@ -831,6 +831,9 @@ PASSIVAS_NO_MOTOR = {
     "superiority dice": "o motor gasta os dados nas Manobras de Combate",
     "manobras aprimoradas": "o motor sobe o Dado de Superioridade para d10 e oferece as manobras escolhidas",
     "manobras relampago": "o motor dá mais um Dado de Superioridade e oferece as manobras escolhidas",
+    "cancao de repouso": "no descanso curto, quem gasta dado de vida perto do bardo recupera 1d6 a mais "
+                         "(1d8 no 9º nível, 1d10 no 13º, 1d12 no 17º)",
+    "song of rest": "no descanso curto, quem gasta dado de vida perto do bardo recupera 1d6 a mais",
     "combat wild shape": "a Forma Selvagem vira ação bônus e aceita feras de ND 1 já no 2º nível",
 }
 
@@ -1098,7 +1101,7 @@ def _mod(char: dict, atributo: str) -> int:
 
 _MORTOS_VIVOS = ("undead", "morto vivo", "mortos vivos", "zombie", "zumbi", "skeleton", "esqueleto",
                  "ghoul", "carnical", "vampir", "wight", "wraith", "espectro", "specter", "ghost",
-                 "fantasma", "lich", "mummy", "mumia", "aparicao", "inumano")
+                 "fantasma", "lich", "mummy", "mumia", "aparicao", "inumano", "necrotic", "reanimad")
 _INFERNAIS = ("fiend", "infernal", "demon", "demonio", "devil", "diabo", "diabrete")
 
 
@@ -1107,6 +1110,23 @@ def _e_do_tipo(ch: dict, palavras) -> bool:
     texto = norm(" ".join(str(x or "") for x in (s.get("tipo"), s.get("raca"), ch.get("description"),
                                                    ch.get("name"))))
     return any(re.search(rf"\b{re.escape(p)}", texto) for p in palavras)
+
+
+def sem_quem_expulsar(char: dict, hab: dict) -> str:
+    """Por que Expulsar Mortos-Vivos (ou o Profano) não pega ninguém agora, em
+    poucas palavras, ou "". Vai na trava do cartão: o botão aceitava o toque, a
+    recusa passava num aviso curto, e parecia que nada tinha acontecido."""
+    chave, _ = acao_de_classe(hab.get("nome", ""), (char.get("sheet") or {}).get("classe", ""))
+    if chave not in ("expulsar mortos vivos", "expulsar o profano"):
+        return ""
+    tipos = _MORTOS_VIVOS + (_INFERNAIS if chave == "expulsar o profano" else ())
+    quem = "morto-vivo ou infernal" if chave == "expulsar o profano" else "morto-vivo"
+    deles = [c for c in _combatentes_vivos() if not _mesmo_lado(char, c) and _e_do_tipo(c, tipos)]
+    if not deles:
+        return f"nenhum inimigo aqui é {quem}"
+    if not any(_perto(char, c, 1) for c in deles):
+        return f"nenhum {quem} perto: chegue à zona dele ou à vizinha"
+    return ""
 
 
 def validar(char: dict, hab: dict, alvo: str, modo: str) -> str:
@@ -1155,11 +1175,9 @@ def validar(char: dict, hab: dict, alvo: str, modo: str) -> str:
         if acao["alvo"] == "inimigo" and _char(alvo) and _mesmo_lado(char, _char(alvo)):
             return f"Aviso: {hab['nome']} é contra um inimigo. Nada foi gasto."
         if chave in ("expulsar mortos vivos", "expulsar o profano"):
-            tipos = _MORTOS_VIVOS + (_INFERNAIS if chave == "expulsar o profano" else ())
-            if not [c for c in _combatentes_vivos()
-                    if not _mesmo_lado(char, c) and _e_do_tipo(c, tipos) and _perto(char, c, 1)]:
-                return (f"Aviso: nenhum {'morto-vivo ou infernal' if chave == 'expulsar o profano' else 'morto-vivo'} "
-                        f"ao alcance (na sua zona ou nas vizinhas). Canalizar Divindade não foi gasto.")
+            recusa = sem_quem_expulsar(char, hab)
+            if recusa:
+                return f"Aviso: {recusa}. Canalizar Divindade não foi gasto."
         if chave == "cura pelas maos":
             from rpg import tools_dnd as td
             if (td.usos_restantes(char, "cura pelas maos") or 0) <= 0:
@@ -2017,6 +2035,11 @@ def projeteis(hab: dict, circulo: int = 0) -> int:
         return 0
     base = int(m.get("nivel", 1) or 1)
     return cfg["base"] + max(0, (circulo or base) - base)
+
+
+def nome_do_projetil(hab: dict) -> str:
+    """"raio" ou "dardo"; "" se a magia não solta nenhum."""
+    return PROJETEIS.get((_magia_srd(hab) or {}).get("nome_srd", ""), {}).get("rotulo", "")
 
 
 def alvos_no_circulo(hab: dict, circulo: int = 0) -> int:

@@ -25,12 +25,14 @@ from google.genai import types as gtypes
 # sempre o Flask; o código da aplicação vem sempre de `rpg.*`.
 from rpg import memory
 from rpg import database
+from rpg import dado
 from rpg import ritmo as _ritmo
 from rpg import decisao
 from rpg import eco
 from rpg import epilogo
 from rpg import chaves
 from rpg import medicao
+from rpg import rapida
 from rpg.auth import require_auth, register as auth_register, login as auth_login, refresh_session
 from rpg.agent import create_agent, get_campaign_config
 from rpg.session import APP_NAME, create_runner
@@ -230,7 +232,11 @@ _PEDIU_O_DADO_RE = re.compile(
     r'|\bd20\b[^.!?]{0,30}\brol'
     r'|\bbandeja\s+de\s+dados\b'
     r'|\bqual\s+(?:foi\s+)?o\s+(?:resultado|n[úu]mero)\b'
-    r'|\bme\s+(?:diga|dê|de)\s+o\s+(?:resultado|n[úu]mero)\b',
+    r'|\bme\s+(?:diga|dê|de)\s+o\s+(?:resultado|n[úu]mero)\b'
+    # "Role um teste de Arcana, CD 14. Diga-me o resultado": a bandeja ficava
+    # fechada, e quem jogava tinha de adivinhar que era com ela.
+    r'|\bdiga-me\s+o\s+(?:resultado|n[úu]mero)\b'
+    r'|\brol(?:e|em)\s+(?:um|o|seu)\s+teste\b',
     re.IGNORECASE,
 )
 # Oferecer NARRAR no lugar de rolar é abrir mão do dado — aí é violação, mesmo
@@ -290,6 +296,15 @@ def _mortos_de_antes(dead_before: set) -> list[dict]:
             if (ch.get("name") or "").strip()
             and ch["name"].lower().strip() in dead_before
             and _esta_morto(ch.get("status"))]
+
+
+def _mortos_da_luta_narrada(mensagem: str) -> set:
+    """Os mortos do "Estado final" que a tela tática manda (combat_result_payload)."""
+    if not (mensagem or "").lstrip().startswith("[COMBATE RESOLVIDO"):
+        return set()
+    final = mensagem.split("— Estado final —", 1)[-1]
+    return {m.group(1).lower().strip() for m in re.finditer(r"^(.+?) \[[^\]]*\]: (.+?) \(", final, re.M)
+            if _esta_morto(m.group(2))}
 
 
 def _violacao_de_morto(name: str) -> str:
@@ -408,7 +423,16 @@ def _check_combatants_offscene(text: str) -> list[str]:
 _ITEM_TOOLS = {"add_item", "buy_item", "offer_loot"}
 
 
-def _check_itens_inventados(tools_called: set) -> list[str]:
+def _itens_custom() -> set:
+    """(dono, item) de cada item inventado que já está na mesa."""
+    from rpg.saque import pile_items_with_flags
+    donos = [(ch.get("name", "?"), ch.get("inventario") or [])
+             for ch in memory.campaign.get("characters", {}).values()]
+    return {(dono, it.get("nome")) for dono, itens in [*donos, ("saque", pile_items_with_flags())]
+            for it in itens if isinstance(it, dict) and it.get("custom")}
+
+
+def _check_itens_inventados(tools_called: set, ja_havia: set | None = None) -> list[str]:
     """
     Item que NÃO existe no SRD e ainda por cima promete efeito mecânico.
 
@@ -420,6 +444,9 @@ def _check_itens_inventados(tools_called: set) -> list[str]:
     A marca vem do add_item, que a grava na ficha. Aqui ela vira cobrança:
     ou o mestre troca por um item real do SRD, ou declara por que o dele é
     equilibrado.
+
+    `ja_havia` (_itens_custom antes do turno) não é cobrado outra vez: o item
+    do turno 3 refazia a cena de todo turno em que outro item entrasse.
     """
     if not _ITEM_TOOLS.intersection(tools_called):
         return []
@@ -435,7 +462,7 @@ def _check_itens_inventados(tools_called: set) -> list[str]:
         for it in inventario:
             if not isinstance(it, dict) or not it.get("custom"):
                 continue
-            if it.get("balanco_justificado"):
+            if it.get("balanco_justificado") or (nome_dono, it.get("nome")) in (ja_havia or ()):
                 continue
             if it.get("efeito_mecanico"):
                 achados.append((nome_dono, it))
@@ -690,7 +717,7 @@ def _missoes_ativas() -> list[dict]:
         if not isinstance(m, dict) or m.get("status", "ativa") != "ativa" or not m.get("titulo"):
             continue
         abertos = [o.get("texto") for o in m.get("objetivos") or []
-                   if isinstance(o, dict) and o.get("texto") and not o.get("feito")]
+                   if isinstance(o, dict) and o.get("texto") and not o.get("feito") and not o.get("falhou")]
         ativas.append({"titulo": m["titulo"], "descricao": m.get("descricao") or "",
                        "abertos": abertos})
     return ativas
@@ -714,6 +741,15 @@ def _cobrancas_de_missao(resposta: dict | None) -> list[str]:
             "em discussão, alguém entrando para o grupo), siga sem chamar.")
     terminadas = set(resposta.get("terminadas") or [])
     for titulo in resposta.get("terminadas") or []:
+        if rapida.ativa():
+            cobrancas.append(
+                f"O turno parece encerrar a missão '{titulo}', e para o sistema ela continua. Se o "
+                f"objetivo da etapa de agora se cumpriu, chame update_quest_objective('{titulo}', "
+                f"'{(rapida._aberto() or {}).get('texto', '')}') (com done=False se ele se perdeu, mas a "
+                f"história ainda segue); se o grupo perdeu de vez, "
+                f"complete_quest('{titulo}', 'falhou', como). Se nada disso aconteceu, deixe claro na "
+                f"narração que a missão continua.")
+            continue
         feitos = (resposta.get("cumpridos") or {}).get(titulo) or []
         extra = (f" Marque também os objetivos que o turno cumpriu: "
                  + "; ".join(f"'{o}'" for o in feitos) + ".") if feitos else ""
@@ -800,6 +836,20 @@ def _pessoas_a_conferir(text: str, mensagem_jogador: str) -> list[str]:
     return epilogo.pessoas_citadas(text or "")
 
 
+def _vivos_a_conferir(pessoas: list[str]) -> list[str]:
+    """Dos citados, os que a campanha ainda tem como vivos."""
+    chars = memory.campaign.get("characters") or {}
+    return [n for n in pessoas if not _esta_morto((chars.get(memory.char_key(n)) or {}).get("status"))]
+
+
+def _registrar_mortes(registro: dict, nomes: list[str]) -> None:
+    """Quem a narração matou e o Mestre não registrou."""
+    for nome in nomes:
+        if epilogo.registrar_morte(nome):
+            _dbg(f"  [DECISION] {nome} morreu na cena: status 'morto'")
+            registro["avisos"] = list(registro.get("avisos") or []) + [f"{nome} morreu."]
+
+
 def _registrar_presentes(registro: dict, text: str, presentes: dict, mortos_antes: set,
                          lugar_antes: str | None) -> None:
     """
@@ -868,6 +918,59 @@ def _juntar_repetidos(pedidos: list[tuple], registro: dict) -> None:
                                   if a != f"Na linha do tempo: {novo['summary']}"]
 
 
+def _ultima_fala_do_mestre() -> str:
+    """A narração do turno anterior: a deste ainda não entrou na conversa."""
+    return next((m.get("text") or "" for m in reversed(memory.campaign.get("conversation_history") or [])
+                 if isinstance(m, dict) and m.get("role") != "user"), "")
+
+
+def _desfazer_marcados(futuro) -> list[str]:
+    """Desfaz os objetivos da missão rápida que a cena desmente e os devolve."""
+    try:
+        cedo = futuro.result(timeout=decisao.PRAZO + 1)
+    except Exception:
+        cedo = None
+    _dbg("  [DECISION] objetivo marcado: " + ("sem resposta; a marca vale" if cedo is None
+                                               else f"cedo demais: {cedo or 'nenhum'}"))
+    return [o for o in cedo or [] if rapida.desmarcar(o)]
+
+
+def _perdidos(desfeitos: list[str], mensagem_jogador: str, text: str, chave_google: str) -> list[str]:
+    """
+    Dos objetivos que a cena desmente, os que ela mostra PERDIDOS: ficam como
+    não cumpridos e a etapa seguinte abre, sem refazer a cena. "Entrar sem
+    alertar o gado", com o gado já em cima deles: desfazer a marca era certo, e
+    deixava a missão parada num objetivo impossível.
+    """
+    achados = []
+    for objetivo in desfeitos:
+        r = decisao.etapa(mensagem_jogador, text, _ultima_fala_do_mestre(), chave_google,
+                          rapida.estado().get("titulo", ""), objetivo)
+        if r and r["perdido"] and rapida.nao_cumprido(objetivo):
+            achados.append(objetivo)
+    if achados:
+        _dbg(f"  [DECISION] objetivo perdido, a etapa seguinte abriu: {achados}")
+    return achados
+
+
+def _cobranca_do_perdido(objetivo: str) -> str:
+    t = rapida.estado()["titulo"]
+    return (
+        f"A cena mostra que o objetivo '{objetivo}' não dá mais para cumprir como está escrito: o momento dele "
+        f"passou. Chame update_quest_objective('{t}', '{objetivo}', done=False), e a história segue para a etapa "
+        f"seguinte com o peso disso (ou complete_quest('{t}', 'falhou', como), se a missão acabou aí). Se ainda "
+        f"dá para cumprir, deixe claro na narração como.")
+
+
+def _cobranca_do_marcado(objetivo: str) -> str:
+    return (
+        f"Você marcou o objetivo '{objetivo}' como cumprido, e a cena não mostra isso acontecendo. A marca foi "
+        f"DESFEITA e a etapa continua a mesma. Reescreva a resposta com o objetivo ainda em aberto, sem "
+        f"adiantar a etapa seguinte. Se ele se cumpriu mesmo nesta cena, mostre isso com clareza na narração e "
+        f"chame update_quest_objective de novo. Se ele não dá mais para cumprir, chame-a com done=False: a "
+        f"história segue para a etapa seguinte.")
+
+
 def _verify_agent_response(
     text: str,
     tools_called: set,
@@ -877,6 +980,7 @@ def _verify_agent_response(
     mensagem_jogador: str = "",
     juizo: dict | None = None,
     lugar_antes: str | None = None,
+    itens_antes: set | None = None,
 ) -> list[str]:
     """
     As verificações da resposta do agente. As que valem em qualquer gênero
@@ -905,7 +1009,20 @@ def _verify_agent_response(
     "presentes" ({nome: está na cena?}), para _registrar_presentes.
     """
     # Só os pedidos HTTP vão para outras threads; a campanha é lida aqui.
-    futuro = futuro_mortos = None
+    futuro = futuro_mortos = futuro_marcados = futuro_etapa = None
+    # Missão rápida: o objetivo marcado neste turno aconteceu mesmo na cena?
+    marcados = rapida.marcados_no_turno() if chave_google else []
+    if marcados:
+        futuro_marcados = _DECISION_EM_PARALELO.submit(
+            decisao.marcados_cedo, mensagem_jogador, text, _ultima_fala_do_mestre(), chave_google,
+            rapida.estado()["titulo"], marcados)
+    # Nada marcado: o objetivo já se cumpriu, ou se perdeu?
+    da_etapa = ((rapida._aberto() or {}).get("texto", "")
+                if chave_google and rapida.ativa() and not marcados else "")
+    if da_etapa:
+        futuro_etapa = _DECISION_EM_PARALELO.submit(
+            decisao.etapa, mensagem_jogador, text, _ultima_fala_do_mestre(), chave_google,
+            rapida.estado()["titulo"], da_etapa)
     mortos = (_citados_no_texto(text or "", _mortos_de_antes(dead_before or set()))
               if chave_google else [])
     if mortos:
@@ -915,7 +1032,7 @@ def _verify_agent_response(
     # se chamou, ela já está na lista e não há o que cobrar. O teste de
     # habilidade, só nas regras de D&D e se nenhuma ferramenta de dado rodou.
     ativas = _missoes_ativas() if chave_google else []
-    nova = bool(chave_google) and "add_quest" not in tools_called
+    nova = bool(chave_google) and "add_quest" not in tools_called and not rapida.ativa()
     teste = (bool(chave_google) and memory.campaign.get("dnd_mode", False)
              and not _CHECK_TOOLS.intersection(tools_called))
     # Se o grupo foi para outro lugar. Com o lugar igual ao de antes, "sim" é a
@@ -933,10 +1050,11 @@ def _verify_agent_response(
     if ativas or nova or teste or lugar or troca or onde or pessoas:
         futuro = _DECISION_EM_PARALELO.submit(
             decisao.missoes, mensagem_jogador, text, chave_google, ativas,
-            nova=nova, teste=teste, lugar=lugar, troca=troca, onde=onde, pessoas=pessoas)
+            nova=nova, teste=teste, lugar=lugar, troca=troca, onde=onde, pessoas=pessoas,
+            vivos=_vivos_a_conferir(pessoas))
     violations = _verificacoes_da_resposta(text, tools_called, combat_was_active,
                                            dead_before, chave_google,
-                                           teste_pelo_decision=teste)
+                                           teste_pelo_decision=teste, itens_antes=itens_antes)
 
     decididos = None
     if futuro_mortos is not None:
@@ -953,6 +1071,10 @@ def _verify_agent_response(
             {c["name"].strip(): c["name"].strip() in vistos for c in mortos}
             if decididos is not None else {})
     violations[:0] = _check_dead_characters_alive(text, dead_before or set(), decididos)
+    desfeitos = _desfazer_marcados(futuro_marcados) if futuro_marcados is not None else []
+    perdidos = _perdidos(desfeitos, mensagem_jogador, text, chave_google) if desfeitos else []
+    violations.extend(_cobranca_do_marcado(o) for o in desfeitos if o not in perdidos)
+    resposta = None
     if futuro is not None:
         inicio = time.monotonic()
         try:
@@ -977,8 +1099,35 @@ def _verify_agent_response(
                 violations.append(do_lugar)
             if juizo is not None:
                 juizo["presentes"] = resposta.get("presentes") or {}
-        violations.extend(_cobrancas_de_missao(resposta))
+                juizo["morreram"] = resposta.get("morreram") or []
+        # Com a marca desfeita, o que se perguntou da missão foi com a etapa errada.
+        if not desfeitos:
+            violations.extend(_cobrancas_de_missao(resposta))
+    if rapida.ativa() and not desfeitos:
+        violations.extend(_cobranca_da_etapa(futuro_etapa, da_etapa, resposta))
     return violations
+
+
+def _cobranca_da_etapa(futuro, objetivo: str, resposta: dict | None) -> list[str]:
+    """A cobrança da etapa de agora da missão rápida: cumprida, perdida ou
+    passada do tempo. Uma só, e nenhuma se a pergunta geral já cobrou a missão."""
+    da_etapa = None
+    if futuro is not None:
+        try:
+            da_etapa = futuro.result(timeout=decisao.PRAZO + 1)
+        except Exception:
+            da_etapa = None
+        _dbg(f"  [DECISION] etapa da missão ('{_short(objetivo, 60)}'): {da_etapa or 'sem resposta'}")
+    if resposta and (resposta.get("cumpridos") or resposta.get("terminadas")):
+        return []
+    if (da_etapa or {}).get("cumprido"):
+        return _cobrancas_de_missao({"cumpridos": {rapida.estado()["titulo"]: [objetivo]}})
+    if (da_etapa or {}).get("perdido"):
+        return [_cobranca_do_perdido(objetivo)]
+    if (memory.campaign.get("combat_state") or {}).get("is_active"):
+        return []
+    atraso = rapida.cobranca_do_ritmo()
+    return [atraso] if atraso else []
 
 
 def _lugar_mudou(lugar_antes: str) -> bool:
@@ -999,6 +1148,17 @@ def _cobranca_de_lugar(lugar_antes: str) -> str:
         f"o mesmo nome que a narração usa (e save_location, se o lugar ainda não estiver "
         f"registrado). Se o grupo continua em {atual}, siga sem chamar."
     )
+
+
+def _check_dado_ignorado(mensagem: str, pedido: dict | None, tools_called: set) -> list[str]:
+    """O Mestre pediu o d20, o jogador rolou, e a resposta saiu sem a conta: um
+    9 com +5 na ficha foi narrado como fracasso contra CD 14."""
+    if not pedido or not dado.rolado(mensagem) or _CHECK_TOOLS.union(dado.RESOLVEM) & set(tools_called):
+        return []
+    puro = dado.rolado(mensagem)[0]
+    return [f"Você pediu o d20, o jogador rolou {puro}, e a resposta decidiu sem fazer a conta: faltam os "
+            f"modificadores da ficha. Chame make_skill_check (ou social_check, se for conversa) com "
+            f"player_roll={puro} e reescreva a cena com o que a ferramenta disser."]
 
 
 def _check_teste_narrado(text: str) -> list[str]:
@@ -1033,6 +1193,7 @@ def _verificacoes_da_resposta(
     dead_before: set | None = None,
     chave_google: str = "",
     teste_pelo_decision: bool = False,
+    itens_antes: set | None = None,
 ) -> list[str]:
     """
     Verifica violações na resposta do agente e retorna uma lista de descrições.
@@ -1065,7 +1226,7 @@ def _verificacoes_da_resposta(
         violations.extend(_check_combatants_offscene(text))
 
     # 1c. Item inventado que mexe na regra.
-    violations.extend(_check_itens_inventados(tools_called))
+    violations.extend(_check_itens_inventados(tools_called, itens_antes))
 
     # 2. HP modificado narrativamente
     if (not _HP_TOOLS.intersection(tools_called)
@@ -1307,7 +1468,10 @@ def _build_correction_prompt(violations: list[str], already_called: set | None =
                 "advance_time", "save_event", "add_diary_entry",
                 "adjust_attitude", "ajustar_relacao", "ajustar_renome",
                 "ajustar_reputacao", "ajustar_lealdade", "ajustar_tensao",
-                "short_rest", "use_hit_die", "long_rest", "offer_rest"}
+                "short_rest", "use_hit_die", "long_rest", "offer_rest",
+                # O dado já caiu: rolar de novo na correção é outra sorte, e o
+                # cartão do teste aparecia duas vezes no chat.
+                "make_skill_check", "social_check", "resolve_saving_throw", "roll_death_save"}
     # Trocar o item inventado que está no chão passa por oferecer o certo.
     if any("SRD" in v for v in violations):
         stateful.discard("offer_loot")
@@ -1806,6 +1970,8 @@ def _payload_de_campanha(name: str, dados: dict, personagens: dict) -> dict:
         "relogio":              dados.get("relogio") or dict(memory.RELOGIO_INICIAL),
         "quests":               dados.get("quests", {}),
         "lojas":                dados.get("lojas", {}),
+        # A missão rápida em andamento ou terminada (rpg/rapida.py).
+        "rapida":               rapida.importar(dados.get("rapida")),
         # O romance no nível da campanha: segredos, encontros marcados e as
         # tensões entre os outros. O que fica em cada personagem (confiança,
         # vínculo, estágio, momentos) já vinha junto com ele; isto não vinha,
@@ -1894,6 +2060,9 @@ def get_campaign(name):
         for ch in (data.get("characters") or {}).values():
             if isinstance(ch, dict) and isinstance(ch.get("sheet"), dict):
                 memory._migrate_sheet_fields(ch)
+        # O roteiro da missão em andamento não sai do servidor.
+        if rapida.ativa(data):
+            data["rapida"] = {}
         return jsonify({"ok": True, "campaign": data})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -1933,6 +2102,8 @@ def update_campaign(name):
     existing = database.get_campaign(g.user_id, name)
     if existing is None:
         return jsonify({"error": "Campanha não encontrada"}), 404
+    if rapida.estado(existing):
+        return jsonify({"error": "A missão rápida não é editada: mudar a história estragaria o final."}), 409
 
     new_name = campaign_data.get("name", name)
     new_name = "".join(c for c in new_name if c.isalnum() or c in " _-").strip()
@@ -2647,7 +2818,11 @@ def start_session():
         bool(memory.campaign.get("events")     or [])
     )
 
-    if real_history:
+    if rapida.acabou():
+        # Missão rápida terminada: abre no resultado, sem chamar o Mestre.
+        opening      = ""
+        opening_type = "fim"
+    elif real_history:
         opening      = _build_recap()
         opening_type = "recap"
     elif has_setup:
@@ -2690,6 +2865,8 @@ def start_session():
         "opening":              opening,
         "opening_type":         opening_type,
         "model_label":          model_label,
+        "model_id":             model_id,
+        "rapida":               rapida.para_a_barra(),
         "campaign":             campaign_name,
         "campaign_type":        campaign_type,
         "dnd_mode":             dnd_mode,
@@ -2956,6 +3133,9 @@ def chat():
     if not sess:
         return jsonify({"error": "Sessão não iniciada"}), 400
 
+    if rapida.acabou():
+        return jsonify({"error": "A missão terminou. Veja o resultado dela.", "fim": True}), 409
+
     runner    = sess["runner"]
     is_ollama = sess["is_ollama"]
     model_id  = sess.get("model_id", "")
@@ -2983,6 +3163,13 @@ def chat():
             f"<user_input>\n{texto}\n</user_input>"
         )
         
+    # O dado que o Mestre pediu: se o pedido dizia quem, o quê e a CD, o motor
+    # faz a conta agora e o Mestre já recebe o resultado (rpg/dado.py).
+    pedido_do_dado = sess.pop("pedido_do_dado", None)
+    teste_resolvido = dado.resolver(texto, pedido_do_dado)
+    if dado.rolado(texto) and memory.campaign.get("dnd_mode", False):
+        texto_agente += dado.recado(teste_resolvido, pedido_do_dado)
+
     if registrar:
         entrada = {"role": "user", "text": texto}
         if interno:
@@ -3012,14 +3199,21 @@ def chat():
         for c in memory.campaign.get("characters", {}).values()
         if _esta_morto(c.get("status")) and c.get("name")
     }
+    # Quem caiu na luta que este turno narra estava vivo nela: contar os golpes
+    # dele não é morto agindo como vivo. Cada fim de combate refazia a cena e
+    # ainda deixava um aviso na barra.
+    _dead_before -= _mortos_da_luta_narrada(texto)
     # O lugar ANTES deste turno: se a narração levou o grupo para outro lugar e
     # ele continua o mesmo depois das ferramentas e do fechamento do turno, o
     # verificador cobra (_cobranca_de_lugar).
     _lugar_antes = memory.campaign.get("current_location") or ""
+    _itens_antes = _itens_custom()
+    rapida.comecar_turno()
     # A hora ANTES deste turno, para a hora que a narração mostra acertar o
     # relógio (rpg/hora_narrada.py). O descanso da tela já o fez andar: a cena
     # que o narra começa na hora em que o grupo deitou.
-    from rpg.tools_dnd import _agora_em_horas
+    from rpg.tools_dnd import _agora_em_horas, condicoes_com_prazo, minutos_do_mundo
+    _condicoes_antes, _minutos_antes = condicoes_com_prazo(), minutos_do_mundo()
     _relogio_antes = _agora_em_horas()
     if texto.lstrip().startswith("[DESCANSO RESOLVIDO"):
         _relogio_antes -= 8 if "longo" in texto.lower() else 1
@@ -3029,6 +3223,9 @@ def chat():
 
     adk_user    = sess.get("adk_user", str(user_id))
     adk_session = sess.get("adk_session", f"{user_id}::sessao")
+
+    # run_agent recebe outro texto na correção; o dado é o da mensagem original.
+    mensagem_do_jogador = texto
 
     async def run_agent(texto: str):
         import random
@@ -3042,6 +3239,7 @@ def chat():
         # por minuto da chave e o aviso na tela quando o Mestre precisa esperar.
         _ritmo.vincular(sess.get("cota", ""), model_id,
                         avisar=lambda texto_aviso: result_q.put(("retrying", texto_aviso)))
+        dado.ligar(mensagem_do_jogador, teste_resolvido, pedido_do_dado)
         msg          = gtypes.Content(role="user", parts=[gtypes.Part(text=texto)])
         MAX_RETRIES  = 5
 
@@ -3182,6 +3380,9 @@ def chat():
                     result_q.put(("error", f"O RPG AGENT silenciou: {str(exc)}"))
                     return
 
+    if teste_resolvido:
+        result_q.put(("tool_result", {"tool_name": "make_skill_check", "content": teste_resolvido}))
+
     # Inicia a thread e atrela um "capturador de desastres" a ela
     future = asyncio.run_coroutine_threadsafe(run_agent(texto_agente), _loop)
 
@@ -3223,6 +3424,7 @@ def chat():
         # PRIMEIRA resposta (a correção roda depois de mortes do turno).
         juizo_do_turno: dict = {}
         mortos_antes_do_turno = None
+        cartoes: set = set()   # o mesmo resultado, na resposta e na correção, é um cartão só
 
         while True:
             try:
@@ -3235,6 +3437,9 @@ def chat():
                     yield f"data: {json.dumps({'type': 'tool_call', 'tool': content})}\n\n"
 
                 elif kind == "tool_result":
+                    if correction_attempted and content["content"] in cartoes:
+                        continue
+                    cartoes.add(content["content"])
                     yield f"data: {json.dumps({'type': 'tool_result', 'tool_name': content['tool_name'], 'content': content['content']})}\n\n"
 
                 elif kind == "quota_update":
@@ -3246,7 +3451,9 @@ def chat():
 
                 elif kind == "done":
                     response_text      = content["text"]
-                    tools_called       = content.get("tools_called", set())
+                    tools_called       = set(content.get("tools_called", set()))
+                    if teste_resolvido:
+                        tools_called.add("make_skill_check")
                     combat_was_active  = content.get("combat_was_active", False)
                     dead_before        = content.get("dead_before", set())
                     lugar_antes        = content.get("lugar_antes")
@@ -3293,7 +3500,8 @@ def chat():
                             mensagem_jogador=texto,
                             juizo=juizo_do_turno,
                             lugar_antes=lugar_antes,
-                        )
+                            itens_antes=_itens_antes,
+                        ) + _check_dado_ignorado(texto, pedido_do_dado, tools_called)
                         if mech_violations:
                             correction_attempted = True
                             correction_prompt    = _build_correction_prompt(mech_violations, tools_called)
@@ -3325,17 +3533,30 @@ def chat():
                     # Quem estava nela e se ela já estava na linha do tempo.
                     # A resposta corrigida não passou pelo verificador: quem
                     # está na cena dela é perguntado aqui.
-                    presentes = (juizo_do_turno.get("presentes") or {}
-                                 if juizo_do_turno.get("texto") == response_text else None)
-                    if presentes is None and sess.get("chave_google"):
+                    da_cena = juizo_do_turno if juizo_do_turno.get("texto") == response_text else None
+                    if da_cena is None and sess.get("chave_google"):
                         pessoas = _pessoas_a_conferir(response_text, texto)
-                        presentes = ((decisao.missoes(texto, response_text, sess["chave_google"], [],
-                                                      nova=False, pessoas=pessoas) or {}).get("presentes")
-                                     if pessoas else {})
+                        da_cena = (decisao.missoes(texto, response_text, sess["chave_google"], [],
+                                                   nova=False, pessoas=pessoas,
+                                                   vivos=_vivos_a_conferir(pessoas))
+                                   if pessoas else None)
+                    presentes = (da_cena or {}).get("presentes") or {}
+                    _registrar_mortes(registro, (da_cena or {}).get("morreram") or [])
                     if presentes:
                         _registrar_presentes(registro, response_text, presentes,
                                              mortos_antes_do_turno or set(), lugar_antes)
                     _juntar_repetidos(repetidos, registro)
+
+                    # Fora da luta, o tempo da cena gasta a duração das condições.
+                    from rpg.tools_dnd import passar_condicoes_fora_da_luta
+                    passou = passar_condicoes_fora_da_luta(
+                        _condicoes_antes, minutos_do_mundo() - _minutos_antes)
+                    if passou:
+                        registro["avisos"] = list(registro.get("avisos") or []) + passou
+
+                    # Luta aberta sem áreas no campo: o motor divide.
+                    from rpg.tools_dnd import dividir_o_campo_se_faltou
+                    dividir_o_campo_se_faltou()
 
                     # ── Conclusão normal ───────────────────────────────────
                     if registrar and response_text:
@@ -3392,6 +3613,11 @@ def chat():
                             else int(memory.campaign.get("_sem_fechamento") or 0) + 1)
                         memory.save_campaign()
 
+                    # Missão rápida: passou de etapa, ou acabou.
+                    da_missao = rapida.depois_do_turno(texto)
+                    if da_missao:
+                        memory.save_campaign()
+
                     yield f"data: {json.dumps({'type': 'text', 'content': response_text})}\n\n"
 
                     # O que o fechamento do turno registrou vai para o chat,
@@ -3419,11 +3645,13 @@ def chat():
                     # turnos. Agora que a regra obriga o mestre a pedir o d20
                     # em vez de inventar o resultado, esconder a bandeja
                     # seria trocar um problema por um atrito.
-                    if _PEDIU_O_DADO_RE.search(response_text or ""):
-                        cd = re.search(r"\bCD\s*(\d{1,2})\b", response_text or "",
-                                       re.IGNORECASE)
+                    pediu = _PEDIU_O_DADO_RE.search(response_text or "")
+                    if pediu:
+                        pedido = dado.ler_pedido(response_text, pediu.start())
+                        if memory.campaign.get("dnd_mode", False):
+                            sess["pedido_do_dado"] = pedido
                         pacote = json.dumps({"type": "pede_dado",
-                                             "cd": int(cd.group(1)) if cd else 0})
+                                             **{k: pedido[k] for k in ("cd", "quem", "teste", "bonus", "desvantagem")}})
                         yield f"data: {pacote}\n\n"
 
                     # Para a tela vai o texto do JOGADOR: o painel dele falava
@@ -3438,6 +3666,9 @@ def chat():
                     leveled_up = _check_all_level_ups()
                     if leveled_up:
                         yield f"data: {json.dumps({'type': 'level_up', 'characters': leveled_up})}\n\n"
+
+                    if da_missao:
+                        yield f"data: {json.dumps({'type': 'missao_rapida', **da_missao})}\n\n"
 
                     yield f"data: {json.dumps({'type': 'done'})}\n\n"
                     return
@@ -3546,6 +3777,7 @@ def get_memory_state():
         # em "Com você".
         "protagonist":      c.get("protagonist", "") or "",
         "quests":           list((c.get("quests") or {}).values()),
+        "rapida":           rapida.para_a_barra(),
     })
 
 
@@ -3715,6 +3947,44 @@ def _mundo_pelo_modelo_melhor(api_key: str, prompt: str):
     return None, "o modelo melhor não respondeu"                    # pragma: no cover
 
 
+def _falta_chave(model: str, api_key: str, ds_key: str) -> str:
+    """O aviso da chave que falta para este modelo, ou ""."""
+    if model.startswith("deepseek:"):
+        return "" if ds_key else "Chave DeepSeek não encontrada. Salve-a nas configurações."
+    if model.startswith("ollama:") or api_key:
+        return ""
+    return "Chave Google API não encontrada. Salve-a nas configurações."
+
+
+def _texto_do_modelo(model: str, prompt: str, api_key: str, ds_key: str, prazo: int = 30) -> str:
+    """Um pedido avulso (sem ferramentas nem histórico) ao modelo escolhido."""
+    if model.startswith("deepseek:"):
+        import requests as _req
+        resp = _req.post(
+            "https://api.deepseek.com/chat/completions",
+            headers={"Authorization": f"Bearer {ds_key}", "Content-Type": "application/json"},
+            # 1500 cortava o JSON: locais, eventos e até 4 personagens
+            # passam disso, e no deepseek-reasoner o raciocínio conta no
+            # mesmo limite.
+            json={"model": model.replace("deepseek:", ""),
+                  "messages": [{"role": "user", "content": prompt}], "max_tokens": 8000},
+            timeout=prazo,
+        )
+        return resp.json()["choices"][0]["message"]["content"].strip()
+    if model.startswith("ollama:"):
+        import requests as _req
+        resp = _req.post(
+            "http://localhost:11434/api/generate",
+            json={"model": model.replace("ollama:", ""), "prompt": prompt, "stream": False},
+            timeout=max(60, prazo),
+        )
+        return resp.json().get("response", "").strip()
+    # Google Gemini — usa o modelo exato escolhido pelo usuário
+    from google import genai as _genai
+    client = _genai.Client(api_key=api_key)
+    return (client.models.generate_content(model=model, contents=prompt).text or "").strip()
+
+
 @app.route("/api/campaigns/generate-lore", methods=["POST"])
 @require_auth
 def generate_lore():
@@ -3740,10 +4010,9 @@ def generate_lore():
     is_deepseek = model.startswith("deepseek:")
     is_ollama   = model.startswith("ollama:")
 
-    if is_deepseek and not ds_key:
-        return jsonify({"error": "Chave DeepSeek não encontrada. Salve-a nas configurações."}), 400
-    if not is_deepseek and not is_ollama and not api_key:
-        return jsonify({"error": "Chave Google API não encontrada. Salve-a nas configurações."}), 400
+    falta = _falta_chave(model, api_key, ds_key)
+    if falta:
+        return jsonify({"error": falta}), 400
 
 
     # Lista curada de slugs SRD (Open5e) — usada como enum mecânico de "raca"
@@ -3942,40 +4211,9 @@ def generate_lore():
     _dbg(f"   • Tipo: {campaign_type}  |  Ideia do jogador: {_short(user_prompt, 200)}")
     _dbg("=" * 70 + "\n")
 
+    raw = ""
     try:
-        raw = ""
-
-        if is_deepseek:
-            import requests as _req
-            model_id = model.replace("deepseek:", "")
-            resp = _req.post(
-                "https://api.deepseek.com/chat/completions",
-                headers={"Authorization": f"Bearer {ds_key}", "Content-Type": "application/json"},
-                # 1500 cortava o JSON: locais, eventos e até 4 personagens
-                # passam disso, e no deepseek-reasoner o raciocínio conta no
-                # mesmo limite.
-                json={"model": model_id, "messages": [{"role": "user", "content": full_prompt}], "max_tokens": 8000},
-                timeout=30,
-            )
-            raw = resp.json()["choices"][0]["message"]["content"].strip()
-
-        elif is_ollama:
-            import requests as _req
-            model_id = model.replace("ollama:", "")
-            resp = _req.post(
-                "http://localhost:11434/api/generate",
-                json={"model": model_id, "prompt": full_prompt, "stream": False},
-                timeout=60,
-            )
-            raw = resp.json().get("response", "").strip()
-
-        else:
-            # Google Gemini — usa o modelo exato escolhido pelo usuário
-            from google import genai as _genai
-            client   = _genai.Client(api_key=api_key)
-            response = client.models.generate_content(model=model, contents=full_prompt)
-            raw      = response.text.strip()
-
+        raw = _texto_do_modelo(model, full_prompt, api_key, ds_key)
         lore = _extrair_json_da_ia(raw)
         resposta = {"ok": True, "lore": lore, "modelo_usado": model}
         if aviso:
@@ -3987,6 +4225,246 @@ def generate_lore():
         return jsonify({"error": str(e)}), 502
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+# ---------------------------------------------------------------------------
+# Missão rápida (rpg/rapida.py)
+#
+# sortear → preparar → (grupo, magias) → comecar, no menu; resultado e acao, no jogo.
+# O roteiro preparado espera AQUI, e não no navegador: ele tem o vilão e o
+# final. Reiniciar o servidor o perde, e a tela pede outro sozinha (410).
+# ---------------------------------------------------------------------------
+
+_rascunhos_rapida: dict[str, "collections.OrderedDict"] = {}
+MAX_RASCUNHOS = 6          # por jogador: voltar e abrir outra missão não refaz a primeira
+
+
+def _rascunho(id_: str) -> dict | None:
+    return _rascunhos_rapida.get(g.user_id, {}).get(id_)
+
+
+def _json_da_ia(prompt: str, data: dict, escopo: str, maximo: int, aproveitar):
+    """
+    Pede um JSON ao modelo do jogador e o passa por `aproveitar(dados)`.
+    (resultado, None) ou (None, resposta de erro pronta).
+    """
+    limited = _rate_guard(f"rapida:{escopo}:{g.user_id}", maximo, 900)
+    if limited:
+        return None, limited
+    model = (data.get("model") or _sessions.get(g.user_id, {}).get("model_id") or "").strip()
+    api_key, ds_key = _chaves_do_usuario(data)
+    falta = _falta_chave(model, api_key, ds_key) if model else "Escolha quem narra nos Ajustes do Mestre."
+    if falta:
+        return None, (jsonify({"error": falta, "falta_chave": True}), 400)
+    try:
+        return aproveitar(_extrair_json_da_ia(_texto_do_modelo(model, prompt, api_key, ds_key, prazo=90))), None
+    except ValueError as e:
+        return None, (jsonify({"error": str(e).replace("o mundo", "a missão")}), 502)
+    except Exception as e:
+        _dbg(f"[RAPIDA] {escopo}: {_short(str(e), 300)}")
+        return None, (jsonify({"error": _motivo_da_falha_da_ia(str(e))}), 502)
+
+
+def _motivo_da_falha_da_ia(texto: str) -> str:
+    if "429" in texto or "RESOURCE_EXHAUSTED" in texto:
+        return "O limite de uso do modelo foi atingido. Espere um minuto e tente de novo."
+    if "503" in texto or "UNAVAILABLE" in texto:
+        return "O modelo está sobrecarregado. Tente de novo em instantes."
+    if "timed out" in texto.lower():
+        return "O modelo demorou demais para responder. Tente de novo."
+    return f"O modelo não respondeu: {_short(texto, 160)}"
+
+
+def _pedido_de_missao(data: dict) -> dict:
+    genero, dnd = memory.regras_e_genero(data.get("genero"), data.get("dnd_mode"))
+    return {"genero": genero, "dnd": dnd, "tamanho": rapida.tamanho_valido(data.get("tamanho")),
+            "ideia": " ".join(str(data.get("ideia") or "").split())[:400],
+            "ajustes": rapida.ajustes_validos(data.get("ajustes")),
+            "genero_nome": get_campaign_config(genero, dnd)["label"]}
+
+
+@app.route("/api/rapida/sortear", methods=["POST"])
+@require_auth
+def rapida_sortear():
+    """De 1 a 3 missões novas: só título, gancho e perigo."""
+    data = request.get_json(silent=True) or {}
+    p = _pedido_de_missao(data)
+    try:
+        quantas = max(1, min(rapida.NA_MESA, int(data.get("quantas") or rapida.NA_MESA)))
+    except (TypeError, ValueError):
+        quantas = rapida.NA_MESA
+    vistas = [str(v) for v in (data.get("vistas") or []) if isinstance(v, str)][-30:]
+    finais = [str(f) for f in (data.get("finais") or []) if isinstance(f, str)][:rapida.NA_MESA]
+    prompt = rapida.pedido_do_sorteio(p["genero"], p["dnd"], p["tamanho"], p["ideia"],
+                                      p["ajustes"], quantas, vistas, finais)
+    missoes, erro = _json_da_ia(prompt, data, "sortear", 25,
+                                lambda d: rapida.limpar_sorteio(d, quantas, vistas, p["dnd"], p["genero"], p["ajustes"]))
+    # O pedido vai junto de cada missão: entre sortear e escrever o roteiro, o
+    # jogador pode já ter mudado a ideia e as marcas para o próximo sorteio.
+    dela = {k: p[k] for k in ("genero", "dnd", "tamanho", "ideia", "ajustes")}
+    return erro or jsonify({"ok": True, "missoes": [{**m, **dela} for m in missoes]})
+
+
+@app.route("/api/rapida/preparar", methods=["POST"])
+@require_auth
+def rapida_preparar():
+    """Escreve o roteiro da missão escolhida. Devolve só o que o jogador pode ver."""
+    data = request.get_json(silent=True) or {}
+    missao = data.get("missao") if isinstance(data.get("missao"), dict) else {}
+    p = _pedido_de_missao(data)
+    limpa = (rapida.limpar_sorteio({"missoes": [missao]}, 1, dnd=p["dnd"], genero=p["genero"], ajustes=p["ajustes"])
+             if missao.get("titulo") and missao.get("gancho") else [])
+    if not limpa:
+        return jsonify({"error": "Escolha uma missão."}), 400
+    roteiro, erro = _json_da_ia(
+        rapida.pedido_do_roteiro(limpa[0], p["genero"], p["dnd"], p["tamanho"], p["ideia"], p["ajustes"]),
+        data, "preparar", 12, lambda d: rapida.limpar_roteiro(
+            d, p["tamanho"], p["dnd"], limpa[0]["herois"], p["genero"], limpa[0]["final"]))
+    if erro:
+        return erro
+    import uuid
+    rascunho = {**p, "id": uuid.uuid4().hex, "missao": limpa[0], "roteiro": roteiro}
+    meus = _rascunhos_rapida.setdefault(g.user_id, collections.OrderedDict())
+    meus[rascunho["id"]] = rascunho
+    while len(meus) > MAX_RASCUNHOS:
+        meus.popitem(last=False)
+    return jsonify({"ok": True, "rascunho": rapida.publico(rascunho)})
+
+
+_RASCUNHO_PERDIDO = {"error": "O roteiro desta missão se perdeu. Vamos escrever outro.", "perdido": True}
+
+
+@app.route("/api/rapida/grupo", methods=["POST"])
+@require_auth
+def rapida_grupo():
+    """Outro grupo para a mesma missão; com `trocar` (posição), só um herói."""
+    data = request.get_json(silent=True) or {}
+    rascunho = _rascunho(data.get("id"))
+    if not rascunho:
+        return jsonify(_RASCUNHO_PERDIDO), 410
+    trocar = data.get("trocar")
+    if trocar is not None and not (isinstance(trocar, int) and 0 <= trocar < len(rascunho["roteiro"]["grupo"])):
+        return jsonify({"error": "Herói inválido."}), 400
+    _, erro = _json_da_ia(rapida.pedido_do_grupo(rascunho, trocar), data, "grupo", 20,
+                          lambda d: rapida.aplicar_grupo(rascunho, d, trocar))
+    return erro or jsonify({"ok": True, "rascunho": rapida.publico(rascunho)})
+
+
+@app.route("/api/rapida/magias", methods=["POST"])
+@require_auth
+def rapida_magias():
+    """As magias de um herói do rascunho. Com `magias` (chaves), grava a troca.
+    Não passa pela IA."""
+    data = request.get_json(silent=True) or {}
+    rascunho = _rascunho(data.get("id"))
+    if not rascunho:
+        return jsonify(_RASCUNHO_PERDIDO), 410
+    i, grupo = data.get("heroi"), rascunho["roteiro"]["grupo"]
+    if not isinstance(i, int) or not 0 <= i < len(grupo) or not grupo[i].get("magias"):
+        return jsonify({"error": "Este herói não tem magias."}), 400
+    if "magias" not in data:
+        return jsonify({"ok": True, **rapida.magias_do_heroi(rascunho, i)})
+    erro = rapida.trocar_magias(rascunho, i, data["magias"])
+    if erro:
+        return jsonify({"error": erro}), 400
+    return jsonify({"ok": True, "rascunho": rapida.publico(rascunho)})
+
+
+def _nome_livre(titulo: str) -> str:
+    """O título como nome de campanha; se já existe, "Título 2", "Título 3"..."""
+    base = "".join(c for c in titulo if c.isalnum() or c in " _-").strip() or "Missão rápida"
+    nome, n = base, 1
+    while database.campaign_exists(g.user_id, nome):
+        n += 1
+        nome = f"{base} {n}"
+        if n > 60:
+            raise RuntimeError("campanhas demais com este nome")
+    return nome
+
+
+@app.route("/api/rapida/comecar", methods=["POST"])
+@require_auth
+def rapida_comecar():
+    """Cria a campanha da missão, com o grupo pronto. O jogo abre por /api/session/start."""
+    data = request.get_json(silent=True) or {}
+    rascunho = _rascunho(data.get("id"))
+    if not rascunho:
+        return jsonify(_RASCUNHO_PERDIDO), 410
+    try:
+        eu = int(data.get("protagonista") or 0)
+    except (TypeError, ValueError):
+        eu = 0
+    campanha = rapida.montar_campanha(rascunho, eu, data.get("semente"))
+    try:
+        nome = _nome_livre(campanha["rapida"]["titulo"])
+        payload = _payload_de_campanha(nome, campanha, campanha["characters"])
+        memory.bind(g.user_id, nome)
+        memory.reset_campaign()
+        # As fichas saem do motor, que grava a cada passo; aqui vale uma só.
+        chave = memory._active_key.get()
+        memory._ADIADAS.add(chave)
+        try:
+            memory.campaign.update(payload)
+            memory.normalizar_campanha()
+            if rascunho["dnd"]:
+                rapida.criar_fichas(rascunho["roteiro"]["grupo"])
+            rapida.guardar_ponto("inicio")
+            database.save_campaign(g.user_id, nome, dict(memory._active_campaign()))
+        finally:
+            memory._ADIADAS.discard(chave)
+            memory._SUJAS.discard(chave)
+    except Exception as e:
+        _dbg(f"[RAPIDA] comecar: {e!r}")
+        return jsonify({"error": f"Não deu para criar a missão: {_short(str(e), 160)}"}), 500
+    _rascunhos_rapida.get(g.user_id, {}).pop(rascunho["id"], None)
+    return jsonify({"ok": True, "name": nome})
+
+
+@app.route("/api/rapida/resultado", methods=["POST"])
+@require_auth
+def rapida_resultado():
+    """
+    O fim da missão aberta. O epílogo é escrito na primeira vez e fica
+    gravado; se a IA falhar, o resultado sai sem ele, com o motivo.
+    """
+    if not rapida.acabou():
+        return jsonify({"error": "Esta missão ainda não terminou."}), 409
+    aviso = ""
+    if not rapida.estado()["fim"].get("epilogo"):
+        _, erro = _json_da_ia(rapida.pedido_do_epilogo(), request.get_json(silent=True) or {},
+                              "epilogo", 15, rapida.guardar_epilogo)
+        if erro:
+            corpo = erro[0] if isinstance(erro, tuple) else erro
+            aviso = (corpo.get_json(silent=True) or {}).get("error", "") or "Não deu para escrever o epílogo."
+    return jsonify({"ok": True, "resultado": rapida.resultado(), "aviso": aviso})
+
+
+@app.route("/api/rapida/acao", methods=["POST"])
+@require_auth
+def rapida_acao():
+    """Depois do fim: revelar | etapa | inicio | continuar."""
+    acao = ((request.get_json(silent=True) or {}).get("acao") or "").strip()
+    if not rapida.acabou():
+        return jsonify({"error": "Esta missão ainda não terminou."}), 409
+    if acao == "revelar":
+        return jsonify({"ok": True, "segredos": rapida.revelar()})
+    if acao == "continuar":
+        rapida.virar_campanha()
+    elif acao in ("etapa", "inicio"):
+        nova = rapida.voltar_ao_ponto(acao)
+        if nova is None:
+            return jsonify({"error": "Não há ponto guardado para voltar."}), 409
+        try:
+            database.regravar_campanha(g.user_id, memory.current_campaign_name(), nova)
+            # A memória ainda tem a partida terminada: sem reler, o próximo
+            # salvamento a gravaria por cima.
+            memory.load_campaign()
+        except Exception as e:
+            return jsonify({"error": f"Não deu para voltar: {_short(str(e), 160)}"}), 500
+    else:
+        return jsonify({"error": "Ação desconhecida."}), 400
+    # O Mestre desta sessão ainda lembra do fim: a tela abre outra.
+    return jsonify({"ok": True, "name": memory.current_campaign_name()})
 
 
 @app.route("/api/campaigns/import", methods=["POST"])
@@ -4128,25 +4606,8 @@ def update_location(name):
 
 
 def _renomear_referencias_de_local(antigo: str, novo: str) -> None:
-    """
-    Renomear um local não pode soltar quem aponta para ele: os lugares de
-    dentro (dentro_de), os personagens que estão lá (local), as lojas e o
-    local atual do grupo.
-    """
     from rpg import locais
-    alvo = locais.norm(antigo)
-    c = memory.campaign
-    for loc in (c.get("locations") or {}).values():
-        if isinstance(loc, dict) and locais.norm(loc.get("dentro_de", "")) == alvo:
-            loc["dentro_de"] = novo
-    for ch in (c.get("characters") or {}).values():
-        if isinstance(ch, dict) and locais.norm(ch.get("local", "")) == alvo:
-            ch["local"] = novo
-    for loja in (c.get("lojas") or {}).values():
-        if isinstance(loja, dict) and locais.norm(loja.get("local", "")) == alvo:
-            loja["local"] = novo
-    if locais.norm(c.get("current_location", "")) == alvo:
-        c["current_location"] = novo
+    locais.renomear_referencias(antigo, novo)
 
 
 @app.route("/api/memory/locations/<name>", methods=["DELETE"])

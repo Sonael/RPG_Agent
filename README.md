@@ -105,14 +105,15 @@ abre o loop **percepção → deliberação → ação → verificação** em de
 22. [Tela de descanso ("A Fogueira")](#tela-de-descanso-a-fogueira)
 23. [Wizard e editores de ficha](#wizard-e-editores-de-ficha)
 24. [Tela de combate tática (Pergaminho Épico)](#tela-de-combate-tática-pergaminho-épico)
-25. [Tools, o catálogo do agente](#tools-o-catálogo-do-agente)
-26. [Endpoints HTTP](#endpoints-http)
-27. [Frontend](#frontend)
-28. [PWA e instalação](#pwa-e-instalação)
-29. [Testes e garantias](#testes-e-garantias)
-30. [Estrutura de arquivos](#estrutura-de-arquivos)
-31. [Configuração e execução](#configuração-e-execução)
-32. [Limitações conhecidas](#limitações-conhecidas)
+25. [De quem é o dado](#de-quem-é-o-dado-rpgdadopy) e [Missão rápida](#missão-rápida)
+26. [Tools, o catálogo do agente](#tools-o-catálogo-do-agente)
+27. [Endpoints HTTP](#endpoints-http)
+28. [Frontend](#frontend)
+29. [PWA e instalação](#pwa-e-instalação)
+30. [Testes e garantias](#testes-e-garantias)
+31. [Estrutura de arquivos](#estrutura-de-arquivos)
+32. [Configuração e execução](#configuração-e-execução)
+33. [Limitações conhecidas](#limitações-conhecidas)
 
 ---
 
@@ -230,6 +231,8 @@ chave do Google (ver a próxima seção). Os checks:
 | — | Missão nova, objetivo cumprido ou missão terminada que a campanha não registrou | qualquer gênero | só Decision |
 | — | Grupo levado para outro lugar com o `current_location` igual ao de antes do turno | qualquer gênero | só Decision |
 | — | Lugar registrado que a narração desmente: o grupo está fora dele, ou o registro mudou sem o grupo ter saído do de antes | qualquer gênero | só Decision |
+| — | Gente de fora do grupo que morreu na cena e continua viva na ficha | qualquer gênero, fora da luta | o Mestre anota em `morreu:`; se esquece, o Decision (corte 0,8) registra, sem refazer a cena |
+| — | Objetivo da etapa que já se cumpriu, se perdeu ou passou do tempo | missão rápida | Decision; o tempo, pela cota de turnos |
 | — | Item ou dinheiro que mudou de mão sem ferramenta | campanha com fichas de D&D, fora da luta e das telas | só Decision |
 
 Se houver violação, o sistema **reenvia ao modelo** uma mensagem de correção
@@ -1478,6 +1481,30 @@ o próximo passo pendente, e aparecem na barra lateral do jogo.
   então baixava a exaustão. Quem dorme com exaustão 4 acorda com 3, e em 3 não
   há corte — acordava com metade da vida por uma exaustão que já não tinha.
 
+### Quem tem ficha (`rpg/fichas.py`)
+
+Ficha é de quem luta. O grupo sempre tem. O vilão da missão rápida também, e ela
+nasce com o roteiro. O resto (o taverneiro, quem dá a missão) não tem, até o dia
+em que a luta chega nele: aí `roll_initiative` cria uma na hora, conforme quem
+ele é.
+
+| Quem entra na luta sem ficha | O que ganha |
+|---|---|
+| está por trás da missão rápida | ficha de chefe, pelo perigo da missão: dois golpes por turno e um poder de recarga |
+| inimigo que o roteiro prevê | a que o roteiro descreve (fraca, média ou forte) |
+| chefe, líder, lorde | luta difícil para o grupo, com dois golpes e um poder |
+| capitão, cavaleiro | luta média |
+| guarda, bandido, soldado | no máximo nível de desafio 1/4 |
+| taverneiro, camponês, criança | 4 de vida |
+| o nome não diz nada | a genérica de antes, com 12 de vida |
+
+O nome e o papel da pessoa decidem; da descrição, só o começo, que diz quem ela é
+e não com quem anda. Vida, defesa e dano saem da tabela de nível de desafio.
+
+O módulo também lê as listas de nomes. "Zix, o Rabiscador" era partido na vírgula
+em dois inimigos genéricos, e a ficha verdadeira ficava fora da luta. Agora o
+nome que a campanha conhece não se parte, e "Zix" é a mesma pessoa.
+
 ### NPCs
 
 - `spawn_monster(slug, display_name, quantity)`, stats reais Open5e.
@@ -1737,9 +1764,14 @@ do herói e na barra lateral, até o mestre lembrar de remover.
 - Quem está fora de combate (inconsciente, dormindo) não tem turno e não
   desconta.
 - Condições com duração **acabam com o combate**; as indefinidas ficam.
-- As telas mostram os turnos restantes: selo "Envenenado 2t" no card do
-  combate, "(2 turnos)" na ficha do herói, em `get_combat_status` e na barra
-  lateral.
+- **Fora da luta não há turno**, e a condição que pegou numa cena ficava na ficha
+  para sempre. No fim de cada resposta do Mestre, `passar_condicoes_fora_da_luta`
+  gasta o tempo que a cena durou no relógio: 10 turnos por minuto, e no mínimo um
+  minuto. A condição que pegou nessa mesma cena só começa a contar na seguinte.
+- O selo do combate mostra os turnos ("Envenenado 2t"). A ficha do herói e a barra
+  lateral dizem o que a condição faz e quando passa: "Envenenado: ataca e faz
+  testes com desvantagem, na luta e fora dela; passa em cerca de 1 minuto"
+  (`_condicao_na_tela` e `window.explicarCondicao`).
 - O texto do avanço de turno pela ferramenta de ação (`_auto_advance_turn`)
   passou a incluir também o que acontece na virada (ações lendárias, chamas
   do Fogo Alquímico), que antes só `next_turn` mostrava.
@@ -1801,9 +1833,10 @@ Três decisões que valem registro:
   regra a partir de dado que não tem.
 - **A recusa de alcance vem antes de qualquer rolagem.** Recusar depois já
   teria mudado o estado.
-- **Tudo é opcional.** Sem `set_battlefield` chamado, `cs["zonas"]` não existe
-  e o combate se comporta como na onda 2. Campanhas em andamento não mudam de
-  regra no meio do caminho.
+- **O motor divide se o Mestre esquecer.** Luta aberta sem `set_battlefield`
+  ganha três áreas no fim do turno (Frente, Meio e Fundo, em
+  `dividir_o_campo_se_faltou`), só na primeira rodada. Combate já em andamento
+  sem zonas segue sem elas e não muda de regra no meio do caminho.
 
 #### Dois defeitos que as zonas criaram na tela tática
 
@@ -1855,6 +1888,11 @@ o caminho normal deste app, nada era gasto nem conferido e o dragão soprava
 toda rodada. Hoje `use_ability` recusa o poder gasto e o marca ao usar. A
 conferência vem **antes** do desconto de mana: recusar depois deixaria o custo
 pago por uma ação que não aconteceu.
+
+Essa recusa quebrou o outro lado: `_npc_usar_poder` marcava o poder como gasto
+antes de chamar `use_ability`, que então o recusava. O inimigo "descarregava" o
+sopro, nada acontecia e ele perdia a vez. Agora quem gasta é quem usa, e o poder
+que não sai vira ataque comum.
 
 A busca aceita os dois nomes do poder — a habilidade fica na ficha em inglês
 (`Fire Breath`) e o mestre registra a recarga com o nome que narra (`Sopro de
@@ -3748,7 +3786,18 @@ em cada ponto — o destaque marca a zona de quem joga agora:
 **Mover é tocar na zona**, como atacar é tocar no alvo: escolhido o Mover, as
 zonas ao alcance acendem com "Ir para…" e valem por inteiro, mesmo em cima de
 quem já está lá (roxa, quando custa a Ação da Disparada). O teclado chega
-nelas com Tab, e a lista de botões continua ao lado.
+nelas com Tab, e a lista de botões continua ao lado. A zona que custa a Ação
+pergunta antes: dá para parar na do meio e ainda atacar.
+
+**Raios e dardos, um por um.** No Raio Ardente e nos Mísseis Mágicos, cada toque no
+alvo é um raio, e a lista diz para onde vai cada um ("Raio 3: toque num alvo"). O
+diário da luta mostra o que aconteceu com cada alvo, e não só a soma: "Vaca
+Necrótica: 2 raios, 1 acertou, 10 de dano, HP 45→35/45 • Boi Sombrio: 1 raio, errou"
+(`_o_que_mudou`, que vale para toda habilidade que mexe na vida de alguém).
+
+**A recusa fica escrita.** Quando o motor recusa uma ação, a razão fica no painel
+até a próxima, além do aviso que some. Expulsar Mortos-Vivos sem ninguém para
+expulsar já aparece travado, com o motivo no cartão.
 
 **O golpe final é visto antes do resultado.** `end_combat` apagava a ordem de
 iniciativa antes de responder, e a tela recebia o último lance com o campo
@@ -3963,6 +4012,191 @@ entregam o histórico passam por `_historico_para_a_tela`. Ao reabrir,
 rolagem volta como uma linha curta ("Sua rolagem: 1d20: rolei 14, total 14").
 
 ---
+
+## De quem é o dado (`rpg/dado.py`)
+
+O d20 de um personagem do grupo é do jogador, na bandeja. O dos NPCs é do
+sistema. Na luta, a tela tática rola tudo. A regra estava só na instrução do
+Mestre, e numa partida real ele a quebrou dos dois lados: rolou sozinho o teste
+de uma heroína e, com o dado dela na mão, narrou o fracasso de um 9 sem somar o
+bônus da ficha. Agora é código:
+
+- **O pedido** (`ler_pedido`): de "Lyra, role um d20 de Arcana, CD 14" saem
+  quem, o quê e a CD. A bandeja abre dizendo isso e quanto o sistema vai somar.
+- **A conta** (`resolver`): quando o dado desse pedido chega, o servidor chama
+  `make_skill_check` antes de o Mestre falar. O jogador vê o cartão na hora, e o
+  Mestre só narra. Teste de conversa fica com o Mestre, porque a CD depende da
+  atitude de quem ouve (`social_check`).
+- **A ferramenta** (`antes_da_ferramenta`, o `before_tool_callback` do agente):
+  teste de herói sem o dado do jogador é recusado; com o dado na mesa, vale o
+  número que caiu. A salvaguarda recebe o total: antes ia o d20 puro.
+- Se o jogador rolou e a resposta saiu sem conta nenhuma, o verificador cobra
+  (`_check_dado_ignorado`).
+- **A desvantagem vale com o dado do jogador** (envenenado, exausto, carga,
+  armadura). Ele rola um d20, o sistema rola o segundo e vale o menor; o cartão
+  mostra os dois, e a bandeja avisa antes (`motivo_da_desvantagem`). Antes ela era
+  ignorada, e o veneno não fazia nada fora da luta.
+- **Um teste, um cartão.** Na correção da resposta, o dado que já caiu não é rolado
+  de novo, e o mesmo resultado não aparece duas vezes no chat.
+
+A cena reescrita pelo verificador não é mais anunciada: o jogador não viu a
+primeira versão, e "o mestre refaz a cena" só o fazia procurar um erro. Também
+deixaram de refazer a cena por engano os inimigos que caíram na luta que está
+sendo narrada e o item inventado que já tinha sido cobrado.
+
+## Missão rápida
+
+A campanha comum só acaba quando o jogador quer. A missão rápida é uma história
+com começo, meio e fim: a IA escreve o roteiro antes, e a partida termina quando
+a missão termina.
+
+### Da escolha ao jogo
+
+1. **Sortear** (`POST /api/rapida/sortear`): três missões, cada uma só com
+   título, gancho, perigo e quantos heróis pede. É o pedido pequeno, para sortear de novo ser rápido.
+   Dá para guardar uma e trocar as outras, trocar só uma, pedir "mais leve" ou
+   "mais mistério", escrever uma ideia e trazer de volta uma já vista. O pedido
+   leva os títulos já vistos, para a IA não os repetir. A missão jogada sai da
+   mesa e deixa o lugar vago à vista, com "Sortear mais uma"; "Sortear outras"
+   também o preenche. São de 1 a 5 heróis, conforme a história (de 2 a 5 com
+   regras de D&D). A ideia e as marcas seguem com a missão: o roteiro e o Mestre
+   também as leem, e mudar o pedido depois não muda uma missão já sorteada.
+2. **Preparar** (`/preparar`): o roteiro inteiro e o grupo, só da missão
+   escolhida. O roteiro fica na memória do servidor; ao navegador vai o que
+   `rapida.publico` deixa (apresentação, objetivo, nome da primeira etapa,
+   grupo). Se o servidor reinicia, a rota responde 410 e a tela pede outro.
+3. **Grupo** (`/grupo`): outro grupo, ou um herói só. O jogador escolhe com quem
+   joga. A missão não é editada, para não estragar a surpresa.
+4. **Magias** (`/magias`, com regras de D&D): os heróis vêm com um kit pronto, e
+   trocar é opcional. A rota não usa a IA.
+5. **Começar** (`/comecar`): cria a campanha. Com regras de D&D, as fichas de
+   nível 3 saem de `create_character_sheet`, o mesmo caminho do jogo, e
+   `rapida_kits.terminar_ficha` as deixa sem nada por escolher.
+
+### O molde de cada gênero (`rpg/rapida_generos.py`)
+
+A IA recebia só o nome do gênero, e o resto do pedido era o de uma aventura: todo
+romance tinha perigo, vilão e um confronto no fim. O molde diz o que a história
+é, o que "baixo, médio e alto" medem, como ela pode acabar, quem vai nela e o
+que cada marca quer dizer. As palavras da tela ficam em `FALAS`, no `rapida.js`.
+
+| | medida | marcas | como pode acabar |
+|---|---|---|---|
+| fantasia, dark fantasy, ficção científica | perigo | | impedir, salvar, descobrir, convencer, escolher, escapar, confronto |
+| faroeste | perigo | | acerto de contas, salvar, escapar, convencer, escolher, impedir |
+| horror | tensão | mais assustadora | escapar, sobreviver, salvar, descobrir, impedir, escolher |
+| mistério | dificuldade do caso | mais difícil, mais reviravoltas | provar, descobrir, convencer, impedir, escolher, salvar |
+| romance | drama | mais intensa, mais doce | declarar, reconciliar, escolher, convencer, criar, descobrir |
+
+- **O fim é escolhido no sorteio**, um diferente para cada missão da mesa, e o
+  jogador não o vê. Batalha é um fim entre vários, e "Menos combate" a tira da
+  lista. O Mestre recebe como a história se decide e, se não for uma luta, a
+  ordem de não a terminar numa.
+- **Não precisa haver um culpado.** Se as coisas apenas estão acontecendo, os
+  campos do antagonista ficam vazios, e o Mestre é avisado para não inventar um.
+  O que torna tudo difícil vai em `obstaculo`, haja alguém ou não.
+- Texto que a IA escreve comprido demais para na última frase que coube
+  (`_prosa`), e não no meio de uma.
+
+### O herói pronto (`rpg/rapida_kits.py`)
+
+Nem o jogador nem a IA montam o grupo: o jogador leria dezenas de magias antes
+da primeira cena, e a IA daria magia de outra classe ou acima do nível. O kit de
+cada classe preenche a cota exata de truques e magias do nível 3, escolhe o
+caminho (Domínio da Vida, Colégio do Saber...) e as outras opções pendentes, e
+tira da mochila o que sobrecarregaria o herói. O Mestre recebe a cada turno o
+que cada um sabe.
+
+As listas por classe estão escritas no arquivo, com uma frase em português por
+magia: o campo `classes` do compêndio mistura as magias de subclasse e deixa o
+paladino sem nenhuma. Nas campanhas comuns nada muda: lá quem escolhe é o
+jogador.
+
+### Quem decide que acabou (`rpg/rapida.py`)
+
+O sistema, e não o modelo. O Mestre recebe a cada turno a verdade da história e
+a etapa de agora (`bloco_de_cena`), e só marca o objetivo com
+`update_quest_objective`. Daí:
+
+- marcar o objetivo da etapa abre a seguinte; marcar o da última encerra;
+- o objetivo seguinte só entra na lista quando a etapa começa: a lista inteira
+  contaria a história;
+- objetivo que se perde com a história ainda viva é marcado com `done=False`:
+  fica "não cumprido", a etapa seguinte entra e o melhor final passa a ser
+  vitória com custo. Na última etapa, é derrota;
+- `complete_quest` com "concluida" antes da hora é recusado, e com "falhou"
+  encerra em derrota, em qualquer etapa. O grupo inteiro morto também;
+- `add_quest` sai do conjunto de ferramentas, e o livro de missões fica só de
+  leitura;
+- cada etapa tem uma cota de turnos (curta: 3 etapas, cerca de 18 turnos; média:
+  5 etapas, cerca de 35). Perto da cota o bloco manda fechar a cena; uma vez e
+  meia depois, manda resolver naquela resposta;
+- se a narração encerra a missão e nada foi marcado, o verificador cobra
+  `update_quest_objective` com o texto do objetivo;
+- o contrário também: o objetivo marcado no turno é conferido com a cena pelo
+  Gemini Decision (`decisao.marcados_cedo`). Se ela o desmente, a marca é
+  desfeita, a etapa volta (`desmarcar`) e o Mestre reescreve a resposta. Na
+  primeira partida, "Libertar o Arquivista" foi marcado quando o grupo só disse
+  que ia atacar. O corte é baixo (0,3): na dúvida, ou sem resposta, a marca
+  vale. Na resposta refeita, a nova marca é aceita sem outra conferência. Em 17
+  casos dessa partida, a pergunta acertou os 17 (0,01 ou 0,98, nada no meio).
+
+#### A missão que não acabava
+
+Numa partida curta, o primeiro objetivo era "Entrar no celeiro sem alertar o gado
+mutado". O gado se alertou, o grupo matou as três feras numa luta só, e a missão
+ficou 22 turnos na primeira etapa: ninguém podia cumprir aquele objetivo, e a marca
+do Mestre era desfeita com razão. São quatro consertos:
+
+- **o objetivo é o resultado, e não o jeito.** O pedido do roteiro diz isso, e
+  `_sem_condicao` tira o "sem alertar o gado" que escapar: ele vai para o que
+  acontece na etapa ("O melhor é sem alertar o gado");
+- **o objetivo que se perdeu é visto.** `decisao.etapa` pergunta, a cada turno sem
+  marca, se o objetivo da etapa já se cumpriu (mesmo antes de a etapa abrir) ou se
+  não dá mais para cumprir. Os dois viram cobrança. Quando o Mestre marcou, a marca
+  foi desfeita e a cena mostra que a chance passou, o objetivo fica como não
+  cumprido na hora, sem refazer a cena (`nao_cumprido`). Medido com os turnos dessa
+  partida, com a pergunta de quem morreu: 23 de 23 (o não até 0,07, o sim de 0,89
+  para cima, com cortes de 0,7 e 0,8);
+- **a etapa não dura para sempre.** Passada uma vez e meia a cota, o verificador
+  cobra a decisão, turno sim, turno não (`cobranca_do_ritmo`). Três turnos depois,
+  o sistema fecha a etapa como não cumprida. A última não se fecha sozinha: seria a
+  derrota decidida pelo relógio;
+- **o Mestre lê o que já passou** (`_o_que_ja_passou`): os objetivos resolvidos e
+  quem morreu. As feras mortas tinham voltado vivas no fim.
+
+### Quem está por trás
+
+Quando há alguém. Com D&D, o roteiro diz como o antagonista luta (força, agilidade, magia ou não
+luta), o golpe, o tipo de dano e o poder, e até três inimigos do caminho. A
+IA escreve só isso; os números são da tabela (`ficha_do_roteiro`). O Mestre não
+consegue trocar essa ficha com `spawn_monster` nem `create_character_sheet`, e
+ela só aparece na lista de personagens depois que o vilão aparece na história.
+
+O desfecho é vitória, vitória com custo (algum objetivo, opcional ou não,
+ficou para trás, ou alguém do grupo morreu) ou derrota.
+
+### O resultado
+
+No fim do turno o SSE manda `missao_rapida`, e o campo de escrever dá lugar a
+"Ver o resultado": a tela não cobre a última narração. `POST
+/api/rapida/resultado` escreve o epílogo uma vez (título, texto, três momentos,
+o destino de cada um, quais segredos foram descobertos) e o grava. Sem a IA, o
+resultado sai sem epílogo, com o motivo e um botão para tentar de novo.
+
+`POST /api/rapida/acao`: `revelar` os segredos que faltaram; `etapa`, só na
+derrota, volta ao começo da etapa em que a missão se perdeu, com o grupo curado
+(na primeira, só há o recomeço); `inicio` recomeça;
+`continuar` vira campanha comum. Voltar usa pontos guardados na própria campanha
+(`guardar_ponto`) e `database.regravar_campanha`, que troca também a conversa.
+
+### Testes
+
+`test_condicao_fora_da_luta.py` cobre o que a segunda partida mostrou fora da
+missão: a condição que acaba com o tempo da cena e a desvantagem no dado do jogador.
+`test_rapida.py` cobre as rotas, as etapas, o fim, os pontos e o que não pode
+vazar, com a IA simulada. `test_rapida_navegador.py` joga as telas no computador
+e no celular. A qualidade do que a IA escreve não é medida por eles.
 
 ## Tools, o catálogo do agente
 
@@ -4181,6 +4415,11 @@ acessam memória):
 - `POST /api/campaigns/generate-lore`, IA gera mundo a partir de uma ideia.
 - `POST /api/campaigns/import`, importa JSON gerado por outra IA.
 
+### Missão rápida
+
+- `POST /api/rapida/sortear`, `/preparar`, `/grupo`, `/comecar`, no menu.
+- `POST /api/rapida/resultado`, `/acao` (revelar, etapa, inicio, continuar), no jogo.
+
 ### Sessão
 
 - `POST /api/session/start` `{campaign, model, campaign_type, story_mode,
@@ -4354,6 +4593,7 @@ ferramentas do mestre.
 - **`mapa.js`**, o mapa do mundo em dois modos: **Desenho** (a região como um
   disco, com cada lugar numa peça; clicar escolhe, "Ver por dentro" entra) e
   **Lista** (a árvore de lugares, com busca). O celular e a busca usam a lista.
+- **`rapida.js`**, a missão rápida nas duas páginas: a escolha no menu e o resultado no jogo.
 - **`oficina.js`**, as peças das telas de criar e editar (Nova campanha, Editar
   campanha, Importar e o Editar do jogo): os hexágonos de gênero, o elenco com
   uma ficha aberta por vez, a trilha dos passos, a busca de magias e o relógio
@@ -4373,6 +4613,7 @@ O visual é o **tabuleiro**, em folhas carregadas por cima de
 | Folha | O que veste |
 | --- | --- |
 | `tabuleiro.css` | os tokens `--tb-*`, login, menu e configurações |
+| `rapida.css` | a missão rápida: a escolha e o grupo (menu) e o resultado (jogo) |
 | `tabuleiro-editores.css` | criar, editar e importar campanha, o Editar do jogo e o guia (nas duas páginas) |
 | `tabuleiro-jogo.css` | a tela principal: grupo, cena, atalhos, celular |
 | `tabuleiro-telas.css` | combate, loja, mochila, mapa, missões, fichas, nível, grimório, descanso, saque, diário e as demais |
@@ -4736,6 +4977,11 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── locais.py          Hierarquia de locais, paradeiro e ficha do local
 │   ├── personagens.py     Ficha do personagem: relação, o que o grupo sabe, ligações
 │   ├── saque.py           Tela de saque: offer_loot, divisão e carga prevista
+│   ├── fichas.py          Quem tem ficha, qual, e a leitura de listas de nomes
+│   ├── dado.py            De quem é o d20: o pedido, a conta e a ferramenta
+│   ├── rapida.py          Missão rápida: pedidos à IA, etapas, fim, recomeço
+│   ├── rapida_generos.py  O molde de cada gênero: medida, fins, grupo, marcas
+│   ├── rapida_kits.py     Os heróis prontos da missão rápida: magias e caminho
 │   ├── missoes.py         Tela de missões: snapshot, marcar, abandonar, aviso ao mestre
 │   ├── mapa.py            Mapa do mundo: árvore de lugares, alcance e paradeiro
 │   ├── grupo.py           Visão geral do grupo: descanso, carga e nível lado a lado
@@ -4885,8 +5131,9 @@ Gemini/DeepSeek são de cada jogador, cifradas na conta, não do ambiente.
 ### Rodar testes
 
 ```bash
-pytest                    # suíte completa (perto de 4 mil testes, cerca de 1 h)
-pytest -n 3 --dist loadfile   # a mesma, em paralelo (pytest-xdist)
+pytest                    # suíte completa, em 8 processos (pytest.ini)
+pytest -n 3               # com menos memória
+pytest -n 0 tests/test_mundo_navegador.py   # um arquivo só, em série
 pytest -m "not slow"      # sem o fuzzer
 pytest tests/test_monster_attacks.py -v
 
@@ -4895,6 +5142,14 @@ python tests/legacy/tests_combat_fuzz.py both 10000        # fuzz completo, ante
 python tests/legacy/tests_combat_fuzz.py engine 5000 1234  # só motor
 python tests/legacy/tests_combat_fuzz.py screen 5000 1234  # só caminho da tela
 ```
+
+Os testes de tela são quase todo o tempo. Os arquivos deles vão em pedaços para
+os processos (`tests/pedacos.py`), e o preparo é feito uma vez só
+(`tests/navegador_compartilhado.py`); o porquê está em
+`tests/test_suite_em_paralelo.py`. No WSL1, onde o Chromium leva o dobro do
+tempo, `RPG_TESTES_NAVEGADOR=http://127.0.0.1:9377` usa os que já estiverem
+abertos no Windows com `--remote-debugging-port`, um por processo, em portas
+seguidas.
 
 O `pytest` roda o fuzzer com um N modesto para a suíte continuar rápida; o
 fuzz cheio (10k combates) fica como passo manual antes de publicar.

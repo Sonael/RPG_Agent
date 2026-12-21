@@ -46,6 +46,7 @@
   <link rel="stylesheet" href="/static/css/tabuleiro-jogo.css?v=1">
   <link rel="stylesheet" href="/static/css/tabuleiro-telas.css?v=1">
   <link rel="stylesheet" href="/static/css/tabuleiro-editores.css?v=1">
+  <link rel="stylesheet" href="/static/css/rapida.css?v=1">
   <link rel="stylesheet" href="/static/css/animacoes.css?v=1">
 </head>
 
@@ -260,6 +261,20 @@
     </div>
   </div>
 
+  <!-- O fim da missão rápida (rapida.js). -->
+  <div id="rapida-fim-overlay" class="of-tela hidden">
+    <div class="of-mesa" role="dialog" aria-modal="true" aria-labelledby="rapida-fim-titulo">
+      <header class="of-topo">
+        <div class="of-placa">
+          <span class="of-disco" id="rapida-fim-disco"></span>
+          <div><h2 id="rapida-fim-titulo">Fim da missão</h2><p id="rapida-fim-sub"></p></div>
+        </div>
+        <button type="button" class="of-voltar" onclick="window.location.href='/menu.html'" aria-label="Voltar ao menu"><span>Voltar ao menu</span></button>
+      </header>
+      <div id="rapida-fim-corpo" class="of-corpo mr-corpo"></div>
+    </div>
+  </div>
+
   <script src="/static/js/utils.js?v=29"></script>
   <script src="/static/js/voltar.js?v=1"></script>
   <script src="/static/js/pecas.js?v=1"></script>
@@ -285,6 +300,7 @@
   <script src="/static/js/mundo.js?v=2"></script>
   <script src="/static/js/relacoes.js?v=7"></script>
   <script src="/static/js/acontecimentos.js?v=1"></script>
+  <script src="/static/js/rapida.js?v=1"></script>
   <script src="/static/js/barra.js?v=12"></script>
   <script src="/static/js/comandos.js?v=1"></script>
 

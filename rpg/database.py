@@ -788,7 +788,27 @@ def delete_campaign(user_id: str, name: str) -> None:
     """Remove uma campanha do banco — inclusive a conversa dela."""
     _scoped_delete(user_id).eq("name", name).execute()
     _apagar_historico(user_id, name)
+    _esquecer_a_conversa(user_id, name)
+
+
+def _esquecer_a_conversa(user_id: str, name: str) -> None:
+    """Os dois caches da conversa. Só o total saía, e uma campanha nova com o
+    nome de uma apagada continuava a numeração da antiga."""
     _TOTAL_GRAVADO.pop((user_id, name), None)
+    _ULTIMA_GRAVADA.pop((user_id, name), None)
+
+
+def regravar_campanha(user_id: str, name: str, data: dict) -> int:
+    """
+    Troca a campanha inteira pela de `data`, INCLUSIVE a conversa.
+
+    save_campaign só acrescenta mensagens, e de propósito. Voltar a um ponto
+    anterior (rpg/rapida.py, "Tentar o final de novo") precisa do contrário: o
+    que veio depois do ponto sai.
+    """
+    _apagar_historico(user_id, name)
+    _esquecer_a_conversa(user_id, name)
+    return save_campaign(user_id, name, data)
 
 
 def rename_campaign(user_id: str, old_name: str, new_name: str) -> None:

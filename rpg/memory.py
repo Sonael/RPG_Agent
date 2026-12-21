@@ -229,6 +229,9 @@ def _defaults() -> dict:
         "relogio":              dict(RELOGIO_INICIAL),
         "quests":               {},
         "lojas":                {},
+        # Missão rápida (rpg/rapida.py): o roteiro escondido, a etapa e o fim.
+        # Vazio nas campanhas comuns.
+        "rapida":               {},
         # Manutenção de memória (ver memory.marcar_upkeep). O prefixo _ marca
         # que é contabilidade do sistema, não conteúdo da história.
         "_turno":               0,
@@ -283,6 +286,14 @@ def _migrate_sheet_fields(char: dict) -> None:
     for campo in ("inventario", "habilidades"):
         if not isinstance(char.get(campo), list):
             char[campo] = []
+
+    # "Movimento Imprudente" era o nome errado do Ataque Imprudente: ele não
+    # move, e quem o usava para se mover gastava a ação na segunda zona.
+    for hab in char["habilidades"]:
+        if isinstance(hab, dict) and hab.get("nome") == "Movimento Imprudente":
+            from rpg.tools_dnd import CLASS_FEATURE_DESCS
+            hab["nome"] = "Ataque Imprudente"
+            hab["descricao"] = CLASS_FEATURE_DESCS["Ataque Imprudente"]["descricao"]
 
     sheet = char.get("sheet")
     if not isinstance(sheet, dict):

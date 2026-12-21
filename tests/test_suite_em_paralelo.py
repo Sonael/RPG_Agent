@@ -1,33 +1,26 @@
 """
 test_suite_em_paralelo.py
 
-A suíte levava ~17 minutos parada. Agora leva ~2min30.
+Quase todo o tempo da suíte é de teste de tela: cada um abre uma página num
+Chromium e espera a rede sossegar. O que a faz andar:
 
-Quase tudo é teste de tela: cada um abre game.html num Chromium e espera a
-rede sossegar. Medido num arquivo típico: 23 testes em 76 segundos — 1,9 s de
-preparo e 1,5 s de execução por teste, e isso não encurta sem perder o que
-eles provam.
+1. EM PARALELO: `-n 8 --dist loadfile` (pytest.ini).
 
-O QUE RESOLVEU: `-n 8 --dist loadfile` (pytest.ini). Cada ARQUIVO inteiro
-dentro de um worker, que é o modo que preserva o que a suíte já assume —
-fixture de escopo de módulo (o servidor Flask de cada arquivo), ordem dentro
-do arquivo, e a porta de rede, escolhida livre por processo. Quatro arquivos
-de tela que levavam 76 s cada passaram a terminar juntos em 69 s.
+2. OS ARQUIVOS DE TELA VÃO EM PEDAÇOS (pedacos.py). O loadfile dá cada arquivo
+   inteiro a um processo. Medido com quatro arquivos: três processos acabaram
+   em 34 s e o do arquivo maior seguiu sozinho até os 107 s. Os arquivos do
+   motor continuam inteiros: neles a ordem conta.
 
-O QUE FOI TENTADO E DESFEITO: compartilhar UM Chromium entre todos os testes,
-trocando `sync_playwright` por um atalho para o navegador que já estava de pé.
-Duas razões para ter voltado atrás:
+3. O PREPARO É FEITO UMA VEZ (navegador_compartilhado.py): o controlador do
+   Playwright liga uma vez por arquivo, as letras e bibliotecas de fora ficam
+   guardadas em disco, e o service worker, que baixaria o app inteiro de novo a
+   cada página, fica desligado.
 
-  • o ganho era pequeno perto do da paralelização — 76 s → 68 s no mesmo
-    arquivo, cerca de 10%;
-  • o Playwright síncrono roda o próprio laço de eventos na THREAD PRINCIPAL,
-    via greenlet, e quem o deixa de pé quebra `asyncio.run()` em todo teste
-    que vier depois no mesmo worker. Três testes caíram assim, com
-    "asyncio.run() cannot be called from a running event loop" — e a causa
-    ficava a arquivos de distância de quem a criou.
-
-O Chromium por teste é desperdício conhecido e medido. Trocá-lo por um defeito
-que aparece longe da causa não é troca boa.
+O CUIDADO: o Playwright síncrono roda o próprio laço de eventos na thread
+principal, e quem o deixa de pé quebra `asyncio.run()` em todo teste que vier
+depois no mesmo processo. Uma tentativa antiga de compartilhá-lo na sessão
+inteira derrubou três testes assim, a arquivos de distância da causa. Por isso
+ele desliga no fim de cada arquivo, e há um teste para isso aqui embaixo.
 
 `-n 8` e não `auto`: cada worker carrega um Chromium e um Flask, e `auto` abre
 um por núcleo — numa máquina de 20 núcleos são 20 navegadores disputando 8 GB.
@@ -60,14 +53,30 @@ def test_o_plugin_esta_declarado_para_quem_for_instalar():
     assert "pytest-xdist" in dev
 
 
-def test_a_suite_nao_compartilha_o_navegador_entre_testes():
-    """
-    Ver o cabeçalho: o Playwright síncrono deixa um laço de eventos rodando na
-    thread principal, e mantê-lo de pé derruba `asyncio.run()` nos testes
-    seguintes do mesmo worker — longe de onde o laço nasceu.
-    """
-    conftest = (RAIZ / "tests" / "conftest.py").read_text(encoding="utf-8")
-    assert "sync_playwright" not in conftest, (
-        "a conftest voltou a mexer no sync_playwright; ver o cabeçalho deste "
-        "arquivo antes de tentar de novo"
-    )
+def test_o_controlador_desligado_devolve_o_asyncio():
+    """Ver o cabeçalho: de pé, ele quebra o asyncio.run() dos outros arquivos."""
+    import asyncio
+
+    import navegador_compartilhado as nc
+    from playwright.sync_api import sync_playwright
+
+    async def nada():
+        return 1
+
+    with sync_playwright() as um:
+        pass
+    with sync_playwright() as outro:
+        assert outro is um, "o controlador ligou de novo no mesmo arquivo"
+    nc.desligar()
+    assert asyncio.run(nada()) == 1
+    nc.desligar()       # desligar duas vezes não faz mal
+
+
+def test_so_os_arquivos_de_tela_vao_em_pedacos():
+    from pedacos import POR_PEDACO, dividir
+    tela = [f"tests/test_x_navegador.py::test_{i}" for i in range(POR_PEDACO * 2 + 1)]
+    motor = [f"tests/test_motor.py::test_{i}" for i in range(50)]
+    onde = dividir(motor + tela)
+    assert {onde[t] for t in motor} == {"tests/test_motor.py"}
+    assert len({onde[t] for t in tela}) == 3
+    assert len({onde[t] for t in tela[:POR_PEDACO]}) == 1, "vizinhos ficam juntos"

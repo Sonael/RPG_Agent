@@ -161,7 +161,7 @@
   function missaoDaqui(m) {
     const motivo = m.motivo === 'encomendada'
       ? (m.quem_deu ? `Encomendada por ${esc(m.quem_deu)}, daqui.` : 'Encomendada aqui.')
-      : 'Este lugar aparece na missão.';
+      : { agora: 'É por ela que o grupo está aqui.', andou: 'A missão passou por aqui.' }[m.motivo] || 'Este lugar aparece na missão.';
     return `
       <div class="lcl-item"><div class="lcl-item-cabeca">
         <span class="lcl-marca">missão</span>

@@ -336,6 +336,16 @@ INSTRUCAO_PRESENTE = (
     "reage ou é visto ali? Responda NÃO se {nome} só é citado: numa conversa, numa lembrança, como dono "
     "de um lugar, como quem deu uma informação antes, ou numa sugestão do que o grupo pode fazer depois."
 )
+# Quem morre na cena, fora da luta. O grupo executou o prefeito, a narração
+# descreveu a morte, e a ficha dele continuou "vivo". O corte é alto: a resposta
+# muda o personagem sem passar pelo Mestre.
+INSTRUCAO_MORREU = (
+    TURNO + " Ao FIM deste turno, {nome} está MORTO, e isso a narração do Mestre mostra acontecer agora, ou o "
+    "grupo encontra o corpo agora? Responda NÃO se {nome} só foi ferido, desmaiou, foi preso ou sumiu; se está "
+    "à beira da morte, mas ainda vive; se a morte é só ameaça, plano, ordem, boato, mentira, ilusão ou "
+    "lembrança; ou se {nome} ainda age ou fala no fim do turno."
+)
+CORTE_MORREU = 0.8
 MAX_PRESENTES = 8
 MAX_MISSOES = 5
 MAX_OBJETIVOS = 8
@@ -350,7 +360,8 @@ def entrada_do_turno(jogador: str, narracao: str) -> str:
 def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
             prazo: float = PRAZO, corte: float = CORTE, nova: bool = True,
             teste: bool = False, lugar: bool = False, troca: bool = False,
-            onde: Optional[dict] = None, pessoas: Optional[list] = None) -> Optional[dict]:
+            onde: Optional[dict] = None, pessoas: Optional[list] = None,
+            vivos: Optional[list] = None) -> Optional[dict]:
     """
     As perguntas que leem o turno inteiro (mensagem do jogador e narração),
     num pedido só. O que o turno fez com as missões: as ativas terminaram ou
@@ -369,13 +380,15 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
     "nova": bool, "teste": bool, "lugar": bool}, ou None quando o Decision
     não respondeu (e não há cobrança de missão nem de lugar; no teste, vale
     o padrão de texto). "troca" (bool), "fora" ({rótulo: bool}) e "presentes"
-    ({nome: bool}) só vêm quando foram perguntados.
+    ({nome: bool}) só vêm quando foram perguntados. `vivos` pergunta se cada um
+    morreu neste turno, e a resposta vem em "morreram" ([nomes]).
     """
     onde = {r: v for r, v in (onde or {}).items() if v and v[0]}
     pessoas = list(dict.fromkeys(p for p in pessoas or [] if p))[:MAX_PRESENTES]
+    vivos = list(dict.fromkeys(p for p in vivos or [] if p))[:MAX_PRESENTES]
     vazio = {"terminadas": [], "cumpridos": {}, "nova": False, "teste": False, "lugar": False}
     ativas = [m for m in ativas if m.get("titulo")][:MAX_MISSOES]
-    if not ((ativas or nova or teste or lugar or troca or onde or pessoas) and (narracao or "").strip()):
+    if not ((ativas or nova or teste or lugar or troca or onde or pessoas or vivos) and (narracao or "").strip()):
         return vazio
     instrucoes = {}
     if lugar:
@@ -387,6 +400,8 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
         instrucoes[f"fora_{rotulo}"] = INSTRUCAO_FORA.format(lugar=descrito, nome=f'"{nome}"')
     for i, nome in enumerate(pessoas):
         instrucoes[f"presente_{i}"] = INSTRUCAO_PRESENTE.format(nome=nome)
+    for i, nome in enumerate(vivos):
+        instrucoes[f"morreu_{i}"] = INSTRUCAO_MORREU.format(nome=nome)
     if teste:
         instrucoes["teste"] = INSTRUCAO_TESTE
     if nova:
@@ -418,7 +433,89 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
     if pessoas:
         # Sem resposta para um nome, ele fica: o que se tira é o que o Decision negou.
         saida["presentes"] = {n: probs.get(f"presente_{i}", 1.0) >= corte for i, n in enumerate(pessoas)}
+    if vivos:
+        saida["morreram"] = [n for i, n in enumerate(vivos) if probs.get(f"morreu_{i}", 0.0) >= CORTE_MORREU]
     return saida
+
+
+# ── Objetivo marcado antes da hora ───────────────────────────────────────
+#
+# O contrário da cobrança acima: na missão rápida, marcar o objetivo abre a
+# etapa seguinte. Na primeira partida o Mestre marcou "Libertar o Arquivista"
+# quando o grupo só disse que ia atacar. Aqui "cumprido antes deste turno" é
+# sim (marcar com atraso está certo), e por isso a cena anterior vai junto. O
+# corte é baixo de propósito: desfazer uma marca certa irrita mais que deixar
+# passar uma adiantada. Medido em 17 casos dessa partida (20/12/2026): 17 certos,
+# com 0,01 em todos os "ainda não" e 0,98 em todos os "já sim". É uma missão só.
+INSTRUCAO_MARCADO = (
+    "O texto é a cena anterior e o turno de agora de um RPG. O Mestre anotou que o objetivo \"{objetivo}\", "
+    "da missão \"{titulo}\", já está CUMPRIDO. O texto mostra que está, ou dá isso como feito? Responda NÃO se "
+    "o grupo ainda está tentando, acabou de decidir tentar, ou se o que falta para cumpri-lo ainda não "
+    "aconteceu (a luta só começou, a pessoa ainda está presa)."
+)
+CORTE_MARCADO = 0.3
+MAX_CENA_ANTERIOR = 2500
+
+
+def marcados_cedo(jogador: str, narracao: str, anterior: str, chave: str, titulo: str,
+                  objetivos: list[str], prazo: float = PRAZO) -> Optional[list[str]]:
+    """Dos `objetivos` que o Mestre marcou neste turno, os que a cena desmente.
+    None se o Decision não respondeu (e a marca vale, como antes)."""
+    if not (objetivos and (narracao or "").strip()):
+        return []
+    probs = notas_dos_marcados(jogador, narracao, anterior, chave, titulo, objetivos, prazo)
+    return None if probs is None else [o for o, p in probs.items() if p < CORTE_MARCADO]
+
+
+def notas_dos_marcados(jogador: str, narracao: str, anterior: str, chave: str, titulo: str,
+                       objetivos: list[str], prazo: float = PRAZO) -> Optional[dict[str, float]]:
+    texto = (f"CENA ANTERIOR:\n{(anterior or '').strip()[-MAX_CENA_ANTERIOR:] or '(nenhuma)'}\n\n"
+             + entrada_do_turno(jogador, narracao))
+    probs = _perguntar(texto, chave, {
+        f"marcado_{i}": INSTRUCAO_MARCADO.format(objetivo=o, titulo=titulo)
+        for i, o in enumerate(objetivos)}, prazo)
+    return None if probs is None else {o: probs.get(f"marcado_{i}", 1.0) for i, o in enumerate(objetivos)}
+
+
+# ── A etapa de agora da missão rápida ────────────────────────────────────
+#
+# As duas perguntas de cima não pegam o objetivo que se PERDEU ("Entrar no
+# celeiro sem alertar o gado", com o gado já alertado): ninguém o cumpre, a
+# etapa não muda e a missão não acaba. Foi o que travou uma partida por 22
+# turnos. E "cumprido agora, neste turno" não vê o que já estava feito quando a
+# etapa abriu: por isso aqui a pergunta do cumprido é a da marca (medida: 0,01
+# nos "ainda não" e 0,98 nos "já sim"). O corte é alto: as duas refazem a cena.
+INSTRUCAO_PERDIDO = (
+    "O texto é a cena anterior e o turno de agora de um RPG. O objetivo \"{objetivo}\", da missão \"{titulo}\", "
+    "JÁ NÃO PODE mais ser cumprido como está escrito, porque o que ele pedia se perdeu ou o momento dele passou? "
+    "Por exemplo: era para entrar sem ser visto, e o grupo foi visto; era para salvar alguém, e essa pessoa "
+    "morreu; era para impedir algo, e já aconteceu. Responda NÃO se o grupo ainda pode conseguir, se só falhou "
+    "numa tentativa, se está ferido ou em perigo, ou se o objetivo já foi cumprido."
+)
+CORTE_ETAPA = 0.7
+
+
+def etapa(jogador: str, narracao: str, anterior: str, chave: str, titulo: str, objetivo: str,
+          prazo: float = PRAZO) -> Optional[dict[str, bool]]:
+    """{"cumprido": bool, "perdido": bool} do objetivo da etapa de agora; None se
+    o Decision não respondeu."""
+    if not (objetivo and (narracao or "").strip()):
+        return {"cumprido": False, "perdido": False}
+    probs = notas_da_etapa(jogador, narracao, anterior, chave, titulo, objetivo, prazo)
+    if probs is None:
+        return None
+    cumprido = probs["cumprido"] >= CORTE_ETAPA
+    return {"cumprido": cumprido, "perdido": not cumprido and probs["perdido"] >= CORTE_ETAPA}
+
+
+def notas_da_etapa(jogador: str, narracao: str, anterior: str, chave: str, titulo: str, objetivo: str,
+                   prazo: float = PRAZO) -> Optional[dict[str, float]]:
+    texto = (f"CENA ANTERIOR:\n{(anterior or '').strip()[-MAX_CENA_ANTERIOR:] or '(nenhuma)'}\n\n"
+             + entrada_do_turno(jogador, narracao))
+    probs = _perguntar(texto, chave, {
+        "cumprido": INSTRUCAO_MARCADO.format(objetivo=objetivo, titulo=titulo),
+        "perdido": INSTRUCAO_PERDIDO.format(objetivo=objetivo, titulo=titulo)}, prazo)
+    return None if probs is None else {k: probs.get(k, 0.0) for k in ("cumprido", "perdido")}
 
 
 # ── Acontecimento repetido ───────────────────────────────────────────────

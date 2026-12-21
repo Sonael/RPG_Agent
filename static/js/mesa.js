@@ -76,21 +76,23 @@ window.Mesa = (() => {
   }
 
   // O desenho de um lugar sai do nome dele: o motor não guarda o tipo. Sem
-  // palavra conhecida, o alfinete.
+  // palavra conhecida, o alfinete. Palavra curta vai inteira (\b dos dois
+  // lados): "rio" solto punha uma âncora no "Interior do grimório" e no
+  // cemitério, e "ilha", na trilha.
   const LUGARES = [
     ['bigorna', /forja|ferrar|ferreir|armeir|oficina|bigorna/],
     ['caneca', /tavern|estalag|hosped|pousada|saloon|\bbar\b|cantina|cafe|restaurante|cervej/],
     ['pocao', /boticari|alquimi|herbal|farmac|pocoes|laborator|hospital|clinica|enfermar/],
-    ['livro', /bibliotec|livrari|arquivo|escola|academia|universidade/],
+    ['livro', /bibliotec|livrari|\blivro|grimorio|pergaminho|arquivo|escola|academia|universidade/],
     ['balanca', /cartorio|magistrad|tribunal|delegaci|prefeitur|banco|mercad|feira|emporio|loja|bazar/],
     ['templo', /templo|capela|igreja|santuario|catedral|altar|mosteiro|convento/],
-    ['gruta', /caverna|gruta|mina\b|masmorra|cripta|ruina|tumba|catacumb|covil|subterr|esgoto/],
-    ['nave', /nave|estacao|orbita|hangar|colonia|planeta|cargueiro|modulo/],
-    ['ancora', /porto|cais|doca|navio|praia|mar\b|rio\b|lago|ilha|ponte/],
+    ['gruta', /caverna|gruta|\bminas?\b|masmorra|cripta|ruina|tumba|catacumb|cemiterio|covil|subterr|esgoto/],
+    ['nave', /\bnaves?\b|estacao|orbita|hangar|colonia|planeta|cargueiro|modulo/],
+    ['ancora', /\bportos?\b|\bcais\b|\bdocas?\b|navio|praia|\bmar\b|\brios?\b|\blagos?\b|lagoa|\bilhas?\b|\bpontes?\b/],
     ['portao', /castelo|palacio|fortale|torre|muralha|portao|quartel|forte\b|mansao|guarda/],
-    ['pinheiro', /florest|bosque|mata\b|selva|clareira|pantan|campo|parque|jardim/],
-    ['bifurca', /estrada|trilha|caminho|encruzilh|passagem|rota|beco|rua\b|avenida/],
-    ['casas', /vila|vilarejo|cidade|aldeia|povoado|praca|bairro|casa|fazenda|rancho|apartament|sitio/],
+    ['pinheiro', /florest|bosque|\bmata\b|selva|clareira|pantan|campo|parque|jardim/],
+    ['bifurca', /estrada|trilha|caminho|encruzilh|passagem|\brota\b|beco|rua\b|avenida/],
+    ['casas', /\bvilas?\b|vilarejo|cidade|aldeia|povoado|praca|bairro|casa|fazenda|rancho|apartament|sitio/],
   ];
   function doLugar(nome) {
     const n = simples(nome);

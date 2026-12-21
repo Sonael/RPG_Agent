@@ -332,6 +332,50 @@ def _turnos_restantes(cond) -> int:
         return 0
 
 
+def minutos_do_mundo() -> int:
+    r = memory.campaign.get("relogio") or {}
+    try:
+        soltos = int(r.get("minutos", 0) or 0)
+    except (TypeError, ValueError):
+        soltos = 0
+    return _agora_em_horas() * 60 + soltos
+
+
+def condicoes_com_prazo() -> dict[str, set]:
+    """Quem está com condição de duração contada: {chave: {nomes}}."""
+    return {k: nomes for k, ch in (memory.campaign.get("characters") or {}).items()
+            if isinstance(ch, dict)
+            and (nomes := {c["nome"] for c in (ch.get("sheet") or {}).get("condicoes") or []
+                           if isinstance(c, dict) and c.get("nome") and _turnos_restantes(c)})}
+
+
+def passar_condicoes_fora_da_luta(antes: dict[str, set], minutos: int) -> list[str]:
+    """
+    O fim de uma resposta do Mestre fora da luta: gasta a duração das condições
+    que já existiam antes dela (`antes`, de condicoes_com_prazo). Sem luta não
+    há turno que desconte, e o "Envenenado (10 turnos)" que pegou numa cena
+    ficava na ficha para sempre. Um turno são 6 segundos: cada minuto que a
+    cena durou gasta dez, e uma cena sem relógio conta como um minuto.
+    """
+    if (memory.campaign.get("combat_state") or {}).get("is_active"):
+        return []
+    acabou = []
+    for chave, nomes in (antes or {}).items():
+        ch = (memory.campaign.get("characters") or {}).get(chave) or {}
+        conds = (ch.get("sheet") or {}).get("condicoes") or []
+        ficam = []
+        for c in conds:
+            if isinstance(c, dict) and c.get("nome") in nomes and _turnos_restantes(c):
+                c["duracao"] = _turnos_restantes(c) - 10 * max(1, int(minutos or 0))
+                if c["duracao"] <= 0:
+                    acabou.append(f"{ch.get('name', chave)}: {c['nome']} passou.")
+                    continue
+            ficam.append(c)
+        if len(ficam) != len(conds):
+            ch["sheet"]["condicoes"] = ficam
+    return acabou
+
+
 def _fim_do_turno(nome: str, token: int) -> list[str]:
     """
     Desconta um turno das condições de `nome`, cujo turno (marcado por
@@ -737,6 +781,7 @@ SPELL_LEVEL_OVERRIDE: dict[str, int] = {
 # rede, toda arma causava 1d6; com rede, "Espada Longa +1" também (o "+1"
 # quebrava a busca), e a arma mágica batia menos que a comum.
 from rpg import itens as _itens
+from rpg import fichas as _fichas
 
 
 # ── Tradução PT→EN para busca de raças no Open5e ─────────────────────────────
@@ -817,7 +862,7 @@ SPELL_PT_TO_EN: dict[str, str] = {
 CLASS_LEVEL_FEATURES: dict[str, dict[int, list[str]]] = {
     "bárbaro": {
         1:  ["Fúria", "Defesa Sem Armadura"],
-        2:  ["Movimento Imprudente", "Senso de Perigo"],
+        2:  ["Ataque Imprudente", "Senso de Perigo"],
         3:  ["Caminho Primitivo"],
         5:  ["Ataque Extra", "Movimento Rápido"],
         7:  ["Instinto Selvagem"],
@@ -973,7 +1018,7 @@ CLASS_FEATURE_DESCS: dict[str, dict] = {
 
     # ── Bárbaro ───────────────────────────────────────────────────────────
     "Fúria":                     {"descricao": "Ação bônus: +2 dano com armas FOR, vantagem em testes/saves de FOR, resistência a dano físico. Dura 1 minuto. Usos = 2 + nível (até 6 no 17º).", "custo_mana": 0, "dado": ""},
-    "Movimento Imprudente":      {"descricao": "Ao atacar com FOR no 1º ataque do turno: ganha vantagem, mas ataques contra você também ganham vantagem até o próximo turno.", "custo_mana": 0, "dado": ""},
+    "Ataque Imprudente":         {"descricao": "Use antes de atacar: neste turno, seus ataques com Força têm vantagem, e até o seu próximo turno os ataques contra você também. Não gasta a ação, e não é um movimento.", "custo_mana": 0, "dado": ""},
     "Senso de Perigo":           {"descricao": "Vantagem em saves de DES contra efeitos visíveis (armadilhas, magias) — desde que não esteja cego, surdo ou incapacitado.", "custo_mana": 0, "dado": ""},
     "Caminho Primitivo":         {"descricao": "Escolhe uma trilha (Berserker, Guerreiro Totêmico, etc.) que define habilidades temáticas do 3º nível em diante.", "custo_mana": 0, "dado": ""},
     "Movimento Rápido":          {"descricao": "Deslocamento +3m enquanto não estiver usando armadura pesada.", "custo_mana": 0, "dado": ""},
@@ -2804,7 +2849,7 @@ def _alvos_em_area(char_name: str, hab: dict, target_name: str) -> tuple[str, li
     if origem_da_area(hab) == "self":
         zona = _zona_de(char_name)
     else:
-        primeiro = (target_name or "").split(",")[0].strip()
+        primeiro = _fichas.primeiro_nome(target_name)
         zona = _zona_de(primeiro) if primeiro else ""
     if not zona:
         return "", []
@@ -2858,7 +2903,7 @@ def _alvos_sem_zonas(char_name: str, hab: dict, target_name: str) -> list[dict]:
     por vírgula), até o tamanho dela. Antes pegava só a primeira, e a Bola de
     Fogo virava magia de um alvo. Um nome só segue o caminho de alvo único.
     """
-    nomes = [n.strip() for n in (target_name or "").split(",") if n.strip()]
+    nomes = _fichas.lista_de_nomes(target_name)
     if len(nomes) < 2:
         return []
     eu = memory.char_key(char_name)
@@ -4206,7 +4251,7 @@ def _checar_alcance(attacker_name: str, target_name: str, weapon: str) -> tuple[
     if dist is None:
         return "", False
 
-    a_ranged = _weapon_is_ranged(weapon)
+    a_ranged = _weapon_is_ranged(weapon) or _golpe_de_longe(attacker_name, weapon)
     if not a_ranged:
         if dist > 0:
             za, zb = _zona_de(attacker_name), _zona_de(target_name)
@@ -4221,7 +4266,7 @@ def _checar_alcance(attacker_name: str, target_name: str, weapon: str) -> tuple[
     # À distância: colado no inimigo atrapalha; muito longe também.
     if dist == 0 and _inimigos_na_zona(attacker_name):
         return "", True
-    if dist >= 2:
+    if dist >= 2 and not _golpe_de_longe(attacker_name, weapon, "longo"):
         return "", True
     return "", False
 
@@ -4314,6 +4359,23 @@ def set_battlefield(zones: str, description: str = "") -> str:
                       zonas=nomes)
     memory.save_campaign()
     return describe_battlefield()
+
+
+CAMPO_PADRAO = "Frente, Meio, Fundo"
+
+
+def dividir_o_campo_se_faltou() -> bool:
+    """
+    A luta começou e o Mestre não dividiu o campo: o servidor chama isto no
+    fim do turno. Sem áreas não há movimento, alcance nem ataque de
+    oportunidade, e o botão Mover some da tela. Só na primeira rodada: no meio
+    da luta, quem estava ao alcance deixaria de estar.
+    """
+    cs = memory.campaign.get("combat_state") or {}
+    if not cs.get("is_active") or cs.get("zonas") or int(cs.get("round") or 1) > 1 or cs.get("agiram"):
+        return False
+    set_battlefield(CAMPO_PADRAO)
+    return bool(cs.get("zonas"))
 
 
 def set_combat_side(name: str, side: str) -> str:
@@ -5048,7 +5110,7 @@ def _provoke_opportunity_attacks(leaving_name: str, motivo: str = "fugir") -> st
 
 def _get_char(name: str, allow_dead: bool = False) -> tuple[dict | None, str]:
     """Retorna (char_dict, erro). char é None se não encontrado, sem ficha ou morto."""
-    char = memory.campaign["characters"].get(memory.char_key(name))
+    char = memory.campaign["characters"].get(memory.char_key(_fichas.nome_de_quem_luta(name)))
     if not char:
         return None, f"Erro: Personagem '{name}' não encontrado."
     if not char.get("sheet"):
@@ -5102,6 +5164,28 @@ def _get_conditions(char: dict) -> list[dict]:
     """Retorna a lista de condições ativas do personagem."""
     _limpar_condicoes(char)
     return (char.get("sheet") or {}).get("condicoes") or []
+
+
+def _condicao_na_tela(nome: str, duracao) -> dict:
+    """A condição como as telas mostram: o que ela faz e quando passa. "10
+    turnos" não dizia nada a quem não está na luta."""
+    from rpg import resolucao as _r
+    try:
+        duracao = max(0, int(duracao or 0))
+    except (TypeError, ValueError):
+        duracao = 0
+    if not duracao:
+        prazo = "até ser curada"
+    elif (memory.campaign.get("combat_state") or {}).get("is_active"):
+        prazo = f"mais {duracao} turno{'s' if duracao > 1 else ''}"
+    elif duracao < 600:
+        minutos = (duracao + 9) // 10
+        prazo = f"cerca de {minutos} minuto{'s' if minutos > 1 else ''}"
+    else:
+        horas = (duracao + 599) // 600
+        prazo = f"cerca de {horas} hora{'s' if horas > 1 else ''}"
+    return {"nome": nome, "duracao": duracao, "prazo": prazo,
+            "faz": _r.TEXTO_DA_CONDICAO.get(str(nome).lower(), "")}
 
 
 def _condicao_com(char: dict, chave: str) -> str:
@@ -6100,6 +6184,10 @@ def create_character_sheet(
         # ─────────────────────────────────────────────────
     }
 
+    _pronta = _ficha_do_vilao(name)
+    if _pronta:
+        return _pronta
+
     char_key_val = memory.char_key(name)
     existing = memory.campaign["characters"].get(char_key_val, {})
 
@@ -6530,6 +6618,38 @@ SKILL_ATTR_MAP: dict[str, str] = {
 }
 
 
+def motivo_da_desvantagem(char: dict, attr_key: str, pericia: str = "") -> str:
+    """Por que a ficha impõe desvantagem neste teste ("envenenado", "carga"), ou ""."""
+    s = char.get("sheet") or {}
+    motivos = []
+    if _has_condition_effect(char, "check_disadvantage"):
+        motivos.append((_condicao_com(char, "check_disadvantage") or "condição").lower())
+    # Exaustão nível 1+: desvantagem em testes de perícia e atributo.
+    if _exaustao(s) >= 1:
+        motivos.append("exaustão")
+    # Sobrecarga pesa em Força, Destreza e Constituição — não em Inteligência,
+    # Sabedoria ou Carisma: a mochila atrapalha o corpo, não o raciocínio.
+    if attr_key in ("forca", "destreza", "constituicao") and _carga_pesa(char):
+        motivos.append("carga")
+    armadura = _desvantagem_da_armadura(char, attr_key, pericia)
+    if armadura:
+        motivos.append(armadura)
+    return "; ".join(motivos)
+
+
+def _segundo_dado(d20: int, vantagem: bool, motivo: str) -> tuple[int, str]:
+    """
+    O jogador rolou um d20 só; com vantagem ou desvantagem, o motor rola o
+    segundo. As duas juntas se anulam. (o que vale, o que dizer)
+    """
+    if vantagem == bool(motivo):
+        return d20, ""
+    segundo = random.randint(1, 20)
+    vale = max(d20, segundo) if vantagem else min(d20, segundo)
+    return vale, (f"{'vantagem' if vantagem else f'desvantagem ({motivo})'}: segundo d20 = {segundo}, "
+                  f"vale {vale}")
+
+
 def make_skill_check(
     char_name: str,
     attribute: str,
@@ -6560,8 +6680,9 @@ def make_skill_check(
                       bandeja de dados ("[DADO DO JOGADOR …] rolei X"), passe X
                       aqui — NUNCA role um d20 novo nem invente o valor. Deixe
                       0 para o mestre rolar (testes de NPC). Com player_roll,
-                      vantagem/desvantagem são ignoradas (o jogador rolou uma
-                      vez só).
+                      advantage/disadvantage são ignorados: o que a FICHA impõe
+                      (envenenado, exausto, carga) o motor aplica sozinho,
+                      rolando o segundo d20.
     """
     char, err = _get_char(char_name)
     if not char:
@@ -6578,19 +6699,10 @@ def make_skill_check(
     if attr_key not in STAT_NAMES:
         return f"Atributo '{attribute}' inválido. Use: {', '.join(sorted(STAT_NAMES))}."
 
-    # Condições forçam desvantagem nos testes
-    if _has_condition_effect(char, "check_disadvantage"):
-        disadvantage = True
-    # Exaustão nível 1+: desvantagem em testes de perícia e atributo.
-    if _exaustao(s) >= 1:
-        disadvantage = True
-    # Sobrecarga pesa em Força, Destreza e Constituição — não em Inteligência,
-    # Sabedoria ou Carisma: a mochila atrapalha o corpo, não o raciocínio.
-    if attr_key in ("forca", "destreza", "constituicao") and _carga_pesa(char):
-        disadvantage = True
-    _desv_armadura = _desvantagem_da_armadura(char, attr_key, skill)
-    if _desv_armadura:
-        disadvantage = True
+    # Condição, exaustão, carga e armadura impõem desvantagem. Com o dado do
+    # jogador ela era ignorada: o Envenenado não fazia nada fora da luta.
+    _motivo = motivo_da_desvantagem(char, attr_key, skill)
+    disadvantage = disadvantage or bool(_motivo)
 
     attr_val = s[attr_key]
     mod      = _modifier(attr_val)
@@ -6605,17 +6717,15 @@ def make_skill_check(
     if isinstance(player_roll, int) and 1 <= player_roll <= 20:
         d20      = player_roll
         roll_log = f"d20={d20} (rolado pelo jogador)"
-        if _vant_ef and not disadvantage:
-            _segundo = random.randint(1, 20)
-            roll_log += f", vantagem: segundo d20 = {_segundo}"
-            d20 = max(d20, _segundo)
+        d20, _nota_2 = _segundo_dado(d20, bool(_vant_ef), _motivo)
+        roll_log += f", {_nota_2}" if _nota_2 else ""
     else:
         d20, roll_log = _roll_d20_with_adv(advantage or _vant_ef, disadvantage)
     total    = d20 + mod + prof_pericia + _bonus_ef
     if _notas_ef:
         roll_log += f" [{'; '.join(_notas_ef)}]"
-    if _desv_armadura:
-        roll_log += f" [desvantagem: {_desv_armadura}]"
+    if _motivo and "desvantagem (" not in roll_log:
+        roll_log += f" [desvantagem: {_motivo}]"
     sign     = "+" if mod >= 0 else ""
     prof_str = (f" +{prof_pericia}(prof)" if prof_pericia else "") + (f" {_bonus_ef:+d}(efeitos)" if _bonus_ef else "")
 
@@ -6710,7 +6820,16 @@ def social_check(
                             f"(segundo d20 = {segundo}).\n")
             d20 = max(d20, segundo)
     _bonus_ef, _vant_ef, _notas_ef = _efeitos_no_teste(char, attr_key, skill_lower)
-    if _vant_ef and not nota_encanto:
+    # Envenenado, exausto: a conversa também sai com desvantagem. Com vantagem
+    # do outro lado, as duas se anulam.
+    _motivo = motivo_da_desvantagem(char, attr_key, skill_lower)
+    if _motivo and nota_encanto:
+        d20 = max(1, min(20, int(player_roll)))
+        nota_encanto = f"   Vantagem (enfeitiçado) e desvantagem ({_motivo}) se anulam.\n"
+    elif _motivo and not _vant_ef:
+        d20, _nota_2 = _segundo_dado(d20, False, _motivo)
+        nota_encanto += f"   {_nota_2[0].upper()}{_nota_2[1:]}.\n"
+    elif _vant_ef and not nota_encanto and not _motivo:
         _seg_ef = random.randint(1, 20)
         nota_encanto += f"   Vantagem ({'; '.join(_notas_ef)}): segundo d20 = {_seg_ef}.\n"
         d20 = max(d20, _seg_ef)
@@ -6755,6 +6874,13 @@ def social_check(
 # Ataque Múltiplo precisa removê-lo dos golpes intermediários — ali o turno não
 # avança por ser multiattack, não porque sobrou uma ação bônus.
 _BONUS_ACTION_HINT = "\n   Ação bônus disponível — ataque extra pendente neste turno."
+
+
+def _golpe_de_longe(nome: str, golpe: str, campo: str = "ranged") -> bool:
+    """O golpe está na ficha dele como de longe ("Rajada arcana")? O nome não
+    diz. Com "longo", se alcança o campo todo, como magia."""
+    char = memory.campaign["characters"].get(memory.char_key(nome)) or {}
+    return bool((_npc_attack_entry(char.get("sheet") or {}, golpe) or {}).get(campo))
 
 
 def _npc_attack_entry(sheet: dict, weapon: str) -> dict | None:
@@ -7190,6 +7316,8 @@ def attack_roll(
         end_turn:          Se True (padrão), avança o turno automaticamente.
                            Passe False para ataques extras/ações bônus na mesma rodada.
     """
+    attacker_name = _fichas.nome_de_quem_luta(attacker_name)
+    target_name   = _fichas.nome_de_quem_luta(target_name)
     attacker = memory.campaign["characters"].get(memory.char_key(attacker_name))
     target   = memory.campaign["characters"].get(memory.char_key(target_name))
     # "Arco Longo (Flecha +1)": a arma e a munição escolhida.
@@ -7316,7 +7444,10 @@ def attack_roll(
         _hab_bonus = 0
 
     # Auto-detecção de atributo: usa arma equipada quando weapon é nome de habilidade
-    if attack_attribute.lower() == "forca":
+    _do_golpe = (_npc_attack_entry(sa, weapon) or {}).get("atributo")
+    if _do_golpe:
+        attack_attribute, mod = _do_golpe, _modifier(sa.get(_do_golpe, 10))
+    elif attack_attribute.lower() == "forca":
         weapon_for_attr = weapon
         if matched_hab:
             weapon_for_attr = sa.get("equipamentos", {}).get("arma_principal", weapon) or weapon
@@ -7425,7 +7556,7 @@ def attack_roll(
     # ── Bônus por Estilo de Combate / Inimigo Favorecido ────────────────────
     # Calcula UMA vez e reusa para a linha de log e para o cálculo final.
     weapon_l   = (weapon or "").lower()
-    is_ranged  = _arma_de_tiro(weapon)
+    is_ranged  = _arma_de_tiro(weapon) or bool((_npc_attack_entry(sa, weapon) or {}).get("ranged"))
     # A versátil nas duas mãos conta como arma de duas mãos para a Grande Arma.
     is_2h_wpn  = _arma_de_duas_maos(weapon) or bool(
         not matched_hab and _versatil_a_duas_maos(attacker, weapon, _mao_inabil))
@@ -8117,7 +8248,7 @@ def use_ability(
         return (f"Erro: {char['name']} veste {_arm_conj} sem proficiência e não consegue "
                 f"conjurar com ela. Nada foi gasto.")
     if _m_zona:
-        _alvo_am = (target_name or "").split(",")[0].strip()
+        _alvo_am = _fichas.primeiro_nome(target_name)
         _campo = _area_do_tipo(char["name"], "antimagia") or (
             _area_do_tipo(_alvo_am, "antimagia") if _alvo_am else None)
         if _campo and _m_zona.get("nome_srd") != "Antimagic Field":
@@ -8134,7 +8265,7 @@ def use_ability(
         if _cala and "V" in [c.strip() for c in str(_m_zona.get("componentes") or "").split(",")]:
             return (f"Erro: {char['name']} está no {_cala}: {hab['nome']} tem componente verbal e não "
                     f"sai sem som. Saia da zona ou use outra coisa. Nada foi gasto.")
-        _alvo_z = (target_name or "").split(",")[0].strip()
+        _alvo_z = _fichas.primeiro_nome(target_name)
         if (_alvo_z and memory.char_key(_alvo_z) != memory.char_key(char["name"])
                 and _m_zona.get("origem") == "alvo"
                 and "you can see" in (_m_zona.get("descricao_en") or "")):
@@ -8151,7 +8282,7 @@ def use_ability(
     # vários alvos, o que não serve fica de fora.
     from rpg import tracos as _tracos
     _nota_tipo = ""
-    _nomes_t = [n.strip() for n in (target_name or "").split(",") if n.strip()]
+    _nomes_t = _fichas.lista_de_nomes(target_name)
     if _resolucao._magia_srd(hab) and _nomes_t and not (_get_control_effect(hab) or {}).get("pool"):
         _recusas_t, _ficam_t = [], []
         for _n_t in _nomes_t:
@@ -8184,9 +8315,9 @@ def use_ability(
     # inimigo do outro lado da câmara. A recusa vem ANTES de gastar mana.
     _motivo_zona = _habilidade_nasce_no_conjurador(hab, ability_name)
     if _motivo_zona and target_name and _norm_txt(target_name) != _norm_txt(char["name"]):
-        _dist = _distancia(char["name"], target_name.split(",")[0].strip())
+        _dist = _distancia(char["name"], _fichas.primeiro_nome(target_name))
         if _dist:
-            _za, _zb = _zona_de(char["name"]), _zona_de(target_name.split(",")[0].strip())
+            _za, _zb = _zona_de(char["name"]), _zona_de(_fichas.primeiro_nome(target_name))
             return (
                 f"Erro: FORA DE ALCANCE: {hab['nome']} {_motivo_zona} e só pega "
                 f"quem está em **{_za}**; {target_name} está em **{_zb}**. "
@@ -8425,6 +8556,10 @@ def use_ability(
     # dardo, e conjurar no 3º círculo gastava 5 de mana pelo mesmo dardo.
     _n_proj = _resolucao.projeteis(hab, _circulo) if (_efeito == "dano" and target_name) else 0
     _formula_proj = ""
+    # A vida de cada um antes: a linha do combate diz o que mudou em quem.
+    _vida_antes = {c["name"]: int(c["sheet"].get("vida_atual", 0) or 0)
+                   for c in memory.campaign["characters"].values() if c.get("sheet") and c.get("name")}
+    _raios_em: dict = {}
     if _n_proj and _formula:
         _formula_proj, _formula = _formula, ""
     if _formula:
@@ -8434,6 +8569,11 @@ def use_ability(
         if _efeito == "cura" and (_resolucao._magia_srd(hab) or {}).get("soma_mod"):
             _attr_cura = _atributo_de_conjuracao(s) or "sabedoria"
             bonus += max(0, _modifier(int(s.get(_attr_cura, 10) or 10)))
+        # Segunda Fôlego cura 1d10 + o nível de guerreiro. A ficha que o jogo
+        # cria guarda só o dado, e o nível se perdia; a que já o traz escrito
+        # ("1d10+3") fica como está.
+        if _efeito == "cura" and not bonus and _norm_txt(hab["nome"]) in _SEGUNDA_FOLEGO:
+            bonus = int(s.get("nivel", 1) or 1)
         rolls      = [random.randint(1, sides) for _ in range(n_dice)]
         if (_efeito == "dano" and not _sem_custo and _resolucao._magia_srd(hab)
                 and _sub.consumir_metamagia(char, "potencializada")):
@@ -8498,7 +8638,7 @@ def use_ability(
     # manda os nomes separados por vírgula. O motor cobrava o círculo e
     # paralisava um só.
     _alvos_ctrl: list[dict] = []
-    _nomes_ctrl = [n.strip() for n in (target_name or "").split(",") if n.strip()]
+    _nomes_ctrl = _fichas.lista_de_nomes(target_name)
     _cap_ctrl = 1
     if ctrl_effect is not None and not ctrl_effect["pool"] and len(_nomes_ctrl) > 1:
         _cap_ctrl = _resolucao.alvos_no_circulo(hab, _circulo)
@@ -8536,9 +8676,8 @@ def use_ability(
         # Se ainda assim a UI passou nomes explícitos (uso narrado pela LLM),
         # mescla — preserva intenção sem perder a natureza de área.
         if target_name:
-            for t in target_name.split(","):
-                t = t.strip()
-                if t and t not in raw_names:
+            for t in _fichas.lista_de_nomes(target_name):
+                if t not in raw_names:
                     raw_names.append(t)
 
         # Resolve personagens válidos (vivos, com sheet)
@@ -8591,7 +8730,7 @@ def use_ability(
     # ══════════════════════════════════════════════════════════════════════════
     elif _n_proj:
         _cfg_p = _resolucao.PROJETEIS[(_resolucao._magia_srd(hab) or {}).get("nome_srd", "")]
-        _nomes_p = [n.strip() for n in target_name.split(",") if n.strip()]
+        _nomes_p = _fichas.lista_de_nomes(target_name)
         _alvos_p = []
         for _n_p in _nomes_p:
             _ch_p = memory.campaign["characters"].get(memory.char_key(_n_p))
@@ -8607,6 +8746,8 @@ def use_ability(
             _a_p = _alvos_p[_i_p % len(_alvos_p)]
             _st_p = _a_p["sheet"]
             _rot = f"{_cfg_p['rotulo'].capitalize()} {_i_p + 1} → {_a_p['name']}"
+            _conta_p = _raios_em.setdefault(_a_p["name"], {"raios": 0, "certos": 0, "dano": 0})
+            _conta_p["raios"] += 1
             if int(_st_p.get("vida_atual", 0) or 0) <= 0:
                 result += f"\n   {_rot}: já está caído."
                 continue
@@ -8625,6 +8766,8 @@ def use_ability(
             _dano_p = max(0, sum(_r_p) + _bonus_p)
             total_dano += _dano_p
             _res_p = _apply_damage(_a_p, _dano_p, _tipo_p, source_name=char["name"], arma_magica=True)
+            _conta_p["certos"] += 1
+            _conta_p["dano"] += _dano_p
             result += (f"\n   {_rot}: [{' + '.join(map(str, _r_p))}]"
                        + (f" + {_bonus_p}" if _bonus_p else "") + f" = {_dano_p}"
                        + _fmt_notas(_res_p["notas"]).replace("\n", " ")
@@ -8733,7 +8876,7 @@ def use_ability(
     # ══════════════════════════════════════════════════════════════════════════
     elif target_name:
         # Para condições diretas e dano, pega o primeiro nome (ignora vírgulas extras)
-        primary_target = target_name.split(",")[0].strip()
+        primary_target = _fichas.primeiro_nome(target_name)
         target = memory.campaign["characters"].get(memory.char_key(primary_target))
         if target and target.get("sheet"):
             st = target["sheet"]
@@ -8938,8 +9081,9 @@ def use_ability(
     _log_combat_event(
         "ability", char["name"], target_name,
         msg=(f"{char['name']} usou {hab['nome']}"
-             + (f" em {target_name}" if target_name and not (ctrl_effect and ctrl_effect.get('pool')) else "")
-             + _abil_dice),
+             + (f" em {target_name}" if target_name and not _raios_em
+                and not (ctrl_effect and ctrl_effect.get('pool')) else "")
+             + _abil_dice + _o_que_mudou(_vida_antes, _raios_em, _n_proj and _cfg_p["rotulo"])),
         ability=hab["nome"], dado=hab.get("dado", ""),
         rolls=list(rolls), total=total_dano,
     )
@@ -8950,6 +9094,32 @@ def use_ability(
         result += "\n   Ação bônus disponível — próxima habilidade/ataque neste turno."
     memory.save_campaign()
     return result
+
+
+def _o_que_mudou(antes: dict, raios: dict, rotulo: str) -> str:
+    """
+    O fim da linha do combate: o que a habilidade fez em cada um. "3 raios = 10"
+    não dizia quem levou, nem que dois dos raios tinham errado.
+    """
+    partes = []
+    for c in memory.campaign["characters"].values():
+        nome = c.get("name")
+        if nome not in antes or not c.get("sheet"):
+            continue
+        agora, era = int(c["sheet"].get("vida_atual", 0) or 0), antes[nome]
+        vida = f"HP {era}→{agora}/{c['sheet'].get('vida_max', 0)}" if agora != era else ""
+        r = raios.get(nome)
+        if r:
+            quantos = f"{r['raios']} {rotulo}{'s' if r['raios'] > 1 else ''}"
+            if not r["certos"]:
+                partes.append(f"{nome}: {quantos}, {'nenhum acertou' if r['raios'] > 1 else 'errou'}")
+            else:
+                certos = "" if r["certos"] == r["raios"] else f", {r['certos']} acertou" if r["certos"] == 1 \
+                    else f", {r['certos']} acertaram"
+                partes.append(f"{nome}: {quantos}{certos}, {r['dano']} de dano" + (f", {vida}" if vida else ""))
+        elif vida:
+            partes.append(f"{nome}: {vida}")
+    return "".join(f" • {p}" for p in partes)
 
 
 # ---------------------------------------------------------------------------
@@ -10259,8 +10429,9 @@ def add_item(char_name: str, item_name: str, quantity: int = 1, description: str
     inv.append(item_dict)
     memory.save_campaign()
     disfarce = " (disfarçado: o grupo não sabe o que é)" if item_dict.get("nome_verdadeiro") else ""
+    # A conferência é recado para o mestre; o jogador vê que o item entrou.
     return (f"{item_dict['nome']} (×{quantity}) adicionado ao inventário de "
-            f"{char['name']}{disfarce}.{warning}")
+            f"{char['name']}{disfarce}." + (f"[[llm]]{warning}[[/llm]]" if warning else ""))
 
 
 def _conferir_item_novo(item_name: str, description: str = "", nivel: int = 1) -> tuple[dict, str]:
@@ -11279,9 +11450,9 @@ def hero_snapshot(char_name: str = "") -> dict:
     condicoes = []
     for c in (s.get("condicoes") or []):
         if isinstance(c, dict) and c.get("nome"):
-            condicoes.append({"nome": c["nome"], "duracao": c.get("duracao") or 0})
+            condicoes.append(_condicao_na_tela(c["nome"], c.get("duracao") or 0))
         elif isinstance(c, str) and c:
-            condicoes.append({"nome": c, "duracao": 0})
+            condicoes.append(_condicao_na_tela(c, 0))
 
     def _tipos(campo):
         entradas = _traits_lookup(s, campo)
@@ -13527,18 +13698,46 @@ def _gastar_dados_de_vida(char: dict, quantos: int) -> dict:
         restantes -= 1
         vida = min(teto, vida + max(1, r + con_mod))
 
+    cancao = _cancao_de_repouso(char) if rolagens and vida < teto else None
+    if cancao:
+        vida = min(teto, vida + cancao["valor"])
     if rolagens:
         s["vida_atual"] = vida
         s["hit_dice_remaining"] = restantes
     return {"rolagens": rolagens, "faces": faces, "con_mod": con_mod,
             "antes": antes, "depois": vida, "restantes": restantes,
-            "maximo": maximo}
+            "maximo": maximo, "cancao": cancao}
+
+
+def _cancao_de_repouso(char: dict) -> dict | None:
+    """
+    Canção de Repouso (bardo, 2º nível): quem gasta dado de vida no descanso
+    curto perto do bardo recupera mais 1d6 (1d8 no 9º, 1d10 no 13º, 1d12 no
+    17º), uma vez por descanso. Ela era um botão de cura no meio da luta e não
+    fazia nada no descanso.
+    """
+    bardos = [c for c in _grupo_com_ficha()
+              if _tem_habilidade(c, "cancao de repouso") and (c.get("status") or "vivo").lower() == "vivo"]
+    if not bardos or not memory.is_party_member(char):
+        return None
+    # Qual descanso é este: o da tela tem número; o pedido pelo Mestre, a hora.
+    proposta = _descanso_proposto()
+    qual = f"tela {proposta.get('id', 0)}" if proposta else f"hora {_agora_em_horas()}"
+    if char["sheet"].get("cancao_de_repouso") == qual:
+        return None
+    char["sheet"]["cancao_de_repouso"] = qual
+    bardo = max(bardos, key=lambda c: int(c["sheet"].get("nivel", 1) or 1))
+    nivel = int(bardo["sheet"].get("nivel", 1) or 1)
+    faces = 12 if nivel >= 17 else 10 if nivel >= 13 else 8 if nivel >= 9 else 6
+    return {"de": bardo["name"], "faces": faces, "valor": random.randint(1, faces)}
 
 
 def _linha_de_rolagem(g: dict) -> str:
     n = len(g["rolagens"])
     con = f" {g['con_mod']:+d} CON por dado" if g["con_mod"] else ""
-    return (f"{n}d{g['faces']}: [{' + '.join(str(r) for r in g['rolagens'])}]{con}"
+    c = g.get("cancao")
+    cancao = f" +{c['valor']} (1d{c['faces']}, Canção de Repouso de {c['de']})" if c else ""
+    return (f"{n}d{g['faces']}: [{' + '.join(str(r) for r in g['rolagens'])}]{con}{cancao}"
             f" = +{g['depois'] - g['antes']} PV")
 
 
@@ -14187,14 +14386,16 @@ def _marcar_lado_na_entrada(char: dict) -> None:
 
 
 def _combatente_para_a_luta(name: str) -> tuple[dict, bool]:
-    """O personagem pronto para lutar: quem não existe ou não tem ficha ganha a
-    ficha padrão de NPC. Devolve (personagem, se a ficha foi criada agora)."""
+    """O personagem pronto para lutar: quem não existe ou não tem ficha ganha uma
+    que combina com quem ele é (rpg/fichas.py) ou, sem pista nenhuma, a padrão.
+    Devolve (personagem, se a ficha foi criada agora)."""
+    from rpg import rapida
     key  = memory.char_key(name)
     char = memory.campaign["characters"].get(key)
     if not char:
         memory.campaign["characters"][key] = {
             "name":        name,
-            "description": "NPC — registrado ao iniciar combate (ficha padrão).",
+            "description": rapida.quem_e(name) or "NPC, registrado ao iniciar o combate.",
             "traits":      "",
             "status":      "inimigo",
             # Nome que a campanha não conhecia e entrou na luta: inimigo.
@@ -14202,16 +14403,18 @@ def _combatente_para_a_luta(name: str) -> tuple[dict, bool]:
             # que o mestre marque (memory.lado_no_combate, set_combat_side).
             "lado":        "inimigo",
             "notes":       "",
-            "sheet":       _default_npc_sheet(),
+            "sheet":       None,
             "inventario":  [],
             "habilidades": [],
         }
+        _fichas.dar(memory.campaign["characters"][key])
         return memory.campaign["characters"][key], True
+    # O vilão da missão rápida já é conhecido da história, e é contra ela.
+    if not char.get("lado") and rapida.e_o_vilao(name) and not memory.is_party_member(char):
+        char["lado"] = "inimigo"
     _marcar_lado_na_entrada(char)
     if char.get("sheet") is None:
-        char["sheet"]       = _default_npc_sheet()
-        char["inventario"]  = char.get("inventario") or []
-        char["habilidades"] = char.get("habilidades") or []
+        _fichas.dar(char)
         return char, True
     return char, False
 
@@ -14282,7 +14485,7 @@ def _entrar_no_combate_em_andamento(names: list[str], cs: dict) -> str:
         if len(zonas) > 1 and _zona_de(name) not in zonas:
             _por_zona(name, zonas[0] if memory.luta_com_o_grupo(char) else zonas[-1])
         linhas.append(f"  + {name}: {r['log']} — {quando}"
-                      + (" (ficha padrão)" if criado else ""))
+                      + (f" (ficha criada agora: {_fichas.resumo(char)})" if criado else ""))
 
     cs["initiative_order"]   = ordem
     cs["current_turn_index"] = idx
@@ -14317,7 +14520,7 @@ def _marcar_surpresos(nomes: list[str], surpresos: str) -> list[str]:
         if alvo in ("grupo", "party", "aliados") and not do_grupo:
             continue
         if alvo not in ("inimigos", "inimigo", "enemies", "grupo", "party", "aliados") and \
-                memory.char_key(nome) not in {memory.char_key(n.strip()) for n in surpresos.split(",")}:
+                memory.char_key(nome) not in {memory.char_key(_fichas.nome_de_quem_luta(n)) for n in _fichas.lista_de_nomes(surpresos)}:
             continue
         if _tem_habilidade(ch, "alerta", "alert"):
             continue
@@ -14360,10 +14563,10 @@ def roll_initiative(characters_names: str, allies: str = "", surprised: str = ""
                           pela Furtividade de quem embosca contra a Percepção
                           passiva de quem é emboscado. O talento Alerta impede.
     """
-    names = (
-        characters_names if isinstance(characters_names, list)
-        else [n.strip() for n in characters_names.split(",") if n.strip()]
-    )
+    # "Zix, o Rabiscador" é um nome só, e "Zix" é ele: a vírgula o partia em
+    # dois inimigos genéricos, e a ficha dele ficava fora da luta.
+    names = list({memory.char_key(n): n for n in map(
+        _fichas.nome_de_quem_luta, _fichas.lista_de_nomes(characters_names))}.values())
     if not names:
         return "Informe ao menos um personagem."
     from rpg import criaturas as _criaturas
@@ -14372,10 +14575,7 @@ def roll_initiative(characters_names: str, allies: str = "", surprised: str = ""
 
     # Marca os aliados ANTES de montar a ordem: o lado de cada um é congelado
     # ao entrar na luta (_marcar_lado_na_entrada).
-    for nome in (allies if isinstance(allies, list)
-                 else [n.strip() for n in (allies or "").split(",")]):
-        if not nome:
-            continue
+    for nome in map(_fichas.nome_de_quem_luta, _fichas.lista_de_nomes(allies)):
         aliado = memory.campaign["characters"].get(memory.char_key(nome))
         if aliado and not memory.is_party_member(aliado):
             aliado["lado"] = "aliado"
@@ -14467,8 +14667,9 @@ def roll_initiative(characters_names: str, allies: str = "", surprised: str = ""
 
     if auto_created:
         lines.append(
-            f"\nNota: Ficha padrão criada para: {', '.join(auto_created)} "
-            "(HP 12, CA 12). Use create_character_sheet para customizar."
+            "\nNota: Ficha criada na hora: " + "; ".join(
+                f"{n} ({_fichas.resumo(memory.campaign['characters'][memory.char_key(n)])})"
+                for n in auto_created) + "."
         )
 
     return "\n".join(lines)
@@ -14823,17 +15024,15 @@ def resolve_saving_throw(
 
     s          = char["sheet"]
     attr_key   = attribute.lower()
-    mod        = _modifier(s.get(attr_key, 10))
     passou     = player_roll >= dc
     dano_real  = (damage_if_fail // 2 if metade else 0) if passou else damage_if_fail
 
-    sign       = "+" if mod >= 0 else ""
     resultado  = "PASSOU" if passou else "FALHOU"
     reducao    = ((" (metade do dano)" if metade else " (nenhum dano)") if passou else " (dano completo)")
 
     result = (
         f"Saving Throw — {char['name']} ({attribute.capitalize()} CD {dc})\n"
-        f"   Resultado informado: **{player_roll}** {sign}{mod}(mod) vs CD {dc} → {resultado}\n"
+        f"   Total: **{player_roll}** vs CD {dc} → {resultado}\n"
         f"   Dano aplicado: **{dano_real}**{reducao}\n"
     )
 
@@ -16388,6 +16587,20 @@ def _extract_monster_attacks(monster: dict) -> dict:
     }
 
 
+def _ficha_do_vilao(nome: str) -> str:
+    """O vilão da missão rápida tem ficha desde o roteiro: pôr outra no lugar
+    dela o fazia lutar como um goblin. "" quando não é ele."""
+    from rpg import rapida
+    vilao = rapida.e_o_vilao(nome)
+    if not vilao:
+        return ""
+    char, _ = _combatente_para_a_luta(vilao)
+    memory.save_campaign()
+    return (f"[[llm]]Nota: {vilao} já tem a ficha de quem está por trás desta missão "
+            f"({_fichas.resumo(char)}), e ela não se troca. Para a luta, chame "
+            f"roll_initiative com o nome dele.[[/llm]]")
+
+
 def spawn_monster(
     monster_name: str,
     display_name: str = "",
@@ -16412,6 +16625,10 @@ def spawn_monster(
                        usa o nome do Open5e.
         quantity:      Quantos exemplares criar (1–10). Se > 1, cria "Nome 1", "Nome 2"…
     """
+    _pronta = _ficha_do_vilao(display_name or monster_name)
+    if _pronta:
+        return _pronta
+
     from rpg.open5e import http as _req   # SRD com cache, sessão e retry
 
     quantity = max(1, min(10, int(quantity)))
@@ -16914,7 +17131,8 @@ def _npc_usar_poder(npc: dict, npc_name: str, poder: str, alvo: str) -> str:
     if not hab:
         return ""
 
-    _gastar_recarga(npc, poder)
+    # Quem gasta a recarga é use_ability. Gastá-la aqui, antes, fazia o próprio
+    # motor recusar o poder como gasto: o inimigo "descarregava" e perdia a vez.
     resultado = use_ability(
         char_name        = npc_name,
         ability_name     = hab.get("nome", ""),
@@ -16922,6 +17140,9 @@ def _npc_usar_poder(npc: dict, npc_name: str, poder: str, alvo: str) -> str:
         end_turn         = True,
         _skip_turn_check = True,
     )
+    if resultado.startswith(("Erro", "Aviso")):
+        return ""                       # não deu: ele ataca
+    _gastar_recarga(npc, poder)         # o nome registrado pode não ser o da ficha
     return f"{npc_name} descarrega **{poder}**!\n{resultado}"
 
 
@@ -17258,7 +17479,8 @@ def _executar_turno_npc(npc_name: str = "") -> str:
         if confuso:
             return confuso
 
-    strategy = cs.get("npc_strategies", {}).get(npc_name.lower(), "agressivo")
+    strategy = cs.get("npc_strategies", {}).get(
+        npc_name.lower(), (npc.get("sheet") or {}).get("estrategia") or "agressivo")
     npc_sheet = npc.get("sheet", {}) or {}
 
     # O que voltou a estar disponível neste turno. _inicio_de_turno já rolou os
@@ -17335,7 +17557,7 @@ def _executar_turno_npc(npc_name: str = "") -> str:
         repertorio = [{"nome": npc_equip.get("arma_principal") or "shortsword",
                        "ranged": False}]
     # Mesmo critério de _checar_alcance: é o nome da arma que o motor julga.
-    golpes_de_tiro = [a for a in repertorio if _weapon_is_ranged(a["nome"])]
+    golpes_de_tiro = [a for a in repertorio if a.get("ranged") or _weapon_is_ranged(a["nome"])]
 
     # Com zonas, quem só luta corpo-a-corpo vai no mais próximo: atravessar o
     # campo atrás do de mais PV, passando por quem está do lado, seria perder
@@ -17609,11 +17831,22 @@ def _ability_action_type(name: str, hab: dict | None = None) -> str:
 # Bônus e continuava com a mesma ação de antes: pelo jogo, usar Surto de Ação
 # era pior do que não usar.
 _SURTO_DE_ACAO = ("action surge", "surto de acao")
+_SEGUNDA_FOLEGO = ("segunda folego", "segundo folego", "second wind")
 
 
 def _e_surto_de_acao(nome: str) -> bool:
     n = _norm_txt(nome)
     return bool(n) and any(p in n for p in _SURTO_DE_ACAO)
+
+
+def _pode_usar_surto(nome: str, eco: dict) -> bool:
+    """Ele tem o Surto de Ação, com uso sobrando e sem tê-lo usado neste turno?"""
+    ch = memory.campaign["characters"].get(memory.char_key(nome or "")) or {}
+    if (eco or {}).get("surto_usado") or not memory.is_party_member(ch):
+        return False
+    hab = next((h for h in ch.get("habilidades") or [] if isinstance(h, dict)
+                and _norm_txt(h.get("nome") or "") in _SURTO_DE_ACAO), None)
+    return bool(hab) and bool(usos_restantes(ch, hab["nome"]))
 
 
 # ── Traços que não são ação ───────────────────────────────────────────────
@@ -19011,7 +19244,7 @@ def _cartao_de_habilidade(h: dict, ch: dict, r: dict) -> dict:
         # "acao" | "bonus" | "livre" (Guiar Ataque, Ataque Imprudente).
         "tipo_acao":    slot,
         # Por que a regra de uma magia por turno a trava agora ("" se não trava).
-        "trava":        _trava_de_magia(ch, h, slot),
+        "trava":        _trava_de_magia(ch, h, slot) or _resolucao_snap.sem_quem_expulsar(ch, h),
         # O que acontece ao usar: motor | efeito | acao_de_classe |
         # narrativa (o Mestre decide). O cartão mostra o texto.
         "resolucao":    r["resolucao"],
@@ -19027,6 +19260,7 @@ def _cartao_de_habilidade(h: dict, ch: dict, r: dict) -> dict:
         "alvos_por_modo": _resolucao_snap.alvos_por_modo(h, ch),
         # Mísseis Mágicos, Raio Ardente: cada toque no alvo é um dardo.
         "projeteis": bool(_resolucao_snap.projeteis(h)),
+        "projetil": _resolucao_snap.nome_do_projetil(h),
         "max_alvos": (max_alvos_da_area(h) if r["area"] and not _zonas_ativas() else 1),
         # Usos por descanso (Surto de Ação, Fúria…). None quando a
         # habilidade é livre — a tela não desenha contador nesse caso.
@@ -19869,10 +20103,18 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 msg += _sub_c.consumir_rapida(ch_pre, _rapida)
             msg += _sub_c.lancar_gemea(actor, ability, (weapon or "").strip())
             if surto:
-                eco["acao_usada"] = False
                 eco["surto_usado"] = True
-                msg += ("\n   Surto de Ação: a Ação deste turno volta a estar "
-                        "disponível — ataque de novo, conjure ou corra.")
+                if eco.get("acao_usada") and not eco.get("ataques_restantes"):
+                    eco["acao_usada"] = False
+                    msg += ("\n   Surto de Ação: a Ação deste turno volta a estar "
+                            "disponível — ataque de novo, conjure ou corra.")
+                else:
+                    # Usado ANTES de agir (ou no meio do Ataque Extra): devolver
+                    # uma Ação que não foi gasta não dava nada, e o uso se
+                    # perdia. A segunda fica guardada e entra quando a primeira
+                    # acabar (logo abaixo, no avanço de turno).
+                    eco["acao_extra"] = True
+                    msg += "\n   Surto de Ação: são duas Ações neste turno."
 
         elif a == "item":
             item_name = (item or weapon or "").strip()
@@ -20116,6 +20358,10 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 # Sem movimento nenhum sobrando, a régua mostra "Movimento" gasto.
                 if int(eco.get("movimento_extra", 0) or 0) == 0:
                     eco["movimento_usado"] = True
+                if dash:
+                    linha_mv = next((e for e in reversed(cs.get("log") or []) if e.get("type") == "move"), None)
+                    if linha_mv:
+                        linha_mv["msg"] += " • Disparada: gastou a Ação"
             elif dash:
                 eco["acao_usada"] = False
 
@@ -20276,9 +20522,16 @@ def combat_action(action: str, actor: str = "", target: str = "",
         # ── Decisão de AVANÇO de turno (regra 5e) ────────────────────────
         cs_now  = memory.campaign.get("combat_state", {}) or {}
         eco_now = cs_now.get("turn_economy", {}) or {}
-        # Com golpe do Ataque Extra pendente o turno ainda não acabou.
+        # A Ação a mais do Surto, guardada, entra quando a primeira acaba.
+        if eco_now.get("acao_extra") and eco_now.get("acao_usada") and not eco_now.get("ataques_restantes"):
+            eco_now["acao_usada"], eco_now["acao_extra"] = False, False
+            msg += "\n   Surto de Ação: ainda resta uma Ação neste turno."
+        # Com golpe do Ataque Extra pendente o turno ainda não acabou; nem com
+        # o Surto de Ação por usar: quem gastou a ação e a bônus perdia a vez
+        # antes de poder usá-lo.
         if force_end or (eco_now.get("acao_usada") and eco_now.get("bonus_usada")
-                         and not eco_now.get("ataques_restantes")):
+                         and not eco_now.get("ataques_restantes")
+                         and not _pode_usar_surto(actor, eco_now)):
             msg += _auto_advance_turn(actor)
         if narrar:
             return {"ok": True, "message": msg, "narrar": True, "snapshot": combat_snapshot()}

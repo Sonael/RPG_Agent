@@ -181,6 +181,7 @@ def _ficha_de_regras(ch: dict) -> dict | None:
         return None
     if memory.is_party_member(ch):
         return {"ficha_completa": True}
+    from rpg import tools_dnd as td
 
     def _int(v, padrao=0):
         try:
@@ -218,7 +219,7 @@ def _ficha_de_regras(ch: dict) -> dict | None:
         "ca": _int(s.get("ca"), 10),
         "atributos": atributos,
         "ataques": ataques,
-        "condicoes": [{"nome": c.get("nome", ""), "duracao": c.get("duracao")}
+        "condicoes": [td._condicao_na_tela(c["nome"], c.get("duracao"))
                       for c in s.get("condicoes") or [] if isinstance(c, dict) and c.get("nome")],
         "concentracao": ((s.get("concentracao") or {}).get("magia", "")
                          if isinstance(s.get("concentracao"), dict) else ""),

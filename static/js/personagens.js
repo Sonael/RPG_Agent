@@ -347,8 +347,7 @@
                 onclick="window.Personagens._fichaDoHeroi('${aspas(f.nome)}')">Ver a ficha completa</button>`;
     }
     const marcas = [];
-    (r.condicoes || []).forEach(c => marcas.push(`<span class="hro-marca hro-marca-perigo">${esc(c.nome)}${
-      c.duracao ? ` (${c.duracao} turno${c.duracao === 1 ? '' : 's'})` : ''}</span>`));
+    (r.condicoes || []).forEach(c => marcas.push(`<span class="hro-marca hro-marca-perigo hro-condicao">${esc(window.explicarCondicao(c))}</span>`));
     if (r.concentracao) marcas.push(`<span class="hro-marca">Concentrado em ${esc(r.concentracao)}</span>`);
     const vida = r.vida || {};
     const caiu = vida.max && vida.atual <= 0;

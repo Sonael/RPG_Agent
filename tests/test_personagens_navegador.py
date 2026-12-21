@@ -209,7 +209,7 @@ def test_ficha_do_npc_mostra_a_ficha_de_regras(pagina):
     regras = pg.inner_text("#psn-regras")
     assert "0/12" in regras and "18" in regras
     assert "Nocauteado e estável" in regras and "Acorda com 1 PV" in regras
-    assert "Envenenado (3 turnos)" in regras
+    assert "Envenenado: ataca e faz testes com desvantagem" in regras and "cerca de 1 minuto" in regras
     assert "Guerreiro nível 1" in regras and "Espada Longa" in regras
     assert pg.locator("#psn-regras .hro-atributo").count() == 6
     assert "nocauteado (estável)" in pg.inner_text("#psn-status")

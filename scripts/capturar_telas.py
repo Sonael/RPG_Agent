@@ -151,6 +151,7 @@ def _instalar_dubles(campanha: dict, nome_campanha: str) -> None:
     _trocar(database, "list_campaigns", lambda user_id: [resumo, outra])
     _trocar(database, "get_campaign", lambda user_id, name: copy.deepcopy(campanha))
     _trocar(database, "save_campaign", lambda user_id, name, data: None)
+    _trocar(database, "regravar_campanha", lambda user_id, name, data: None)
     _trocar(database, "delete_campaign", lambda user_id, name: None)
     _trocar(database, "rename_campaign", lambda user_id, old_name, new_name: None)
     _trocar(database, "campaign_exists", lambda user_id, name: True)

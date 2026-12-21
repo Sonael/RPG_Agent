@@ -69,5 +69,6 @@ def test_sem_eventos_usa_o_comeco_da_historia():
 ])
 def test_campo_torto_nao_derruba_o_menu(torto):
     r = vitrine.resumo(torto)
-    assert set(r) == {"genero", "dnd", "dia", "hora", "minutos", "grupo", "missao", "ultimo"}
+    assert set(r) == {"genero", "dnd", "dia", "hora", "minutos", "grupo", "missao", "ultimo", "rapida"}
     assert r["dia"] is None
+    assert r["rapida"] is None

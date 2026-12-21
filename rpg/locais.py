@@ -91,14 +91,58 @@ def separar_nome(nome: str) -> tuple[str, str]:
         outro_pai = (lugar(base) or {}).get("dentro_de", "") or ""
         if not outro_pai or norm(outro_pai) == norm(conteudo):
             return base, conteudo
+        return texto, ""
+    # O resto é enfeite do mesmo lugar: "Interior do grimório (margens de
+    # pergaminho)" quando "Interior do grimório" já está no mapa. "(porão)" não:
+    # é outro cômodo, que fica dentro dele.
+    if not lugar(texto) and lugar(base):
+        return (texto, base) if _COMODO.search(norm(conteudo)) else (base, "")
     return texto, ""
+
+
+_COMODO = re.compile(r"\b(porao|sotao|adega|andar|terreo|telhado|terraco|patio|jardim|quintal|cozinha|quarto|"
+                     r"salao|sala|corredor|cela|celas|fundos|subsolo|interior|entrada|torre|nivel|camara)\b")
+
+
+def gemeo(nome: str) -> dict | None:
+    """
+    O local gravado com um enfeite entre parênteses ("Interior do grimório
+    (margens de pergaminho)") quando `nome` é ele sem o enfeite. None se já há
+    um com o nome exato, se o parêntese é um cômodo ou se há mais de um.
+    """
+    alvo = norm(nome)
+    if not alvo or "(" in alvo or lugar(nome):
+        return None
+    achados = []
+    for loc in _locais().values():
+        m = _PARENTESE_FINAL.match((loc.get("name") or "").strip()) if isinstance(loc, dict) else None
+        if m and norm(m.group("nome")) == alvo:
+            if _COMODO.search(norm(m.group("dentro"))) or lugar(m.group("dentro")):
+                return None
+            achados.append(loc)
+    return achados[0] if len(achados) == 1 else None
+
+
+def renomear_referencias(antigo: str, novo: str) -> None:
+    """
+    Renomear um local não pode soltar quem aponta para ele: os lugares de
+    dentro (dentro_de), os personagens que estão lá (local), as lojas e o
+    local atual do grupo.
+    """
+    alvo, c = norm(antigo), memory.campaign
+    for grupo, campo in (("locations", "dentro_de"), ("characters", "local"), ("lojas", "local")):
+        for x in (c.get(grupo) or {}).values():
+            if isinstance(x, dict) and norm(x.get(campo) or "") == alvo:
+                x[campo] = novo
+    if norm(c.get("current_location") or "") == alvo:
+        c["current_location"] = novo
 
 
 def nome_canonico(nome: str) -> str:
     """O nome como está gravado, se o lugar existe; senão o próprio texto, sem
     o parêntese de marca ("(loja)", "(dentro de: X)")."""
     limpo, _ = separar_nome(nome)
-    achado = lugar(limpo) or lugar(nome)
+    achado = lugar(limpo) or lugar(nome) or gemeo(limpo)
     return achado["name"] if achado else limpo
 
 
@@ -312,16 +356,18 @@ def acontecimentos(nome: str) -> list[dict]:
 
 def missoes_daqui(nome: str) -> list[dict]:
     """
-    As missões ligadas a este lugar, e por quê. Missão não guarda local, então
-    a ligação é achada: quem encomendou está aqui, ou o nome do lugar aparece
-    no que a missão diz. Melhor uma ligação explicada do que um campo novo
-    que o mestre teria de lembrar de preencher.
+    As missões ligadas a este lugar, e por quê. A ligação é achada: quem
+    encomendou está aqui, o nome do lugar aparece no que a missão diz, ou ela
+    andou aqui (o motor anota o lugar quando um objetivo é marcado, em
+    anotar_na_missao; o lugar em que ela só foi aceita não diz nada dela). A missão rápida é a partida
+    inteira: está onde o grupo estiver. O mestre não tem campo a preencher.
     """
     lugares = {norm(x) for x in descendentes(nome)}
     if not lugares:
         return []
     daqui = {norm(ch.get("name", "")) for ch in (memory.campaign.get("characters") or {}).values()
              if isinstance(ch, dict) and norm(ch.get("local", "")) in lugares}
+    aqui = norm(nome_canonico(memory.campaign.get("current_location") or "")) in lugares
     saida = []
     for m in (memory.campaign.get("quests") or {}).values():
         if not isinstance(m, dict):
@@ -329,6 +375,10 @@ def missoes_daqui(nome: str) -> list[dict]:
         motivo = ""
         if m.get("quem_deu") and norm(m["quem_deu"]) in daqui:
             motivo = "encomendada"
+        elif m.get("rapida") and aqui and m.get("status") == "ativa":
+            motivo = "agora"
+        elif any(norm(x) in lugares for x in m.get("lugares") or []):
+            motivo = "andou"
         else:
             texto = norm(" ".join([m.get("titulo", ""), m.get("descricao", "")]
                                   + [o.get("texto", "") for o in (m.get("objetivos") or [])
@@ -339,6 +389,14 @@ def missoes_daqui(nome: str) -> list[dict]:
             saida.append({"titulo": m.get("titulo", ""), "status": m.get("status", ""),
                           "quem_deu": m.get("quem_deu", "") or "", "motivo": motivo})
     return saida
+
+
+def anotar_na_missao(missao: dict) -> None:
+    """A missão andou onde o grupo está agora."""
+    onde = nome_canonico(memory.campaign.get("current_location") or "")
+    lista = missao.setdefault("lugares", [])
+    if onde and norm(onde) not in {norm(x) for x in lista}:
+        lista.append(onde)
 
 
 def _mudancas_de(nome: str) -> list:

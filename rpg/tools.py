@@ -283,6 +283,15 @@ def save_location(
     # estão no mapa; gravar com o parêntese criava o segundo.
     name, pai_no_nome = locais.separar_nome(name)
     dentro_de = dentro_de or pai_no_nome
+    # O contrário também: gravado com o enfeite, e agora chega só o nome. É o
+    # mesmo lugar, e fica com o nome curto.
+    outro = locais.gemeo(name)
+    if outro:
+        antigo = outro["name"]
+        memory.campaign["locations"] = {
+            (name.lower() if v is outro else k): v for k, v in memory.campaign["locations"].items()}
+        outro["name"] = name
+        locais.renomear_referencias(antigo, name)
     existing = memory.campaign["locations"].get(name.lower(), {})
     pai = (existing.get("dentro_de", "") or "") if not dentro_de else locais.nome_canonico(dentro_de)
     if pai and (locais.norm(pai) == locais.norm(name) or locais.esta_dentro(pai, name)):
@@ -746,6 +755,10 @@ def add_quest(title: str, description: str, objectives: str = "",
     titulo = (title or "").strip()
     if not titulo:
         return "A missão precisa de um título."
+    from rpg import rapida
+    if rapida.ativa():
+        return ("[[llm]]Aviso: Esta é uma missão rápida: só existe a missão dela. Não abra outras; "
+                "trate isto dentro da história.[[/llm]]")
 
     chave = _chave_missao(titulo)
     if chave in _missoes():
@@ -787,6 +800,9 @@ def update_quest_objective(title: str, objective: str, done: bool = True) -> str
     _, missao = _achar_missao(title)
     if not missao:
         return f"Aviso: Missão '{title}' não encontrada. Veja list_quests()."
+    if missao.get("rapida"):
+        from rpg import rapida
+        return rapida.marcar(objective, done)
 
     alvo = (objective or "").lower().strip()
     achou = None
@@ -801,6 +817,8 @@ def update_quest_objective(title: str, objective: str, done: bool = True) -> str
         missao["objetivos"].append(achou)
 
     achou["feito"] = bool(done)
+    if done:
+        locais.anotar_na_missao(missao)
     memory.save_campaign()
 
     feitos = sum(1 for o in missao["objetivos"] if o["feito"])
@@ -826,6 +844,9 @@ def complete_quest(title: str, outcome: str = "concluida", notes: str = "") -> s
     _, missao = _achar_missao(title)
     if not missao:
         return f"Aviso: Missão '{title}' não encontrada. Veja list_quests()."
+    if missao.get("rapida"):
+        from rpg import rapida
+        return rapida.encerrar_pelo_mestre(outcome, notes)
 
     fim = (outcome or "concluida").lower().strip()
     if fim not in _STATUS_MISSAO or fim == "ativa":
@@ -875,7 +896,7 @@ def list_quests(include_closed: bool = False) -> str:
                 cabeca += f" — de {m['quem_deu']}"
             linhas.append(cabeca)
             for o in m["objetivos"]:
-                linhas.append(f"      {'[x]' if o['feito'] else '[ ]'} {o['texto']}")
+                linhas.append(f"      {_marca(o)} {o['texto']}")
     else:
         linhas.append("Nenhuma missão ativa.")
 
@@ -887,6 +908,11 @@ def list_quests(include_closed: bool = False) -> str:
         linhas.append(f"\n({len(fechadas)} encerrada(s) — "
                       f"list_quests(include_closed=True) para ver)")
     return "\n".join(linhas)
+
+
+def _marca(o: dict) -> str:
+    """"falhou" só existe na missão rápida (rpg/rapida.py)."""
+    return "[x]" if o.get("feito") else "[não cumprido]" if o.get("falhou") else "[ ]"
 
 
 def get_quest(title: str) -> str:
@@ -904,7 +930,7 @@ def get_quest(title: str) -> str:
     if missao.get("quem_deu"):
         linhas.append(f"   Encomendada por: {missao['quem_deu']}")
     for o in missao["objetivos"]:
-        linhas.append(f"   {'[x]' if o['feito'] else '[ ]'} {o['texto']}")
+        linhas.append(f"   {_marca(o)} {o['texto']}")
     if missao.get("recompensa"):
         linhas.append(f"   Recompensa: {missao['recompensa']}")
     if missao.get("desfecho"):
@@ -1593,7 +1619,7 @@ def get_scene_context(extra_characters: str = "", extra_locations: str = "") -> 
             feitos = sum(1 for o in m.get("objetivos", []) if o.get("feito"))
             total  = len(m.get("objetivos", []))
             passo  = next((o["texto"] for o in m.get("objetivos", [])
-                           if not o.get("feito")), "")
+                           if not o.get("feito") and not o.get("falhou")), "")
             linhas.append(f"• {m['titulo']} ({feitos}/{total})"
                           + (f" → falta: {passo}" if passo else ""))
         parts.append("Missões ativas:\n" + "\n".join(linhas))

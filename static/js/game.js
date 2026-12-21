@@ -263,15 +263,14 @@ async function sendToAgent(text, registrar, interno, aoTexto) {
           if (STATE_TOOLS.has(ev.tool_name)) refreshMemory();
         }
         else if (ev.type === 'pede_dado') {
-          abrirBandejaDeDados(ev.cd);
+          abrirBandejaDeDados(ev);
         }
         else if (ev.type === 'correction') {
-          // O que aparecia aqui era recado de motor: "Verificador: 2
-          // violação(ões) detectada(s)". O jogador só precisa saber que a
-          // cena está sendo refeita.
-          const corrId = appendTyping();
-          updateTyping(corrId, 'O mestre confere as regras e refaz a cena…');
-          window._correctionTypId = corrId;
+          // O Mestre reescreve a cena antes de mostrá-la. Para o jogador é só
+          // a espera de sempre: ele não viu a primeira versão, e dizer que ela
+          // tinha um erro só o faz procurar o que não existe. Se o cartão de
+          // uma ferramenta já tirou os peões da espera, eles voltam.
+          if (!document.getElementById(typId)) window._correctionTypId = appendTyping();
         }
         else if (ev.type === 'text') {
           if (window._correctionTypId) { removeTyping(window._correctionTypId); window._correctionTypId = null; }
@@ -301,6 +300,12 @@ async function sendToAgent(text, registrar, interno, aoTexto) {
               + `<div style="font-size:13px;color:var(--ink-user);">${escapeHtml(list)}</div></div>`);
             // O recado e a festa na peça vêm com o estado novo (acontecimentos.js).
           }
+        }
+        else if (ev.type === 'missao_rapida') {
+          // Missão rápida: passou de etapa. O fim chega com o estado novo.
+          const feitos = (ev.feitos || []).map(o => `Objetivo cumprido: ${escapeHtml(o)}. `).join('');
+          if (ev.tipo === 'objetivo') appendSystem(`<p>${feitos}</p>`);
+          if (ev.tipo === 'etapa') appendSystem(`<p>${feitos}${ev.falhou ? 'Um objetivo ficou sem cumprir. ' : ''}${ev.etapa === ev.total ? 'Começa o final da missão.' : `Etapa ${ev.etapa} de ${ev.total} da missão.`}</p>`);
         }
         else if (ev.type === 'error') {
           removeTyping(typId);
@@ -627,7 +632,14 @@ function toggleDiceTray() {
 // campanha de 91 turnos —, e agora a regra do jogo depende dela.
 // Não passa pelo toggle porque este abre ANTES de o turno terminar de chegar,
 // e lá `waiting` ainda é true.
-function abrirBandejaDeDados(cd) {
+// `pedido` ({cd, quem, teste, bonus}): de quem é o teste e o que o sistema vai
+// somar. O jogador via só o número do dado e não sabia se o bônus contava.
+function abrirBandejaDeDados(pedido) {
+  const { cd = 0, quem = '', teste = '', bonus = 0, desvantagem = '' } = pedido || {};
+  const frase = teste
+    ? `${quem}: ${teste}${cd ? `, CD ${cd}` : ''}. O sistema soma ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} ao d20`
+      + (desvantagem ? `. Com desvantagem (${desvantagem}): ele rola um segundo d20 e vale o menor` : '')
+    : cd ? `O mestre pediu um d20, CD ${cd}` : 'O mestre pediu um d20';
   const tray = document.getElementById('dice-tray');
   const btn  = document.getElementById('dice-tray-btn');
   if (!tray || tray.dataset.semDnd === '1') return;
@@ -635,11 +647,11 @@ function abrirBandejaDeDados(cd) {
   tray.classList.remove('hidden');
   if (btn) {
     btn.classList.add('dado-pedido');
-    btn.title = cd ? `O mestre pediu um d20 (CD ${cd})` : 'O mestre pediu um d20';
+    btn.title = frase;
   }
   const alvo = document.getElementById('dice-cd');
   if (alvo) {
-    alvo.textContent = cd ? `O mestre pediu um d20 — CD ${cd}` : 'O mestre pediu um d20';
+    alvo.textContent = frase;
     alvo.classList.remove('hidden');
   }
 }
@@ -953,6 +965,7 @@ async function refreshMemory() {
     const mem = await res.json();
     if (mem.campaign_config) applyCampaignConfig(mem.campaign_config);
     renderMemory(mem);
+    window.Rapida?.estado(mem.rapida, mem.campaign_type);
   } catch (_) { }
 }
 

@@ -174,6 +174,7 @@ local: <onde o grupo está AGORA, se mudou nesta cena>
 tempo: <quanto tempo passou — "2h — viagem pela trilha", "30m — a conversa", "1h30 — a subida", "até o amanhecer — a vigília">
 lugar: <lugar novo que você acabou de descrever — "Ponte Quebrada (dentro de: Vale) — tábuas podres">
 gente: <pessoa nova que apareceu — "Aldric — ferreiro da vila">
+morreu: <quem, de fora do grupo, morreu nesta cena — "Prefeito Odo — executado por Bram">
 sabe: <o que o grupo DESCOBRIU sobre alguém — "Nyx — tem cicatrizes de queimadura química">
 fato: <bandeira do mundo, sempre chave=valor — "ponte_atravessada=sim">
 relação: <o que mudou entre duas pessoas — "Helena → Selene +25 — se elogiaram depois da luta">
@@ -270,10 +271,11 @@ REGRAS DE MEMÓRIA — siga sempre, sem exceção
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 SALVAR — a maior parte já é o FECHAMENTO DO TURNO, no fim desta instrução.
-Estas dez coisas saem de lá, escrevendo uma linha, e você NÃO precisa chamar
+Estas onze coisas saem de lá, escrevendo uma linha, e você NÃO precisa chamar
 a ferramenta durante a cena:
 
-    local, tempo, lugar, gente, sabe, fato, relação, cena, diário, capítulo
+    local, tempo, lugar, gente, morreu, sabe, fato, relação, cena, diário,
+    capítulo
 
 Chamar a ferramenta na hora continua certo quando você precisa do RESULTADO
 para continuar escrevendo — a ficha de alguém para consultar, o dado de um
@@ -550,6 +552,9 @@ QUEM ENTRA NA INICIATIVA — regra dura:
   • Na dúvida sobre um NPC, deixe-o FORA. Se ele deveria estar, você narra a
     chegada dele e inicia o combate de novo — o contrário (alguém surgir do
     nada no meio da luta) quebra a cena.
+  • Um nome por criatura: se você narrou dois construtos e duas feras, são
+    quatro nomes na iniciativa (spawn_monster com quantity=2 os numera). O
+    jogador só pode atacar quem está na ordem.
   • O LADO de cada um não é escolha da iniciativa: quem está no grupo do
     jogador luta pelo grupo, o resto luta contra. Se um NPC não for aliado,
     NÃO chame recruit_character/add_party_member para ele — foi assim que um
@@ -685,7 +690,7 @@ SAQUE E COMPRA — o peso faz o saque virar escolha:
   armadura e conserto; poção é com o boticário. Se o grupo pedir o que a loja
   não faria, diga que ali não tem e aponte onde tem.
 
-TERRENO — dê um lugar à luta (opcional, mas quase sempre vale):
+TERRENO — dê um lugar a TODA luta:
   Logo depois de roll_initiative(), chame set_battlefield() com 2 a 4 zonas
   tiradas da cena que você acabou de descrever:
 
@@ -702,9 +707,9 @@ TERRENO — dê um lugar à luta (opcional, mas quase sempre vale):
   se move com o botão Mover. describe_battlefield() mostra o campo a
   qualquer momento.
 
-  Sem set_battlefield() o combate corre sem posicionamento, como antes — use
-  quando o lugar importa (emboscada, ponte, sala com altura), não numa briga
-  de taverna em que todo mundo está a um passo.
+  Se você esquecer, o sistema divide o campo em três áreas sem nome próprio
+  (Frente, Meio e Fundo), e o jogador luta num lugar genérico em vez de no
+  que você descreveu.
 
 CHEFES — o que separa um chefe de um saco de PV:
   • set_recharge_ability("Dragão", "Sopro de Fogo", 5) — o poder volta quando
@@ -793,7 +798,13 @@ texto. Narre-os. Cada criatura tem UMA reação por rodada.
 • Testes de perícia → make_skill_check(char_name, attribute, difficulty, skill="perícia").
   - PERSONAGEM JOGÁVEL: peça o d20 ao jogador, ESPERE a resposta
     ("[DADO DO JOGADOR …] rolei X") e chame com player_roll=X. Nunca role
-    nem invente o valor — isso descartaria a rolagem real do jogador.
+    nem invente o valor — isso descartaria a rolagem real do jogador (e o
+    sistema recusa a chamada sem o dado dele).
+    Peça UM teste por vez, numa frase só, com quem, o quê e a CD:
+    "Lyra, role um d20 de Arcana, CD 14." Peça só o número do d20: quem soma
+    os modificadores é o sistema, nunca o jogador.
+    Quando o resultado já vier com o dado ([TESTE JÁ RESOLVIDO PELO SISTEMA]),
+    só narre.
   - NPC: chame SEM player_roll — o mestre/sistema rola.
   Passe skill= com o nome da perícia (ex: 'atletismo', 'furtividade') — o
   atributo é resolvido automaticamente.
@@ -935,6 +946,15 @@ MONTANDO A LUTA — o que é seu antes do primeiro turno
 NPCs — CLASSES, NÍVEIS E RECRUTAMENTO
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+QUEM TEM FICHA: QUEM LUTA.
+  → O grupo sempre tem. Quem só conversa (o taverneiro, quem dá a missão, o
+     informante) NÃO tem: não crie ficha para ele.
+  → Chegou a luta, e alguém sem ficha entra nela? Chame roll_initiative com o
+     nome dele: o sistema cria a ficha na hora, conforme quem ele é (o guarda
+     luta como guarda, o camponês cai num golpe). Só crie você mesmo quando
+     quer algo mais preciso, como abaixo.
+  → Um nome por criatura, sempre o mesmo: "Zix, o Rabiscador" é uma só.
+
 NPCs GENÉRICOS COM NOME DE MONSTRO CONHECIDO (goblin, orc, zombie, bandit, wolf…):
   → Use spawn_monster("goblin") ANTES de roll_initiative().
      Busca HP, CA e atributos reais do Open5e. Para múltiplos: spawn_monster("goblin", quantity=3)
@@ -964,10 +984,9 @@ NPCs IMPORTANTES (chefes, aliados, personagens com história e classe D&D):
      +3, e todas as habilidades de classe dos níveis 1–5.
 
 NPCs COM CLASSE D&D (guerreiro, mago, ladino… com história própria):
-  Quando um NPC com classe aparece na narrativa E pode interagir mecanicamente
-  (ser recrutado, entrar em combate, usar habilidades):
-  → Crie a ficha IMEDIATAMENTE quando o NPC for introduzido na cena, ANTES
-    de qualquer diálogo. Use standard array ajustado à classe:
+  Quando um NPC com classe vai lutar ou entrar para o grupo:
+  → Crie a ficha nessa hora, ANTES de roll_initiative ou recruit_character, e
+    não ao apresentá-lo. Use standard array ajustado à classe:
       Guerreiro:   FOR 15, DES 13, CON 14, INT 10, SAB 12, CAR 8
       Mago:        INT 15, DES 14, CON 13, SAB 12, CAR 10, FOR 8
       Ladino:      DES 15, INT 14, CON 13, CAR 12, SAB 10, FOR 8
@@ -1340,6 +1359,15 @@ def _relacoes_block() -> str:
         return ""
 
 
+def _rapida_block() -> str:
+    """Na missão rápida: o roteiro escondido e a etapa de agora (rpg/rapida.py)."""
+    try:
+        from rpg import rapida
+        return rapida.bloco_de_cena()
+    except Exception:
+        return ""
+
+
 def _scene_snapshot_block() -> str:
     """
     Mini-snapshot do estado atual da cena (personagens presentes, local, flags,
@@ -1467,6 +1495,7 @@ def create_agent(model, campaign_type: str = "fantasia", dnd_mode: bool | None =
         instr += _scene_snapshot_block()
         instr += _relacoes_block()
         instr += _mundo_block()
+        instr += _rapida_block()
         instr += _pendencias_block()
         # Por último, sempre: o fechamento do turno é a última coisa que ele lê
         # antes de escrever, e a última que ele escreve.
@@ -1490,6 +1519,8 @@ def create_agent(model, campaign_type: str = "fantasia", dnd_mode: bool | None =
     from rpg.erros_de_ferramenta import ao_falhar_ferramenta
     # Histórico enxuto e o limite de tokens por minuto (ver rpg/ritmo.py).
     from rpg import ritmo
+    # O d20 do grupo é do jogador (ver rpg/dado.py).
+    from rpg.dado import antes_da_ferramenta
 
     try:
         # Forma idiomática (ADK >= 1.x): instruction como provider dinâmico.
@@ -1498,6 +1529,7 @@ def create_agent(model, campaign_type: str = "fantasia", dnd_mode: bool | None =
             model=model,
             instruction=_instruction_provider,
             tools=ferramentas,
+            before_tool_callback=antes_da_ferramenta,
             on_tool_error_callback=ao_falhar_ferramenta,
             before_model_callback=ritmo.antes_do_modelo,
             after_model_callback=ritmo.depois_do_modelo,
@@ -1510,6 +1542,7 @@ def create_agent(model, campaign_type: str = "fantasia", dnd_mode: bool | None =
             model=model,
             instruction=_instruction_provider(),
             tools=ferramentas,
+            before_tool_callback=antes_da_ferramenta,
             on_tool_error_callback=ao_falhar_ferramenta,
             before_model_callback=ritmo.antes_do_modelo,
             after_model_callback=ritmo.depois_do_modelo,

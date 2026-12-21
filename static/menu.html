@@ -33,6 +33,7 @@
   <link rel="stylesheet" href="/static/css/tabuleiro.css?v=1">
   <link rel="stylesheet" href="/static/css/temas.css?v=1">
   <link rel="stylesheet" href="/static/css/tabuleiro-editores.css?v=1">
+  <link rel="stylesheet" href="/static/css/rapida.css?v=1">
   <link rel="stylesheet" href="/static/css/animacoes.css?v=1">
 </head>
 <body class="tabuleiro">
@@ -69,6 +70,7 @@
       <div id="campaign-list" class="tb-fila"></div>
       <div class="tb-fila fixa">
         <button type="button" class="tb-nova" onclick="openWizard()"><span id="peca-nova"></span><b>Nova campanha</b><small>do zero ou com IA</small></button>
+        <button type="button" class="tb-nova" onclick="Rapida.abrir()"><span id="peca-rapida"></span><b>Missão rápida</b><small>começo, meio e fim</small></button>
         <button type="button" class="tb-nova" onclick="openImportModal()"><span id="peca-importar"></span><b>Importar</b><small>de um arquivo</small></button>
       </div>
     </nav>
@@ -185,6 +187,19 @@
 
   <!-- As telas de criar e editar: uma mesa inteira, como as do jogo. O estilo
        é o tabuleiro-editores.css; os desenhos que se repetem, o oficina.js. -->
+  <div id="rapida-overlay" class="of-tela hidden">
+    <div class="of-mesa" role="dialog" aria-modal="true" aria-labelledby="rapida-titulo">
+      <header class="of-topo">
+        <div class="of-placa">
+          <span class="of-disco" id="rapida-disco"></span>
+          <div><h2 id="rapida-titulo">Missão rápida</h2><p id="rapida-sub"></p></div>
+        </div>
+        <button type="button" id="rapida-voltar" class="of-voltar" onclick="Rapida.voltar()" aria-label="Voltar ao menu"><span>Voltar ao menu</span></button>
+      </header>
+      <div id="rapida-corpo" class="of-corpo mr-corpo"></div>
+    </div>
+  </div>
+
   <div id="import-overlay" class="of-tela hidden">
     <div class="import-box of-mesa" role="dialog" aria-modal="true" aria-labelledby="import-titulo">
       <header class="of-topo">
@@ -508,6 +523,7 @@
   <script src="/static/js/oficina.js?v=1"></script>
   <script src="/static/js/animacoes.js?v=1"></script>
   <script src="/static/js/menu.js?v=101"></script>
+  <script src="/static/js/rapida.js?v=1"></script>
   <script>
     // Voltou pelo botão do navegador: a página pode vir congelada do cache,
     // no meio da saída e com o botão em "Iniciando...".

@@ -62,9 +62,13 @@ def test_a_bandeja_abre_quando_o_mestre_pede_o_dado(pagina):
     regra do teste de habilidade agora depende dela.
     """
     pg, erros = pagina
-    pg.evaluate("() => abrirBandejaDeDados(13)")
+    pg.evaluate("() => abrirBandejaDeDados({cd: 13, quem: 'Lyra', teste: 'Arcana', bonus: 5})")
     assert pg.is_visible("#dice-tray")
-    assert "CD 13" in pg.inner_text("#dice-cd")
+    pedido = pg.inner_text("#dice-cd")
+    # De quem é o teste, e que o bônus da ficha conta.
+    assert all(x in pedido for x in ("Lyra", "Arcana", "CD 13", "+5")), pedido
+    pg.evaluate("() => abrirBandejaDeDados({cd: 13})")
+    assert pg.inner_text("#dice-cd") == "O mestre pediu um d20, CD 13"
     assert "dado-pedido" in (pg.get_attribute("#dice-tray-btn", "class") or "")
     # Rolar atende o pedido e apaga o destaque.
     pg.evaluate("() => rollPlayerDie(20)")
@@ -73,12 +77,56 @@ def test_a_bandeja_abre_quando_o_mestre_pede_o_dado(pagina):
     assert not erros, erros[:3]
 
 
+def test_a_cena_revista_nao_vira_aviso(pagina):
+    """
+    O Mestre reescreve a cena antes de mostrá-la. O jogador lia "O mestre
+    confere as regras e refaz a cena" ao lado da espera que já estava lá, e
+    não tinha como saber o que havia de errado.
+    """
+    pg, erros = pagina
+    r = pg.evaluate("""async () => {
+      const real = window.authFetch, conta = () => document.querySelectorAll('#chat-history [id^="typ-"]').length;
+      const antes = document.getElementById('chat-history').innerText.length, vistos = [];
+      let fila;
+      const corpo = new ReadableStream({ start(c) { fila = c; } });
+      const manda = async (ev) => {
+        fila.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(ev) + '\\n\\n'));
+        await new Promise(ok => setTimeout(ok, 60)); vistos.push(conta());
+      };
+      window.authFetch = async (u, o) => String(u).endsWith('/api/chat') ? { body: corpo } : real(u, o);
+      const fim = sendToAgent('teste', false, 'tela');
+      await manda({ type: 'correction', violations: ['Narrou um teste'] });
+      await manda({ type: 'tool_result', tool_name: 'roll_dice', content: '1d6: [3] = 3' });
+      await manda({ type: 'correction', violations: [] });
+      const texto = document.getElementById('chat-history').innerText.slice(antes);
+      await manda({ type: 'text', content: 'A cena certa.' });
+      await manda({ type: 'done' }); fila.close(); await fim;
+      window.authFetch = real;
+      return { vistos, texto };
+    }""")
+    # Uma espera só, que volta se o cartão da ferramenta a tirou, e some no fim.
+    assert r["vistos"] == [1, 0, 1, 0, 0], r
+    assert "refaz" not in r["texto"] and "regra" not in r["texto"], r["texto"]
+    assert not erros, erros[:3]
+
+
+@pytest.mark.parametrize("nome, igual_a", [
+    ("Interior do grimório", "Biblioteca"), ("Trilha velha", "Estrada"), ("Cemitério", "Cripta"),
+    ("Rio Negro", "Porto"), ("Beira do lago", "Porto"), ("Mar de Vidro", "Porto"),
+])
+def test_o_icone_do_lugar_nao_sai_de_um_pedaco_de_palavra(pagina, nome, igual_a):
+    """"grimóRIO" ganhava uma âncora."""
+    pg, _ = pagina
+    a, b = pg.evaluate("(n) => n.map(x => window.Mesa.doLugar(x))", [nome, igual_a])
+    assert a == b
+
+
 def test_bandeja_sem_regras_nao_abre(pagina):
     """Campanha sem D&D não rola dado nenhum."""
     pg, _ = pagina
     pg.evaluate("() => { document.getElementById('dice-tray').classList.add('hidden');"
                 " document.getElementById('dice-tray').dataset.semDnd = '1'; }")
-    pg.evaluate("() => abrirBandejaDeDados(0)")
+    pg.evaluate("() => abrirBandejaDeDados({})")
     assert pg.is_hidden("#dice-tray")
     pg.evaluate("() => { document.getElementById('dice-tray').dataset.semDnd = '0'; }")
 

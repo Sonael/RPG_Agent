@@ -137,7 +137,7 @@ def test_cartoes_com_os_numeros_do_motor(pagina):
     assert f"{h['vida']['atual']}/{h['vida']['max']}" in helena
     assert f"{h['mana']['atual']}/{h['mana']['max']}" in helena
     assert "0/3" in helena, "dados de vida"
-    assert "Envenenado (2t)" in helena
+    assert "Envenenado (cerca de 1 minuto)" in helena
     assert "longo em" not in helena and "pode dormir" in helena
     assert "Precisa: vida" in helena
 

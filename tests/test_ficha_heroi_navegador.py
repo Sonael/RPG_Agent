@@ -140,7 +140,7 @@ def test_estado_condicoes_e_habilidades(pagina):
     pg, _ = pagina
     _abrir_pelo_cartao(pg, "Helena")
     estado = pg.inner_text("#hro-estado")
-    assert "Envenenado (2 turnos)" in estado
+    assert "Envenenado: ataca e faz testes com desvantagem" in estado and "passa em" in estado
     assert "Concentrado em Bênção" in estado
     assert not pg.is_hidden("#hro-grimorio"), "clériga conjura: o Grimório aparece"
     primeira = pg.locator("#hro-habilidades details").first

@@ -18,7 +18,7 @@
  */
 // Subir o nome descarta o cache antigo de quem já tem o SW (activate apaga
 // os outros). O ?v= dos scripts já vem do conteúdo (server._com_versoes).
-const CACHE = "rpg-agent-v10";
+const CACHE = "rpg-agent-v11";
 
 // Quanto esperar pela rede numa navegação antes de mostrar a tela de
 // despertar. O servidor quente devolve o HTML em <1s; 4.5s evita falsos
@@ -33,6 +33,7 @@ const PRECACHE = [
   "/static/css/tabuleiro.css",
   "/static/css/temas.css",
   "/static/css/tabuleiro-editores.css",
+  "/static/css/rapida.css",
   "/static/css/animacoes.css",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",

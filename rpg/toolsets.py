@@ -207,7 +207,7 @@ class FerramentasDoTurno(BaseToolset):
         # Import tardio: `memory` é um proxy resolvido por ContextVar, e no
         # momento desta chamada já estamos dentro da task do agente, com a
         # campanha do usuário certo vinculada.
-        from rpg import memory
+        from rpg import memory, rapida
 
         try:
             camp = memory.campaign
@@ -217,6 +217,7 @@ class FerramentasDoTurno(BaseToolset):
             fantasia = (camp.get("campaign_type") or "") in GENEROS_DA_FANTASIA + ("dnd",)
             em_combate = _combate_ativo(camp)
             com_loja = _loja_aberta(camp)
+            missao_rapida = rapida.ativa(camp)
         except Exception:
             # Falha de forma segura: sem contexto de campanha, entrega tudo.
             return list(self._todas)
@@ -239,6 +240,9 @@ class FerramentasDoTurno(BaseToolset):
             excluir |= FERRAMENTAS_SO_EM_COMBATE
         if not com_loja:
             excluir |= FERRAMENTAS_SO_COM_LOJA
+        # A missão rápida é uma só, do começo ao fim (rpg/rapida.py).
+        if missao_rapida:
+            excluir |= {"add_quest"}
 
         if not excluir:
             self._log(usa_dnd, em_combate, com_loja, self._todas)

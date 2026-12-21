@@ -440,7 +440,7 @@
       const nivel = h.morto || h.vida.atual === 0 ? 'baixo' : (pct > 60 ? 'ok' : (pct > 30 ? 'atencao' : 'baixo'));
       const marcas = [
         h.morto ? 'morto' : (h.vida.atual === 0 ? 'caído' : ''),
-        ...(h.condicoes || []).map(cd => `${cd.nome}${cd.duracao ? ` (${cd.duracao}t)` : ''}`),
+        ...(h.condicoes || []).map(cd => window.condicaoCurta(cd)),
         h.nivel_pendente && !h.morto ? 'nível pendente' : '',
       ].filter(Boolean);
       return `<div class="cmd-status-linha">

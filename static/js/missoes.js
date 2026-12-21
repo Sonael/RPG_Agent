@@ -196,7 +196,7 @@
   const FILEIRA = 178;
   function estrada(m) {
     const ativa = m.status === 'ativa';
-    const proximo = ativa ? (m.objetivos.find(o => !o.feito) || {}).indice : -1;
+    const proximo = ativa ? (m.objetivos.find(o => !o.feito && !o.falhou) || {}).indice : -1;
     const total = m.objetivos.length + 2;
     const por = total <= 6 ? 2 : 3;
     const colunas = por === 2 ? [22, 62] : [15, 45, 74];
@@ -229,10 +229,10 @@
       ${m.objetivos.map((o, i) => `
       <li class="msn-objetivo${o.feito ? ' msn-feito' : ''}${o.indice === proximo ? ' msn-proximo' : ''}" ${lugar(i + 1)}>
         <label>
-          <input type="checkbox" ${o.feito ? 'checked' : ''} ${ativa ? '' : 'disabled'}
+          <input type="checkbox" ${o.feito ? 'checked' : ''} ${ativa && !m.rapida ? '' : 'disabled'}
                  onchange="window.Missoes._marcar('${aspas(m.titulo)}', ${o.indice}, this.checked)">
-          <i class="msn-marco" aria-hidden="true">${o.feito ? window.Mesa.icone('certo', 34) : i + 1}</i>
-          <span class="msn-texto">${esc(o.texto)}</span>
+          <i class="msn-marco" aria-hidden="true">${o.feito ? window.Mesa.icone('certo', 34) : o.falhou ? window.Mesa.icone('xis', 26) : i + 1}</i>
+          <span class="msn-texto">${esc(o.texto)}${o.falhou ? ' (não cumprido)' : ''}</span>
         </label>
       </li>`).join('')}
       <li class="msn-parada msn-fim${m.status === 'concluida' ? ' msn-ganho' : ''}" ${lugar(total - 1)}>
@@ -264,7 +264,7 @@
         title="Manda ao mestre: Quero falar com ${esc(m.quem_deu.nome)} sobre a ${uma()}."
         onclick="window.Missoes._entregar('${aspas(m.titulo)}','${aspas(m.quem_deu.nome)}')">Falar com ${esc(m.quem_deu.nome)}</button>`);
     }
-    if (ativa) {
+    if (ativa && !m.rapida) {
       acoes.push(`<button class="lcl-btn lcl-btn-sec msn-editar" type="button"
         title="Editar esta ${uma()}" onclick="window.Missoes._editar('${aspas(m.titulo)}')">Editar</button>`);
       const confirmando = _confirmandoAbandono === m.titulo;
@@ -292,7 +292,8 @@
                 <dt>Situação</dt><dd>${esc(ROTULO_STATUS[m.status] || m.status)}</dd>
               </dl>
               ${m.desfecho ? `<div class="msn-linha msn-desfecho"><h3 class="lcl-secao msn-rotulo">Desfecho</h3> ${esc(m.desfecho)}</div>` : ''}
-              ${ativa ? `<p class="msn-lembrete">Marcar um objetivo é a sua anotação. Quem decide se a ${uma()} terminou é a história.</p>` : ''}
+              ${m.rapida ? (ativa ? '<p class="msn-lembrete">Os objetivos desta missão vão aparecendo com a história, e é ela que os marca.</p>' : '')
+                : ativa ? `<p class="msn-lembrete">Marcar um objetivo é a sua anotação. Quem decide se a ${uma()} terminou é a história.</p>` : ''}
             </div>
             ${acoes.length ? `<div class="lcl-item-acoes">${acoes.join('')}</div>` : ''}
           </aside>
@@ -318,7 +319,9 @@
         ? lista.map(cartao).join('')
         : (_criando ? '' : `<div class="msn-vazio"><span>${vazio}</span></div>`));
     const nova = q('msn-nova-btn');
-    if (nova) nova.classList.toggle('hidden', _criando || !!_editando);
+    if (nova) nova.classList.toggle('hidden', _criando || !!_editando || !!_last.so_uma);
+    // Na missão rápida o livro é só de leitura: nada a anotar.
+    document.querySelector('#missoes-overlay .msn-nota')?.classList.toggle('hidden', !!_last.so_uma);
     const foco = q('msn-nv-titulo') || (_editando ? q('msn-ed-titulo') : null);
     if (foco && document.activeElement !== foco) foco.focus();
   }

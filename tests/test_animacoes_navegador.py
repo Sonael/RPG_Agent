@@ -195,7 +195,8 @@ def test_do_menu_para_o_jogo_a_camera_mergulha_na_peca(abrir):
     veu = pg.evaluate("""() => { selectedCampaign = 'Crônicas de Oakhaven'; irParaOJogo();
         return [document.querySelectorAll('.fx-veu .fx-folha').length, document.querySelector('.fx-veu h1').textContent]; }""")
     assert veu == [3, "Crônicas de Oakhaven"]
-    pg.wait_for_url("**/game.html", timeout=8000)
+    # Só abrir a página do jogo leva de 4 a 6 s num navegador de processo único.
+    pg.wait_for_url("**/game.html", timeout=20000)
     # No jogo a mesa é posta e o véu sai da frente.
     pg.wait_for_selector("#tb-chegada", state="detached", timeout=8000)
     assert pg.locator("#sb-herois .sb-heroi").first.is_visible()

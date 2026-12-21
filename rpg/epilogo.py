@@ -73,11 +73,11 @@ def sem_bloco(texto: str) -> str:
     """
     return _BLOCO_RE.sub("", texto or "").strip()
 
-CAMPOS = ("local", "tempo", "lugar", "gente", "fato", "relacao", "cena",
+CAMPOS = ("local", "tempo", "lugar", "gente", "morreu", "fato", "relacao", "cena",
           "capitulo", "diario", "sabe")
 # Como o campo aparece ESCRITO no bloco: a leitura tira o acento, o prompt não.
 ESCRITO = {"relacao": "relação", "capitulo": "capítulo", "diario": "diário"}
-TETO = {"lugar": 3, "gente": 3, "fato": 2, "local": 1, "tempo": 1, "relacao": 2,
+TETO = {"lugar": 3, "gente": 3, "morreu": 4, "fato": 2, "local": 1, "tempo": 1, "relacao": 2,
         "cena": 1, "capitulo": 1, "diario": 1, "sabe": 2}
 
 # "Helena → Selene -20 — odiou o controle velado"
@@ -335,6 +335,22 @@ def pessoas_citadas(narracao: str) -> list[str]:
     return [n for n in _quem_aparece(narracao, limite=99) if not memory.is_party_member(chars[n])]
 
 
+def registrar_morte(nome: str, como: str = "") -> bool:
+    """
+    Quem a narração matou passa a "morto". Só gente de fora do grupo: herói
+    morre pelas regras (a vida e os testes de morte), e não por uma frase.
+    """
+    from rpg import tools as tl
+    from rpg.validator import morto
+    char = (memory.campaign.get("characters") or {}).get(memory.char_key(nome))
+    if not char or memory.is_party_member(char) or morto(char.get("status")):
+        return False
+    tl.update_character_status(char["name"], "morto", como)
+    if char.get("sheet"):
+        char["sheet"]["vida_atual"] = 0
+    return True
+
+
 def tirar_ausentes(criados: list[tuple], narracao: str, ausentes: set[str]) -> None:
     """Refaz quem esteve nos acontecimentos deste turno, sem os só citados. A
     lista é refeita, e não só cortada: o limite de nomes podia ter deixado de
@@ -463,8 +479,15 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
             recusa("lugar", nome, f"falhou: {e}")
 
     # ---- gente nova -------------------------------------------------------
-    for valor in campos.get("gente", [])[:TETO["gente"]]:
-        nome, desc = _partes(valor)
+    # "construtos de pergaminho; bestas de papel — guardam o salão" são dois: a
+    # linha inteira virava um personagem só, com esse nome.
+    from rpg import fichas as _fichas
+    gente = [(n.strip(), desc) for nomes, desc in map(_partes, campos.get("gente", [])[:TETO["gente"]])
+             for n in nomes.split(";") if n.strip()]
+    tipos = {_fichas.chave_do_tipo(c.get("name", "")) for c in (memory.campaign.get("characters") or {}).values()}
+    for nome, desc in gente:
+        if _fichas.chave_do_tipo(nome) in tipos and not _ja_existe("characters", nome):
+            continue          # o "Goblin 2" da luta já é o "goblin" da cena
         if not _tem_evidencia(nome, narracao):
             recusa("gente", nome, "não aparece na narração")
             continue
@@ -477,6 +500,15 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
             avisos.append(f"{nome} ganhou ficha.")
         except Exception as e:
             recusa("gente", nome, f"falhou: {e}")
+
+    # ---- quem morreu na cena ----------------------------------------------
+    for nomes, como in map(_partes, campos.get("morreu", [])[:TETO["morreu"]]):
+        for nome in filter(None, (n.strip() for n in re.split(r"[;,]", nomes))):
+            if not _tem_evidencia(nome, narracao):
+                recusa("morreu", nome, "não aparece na narração")
+            elif registrar_morte(nome, como):
+                feitos.append(f"update_character_status({nome!r}, 'morto')")
+                avisos.append(f"{nome} morreu.")
 
     # ---- relação entre duas pessoas ---------------------------------------
     # Sem ferramenta nova para o mestre, de propósito: a mesa dele já tem 117

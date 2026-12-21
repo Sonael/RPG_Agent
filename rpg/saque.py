@@ -212,11 +212,13 @@ def offer_loot(items: str = "", gold: int = 0, silver: int = 0, copper: int = 0,
         linhas.append("   No chão: " + "; ".join(entrou) + ".")
     if any(moedas.values()):
         linhas.append(f"   Moedas: {_texto_moedas(saque['moedas'])} no total.")
-    linhas.append("   Quem decide quem leva o quê é o JOGADOR. Não chame add_item nem "
+    # Daqui para baixo é conversa com o mestre: o jogador lia no chat o nome
+    # das ferramentas e a conferência do item inventado.
+    linhas.append("[[llm]]   Quem decide quem leva o quê é o JOGADOR. Não chame add_item nem "
                   "modify_currency para estes itens.")
     linhas.append("   Aguarde [SAQUE RESOLVIDO NA TELA] para narrar.")
     linhas.extend(avisos)
-    return "\n".join(linhas)
+    return "\n".join(linhas) + "[[/llm]]"
 
 
 # ---------------------------------------------------------------------------

@@ -56,6 +56,25 @@ const Pecas = (() => {
 <path d="M46 66c2-20 0-30-2-42h8c-1 14 2 26 6 42z" fill="#8a5a44"/><path d="M48 34C10 8 18 -30 36 -30c8 0 12 6 12 11 0-5 5-11 13-11C80 -30 84 8 48 34z" fill="#e58aa0"/><path d="M48 34C10 8 18 -30 36 -30c-9 14-4 44 12 64z" fill="#f0a5b6"/>
 <path d="M-12 66h34M-12 58h34M-8 66v10M18 66v10M-12 50h34" stroke="#8a5a44" stroke-width="3.5" stroke-linecap="round"/>
 <g class="v-vivo v-boia"><path d="M-60 34c-2-8 5-13 9-9 3 3-2 6-1 9 5-4 13-3 16 2-5 7-21 7-24-2z" fill="#ffffff"/><path d="M-50 24l-5 2 4 2z" fill="#e79a3a"/></g><path d="M-70 78l4 4M-40 82l4-4M-56 90l4 3M66 84l4-3" stroke="#f4c9d2" stroke-width="5" stroke-linecap="round"/><path class="v-vivo v-cai" style="animation-delay:0s" d="M30 -10q4-5 8 0q-3 6-8 0z" fill="#f7a9bd"/><path class="v-vivo v-cai" style="animation-delay:1.9s" d="M56 -20q4-5 8 0q-3 6-8 0z" fill="#f7a9bd"/><path class="v-vivo v-cai" style="animation-delay:3.6s" d="M70 -4q4-5 8 0q-3 6-8 0z" fill="#f7a9bd"/>` },
+      // A ponte entre as cerejeiras, com as pétalas caindo.
+      { lado: '#8d5f86', arte: `<path d="M-90 -102H90V102H-90z" fill="#f9e4ec"/>
+<circle class="v-vivo v-brilho" cx="30" cy="-56" r="15" fill="#fff2cf"/><path class="v-vivo v-nuvem" d="M-50 -70c4-8 15-8 19-1 7-3 12 2 10 8h-35c-3-4 1-8 6-7z" fill="#ffffff"/>
+<path d="M-90 -4L-50 -34L-22 -14L14 -46L56 -12L90 -28V40H-90z" fill="#d9c3dc"/><path d="M-90 10C-50 -8 20 8 90 -4V102H-90z" fill="#bcd6a6"/>
+<path d="M-46 102C-30 70 -26 52 -22 30H26C30 54 36 74 54 102z" fill="#a5d0e2"/><path d="M-14 58h24M-18 76h34M-4 90h28" stroke="#e6f5fa" stroke-width="3" stroke-linecap="round"/>
+<path d="M-50 44C-28 8 30 8 52 44H40C24 22 -22 22 -38 44z" fill="#c05a55"/><path d="M-50 32C-28 -4 30 -4 52 32" fill="none" stroke="#9c4340" stroke-width="4.5" stroke-linecap="round"/><path d="M-30 13v14M-10 5v14M12 5v14M32 13v14" stroke="#9c4340" stroke-width="3.5"/>
+<path d="M-64 62c4-26 3-44-1-72h9c1 28 4 46 9 72zM55 56c-1-22 0-38 3-58h8c-2 20-1 36 2 58z" fill="#7a5145"/>
+<g fill="#f0a3b8"><circle cx="-60" cy="-30" r="21"/><circle cx="-42" cy="-20" r="14"/><circle cx="-74" cy="-14" r="13"/><circle cx="62" cy="-16" r="18"/><circle cx="47" cy="-7" r="12"/><circle cx="74" cy="-4" r="11"/></g><g fill="#f8c6d3"><circle cx="-65" cy="-36" r="10"/><circle cx="-45" cy="-24" r="6"/><circle cx="58" cy="-21" r="9"/><circle cx="74" cy="-7" r="5"/></g>
+<g class="v-vivo v-boia" fill="#f0a3b8"><path d="M-6 66l5-3 2 5zM14 82l5-2 1 5zM-20 86l5-3 2 5z"/></g><path d="M-64 78l4 3M-76 70l4 3M70 74l4 3M62 86l4-3" stroke="#f0a3b8" stroke-width="3" stroke-linecap="round"/>` },
+      // A noite de festa: a roda-gigante acesa na beira do cais.
+      { lado: '#54598f', arte: `<path d="M-90 -102H90V102H-90z" fill="#c9c6ec"/><path d="M-90 -44H90V0H-90z" fill="#dcc9e4"/><path d="M-90 -14H90V50H-90z" fill="#f3cfd8"/>
+<g class="v-vivo v-pisca" fill="#ffffff"><circle cx="-60" cy="-58" r="2.4"/><circle cx="-36" cy="-78" r="2"/><circle cx="66" cy="-62" r="2.4"/><circle cx="-70" cy="-24" r="2"/></g><path d="M-52 -40a11 11 0 1 0 10 15a9 9 0 0 1-10 -15z" fill="#fff4d2"/>
+<path d="M22 -20L2 50M22 -20L42 50" stroke="#5a5f95" stroke-width="5" stroke-linecap="round"/>
+<g class="v-vivo v-gira"><circle cx="22" cy="-20" r="42" fill="none" stroke="#6d72ab" stroke-width="4"/><circle cx="22" cy="-20" r="27" fill="none" stroke="#8f93c4" stroke-width="2"/><path d="M22 -62V22M-20 -20H64M-7.700 -49.700L51.700 9.700M51.700 -49.700L-7.700 9.700" stroke="#8f93c4" stroke-width="2.500"/>
+<g stroke="#4b5088" stroke-width="1.500"><circle cx="22" cy="-62" r="7" fill="#f2a0a8"/><circle cx="51.700" cy="-49.700" r="7" fill="#ffd98a"/><circle cx="64" cy="-20" r="7" fill="#a9d8d0"/><circle cx="51.700" cy="9.700" r="7" fill="#f2a0a8"/><circle cx="22" cy="22" r="7" fill="#ffd98a"/><circle cx="-7.700" cy="9.700" r="7" fill="#a9d8d0"/><circle cx="-20" cy="-20" r="7" fill="#f2a0a8"/><circle cx="-7.700" cy="-49.700" r="7" fill="#ffd98a"/></g></g>
+<circle cx="22" cy="-20" r="6" fill="#fff4d2" stroke="#4b5088" stroke-width="2"/><path d="M-90 44H90V102H-90z" fill="#7f97c9"/><path d="M-90 44H90V54H-90z" fill="#8a6a5c"/><path d="M-70 54v16M-40 54v16M-10 54v16M20 54v16M50 54v16M78 54v16" stroke="#6d5148" stroke-width="5"/>
+<path d="M-70 82h28M-24 88h34M24 80h24M8 96h30" stroke="#ffe3b0" stroke-width="3" stroke-linecap="round"/>
+<path d="M-86 -6C-70 8 -52 8 -36 -4" fill="none" stroke="#5a5f95" stroke-width="2"/><path d="M-86 -6v50M-36 -4v48" stroke="#5a5f95" stroke-width="3.500"/><g class="v-vivo v-luz" fill="#ffd98a"><circle cx="-76" cy="2" r="4"/><circle cx="-62" cy="6" r="4"/><circle cx="-48" cy="3" r="4"/></g>
+<path d="M-66 44c-1-12 3-14 6-14s6 3 6 14zM-56 44c0-12 4-14 7-14s6 4 6 14z" fill="#2b3050"/><circle cx="-60" cy="25" r="4.500" fill="#2b3050"/><circle cx="-50" cy="25" r="4.500" fill="#2b3050"/>` },
     ],
     horror: [
       { lado: '#3f5a5c', arte: `<path d="M-90 -102H90V102H-90z" fill="#bcd0cd"/>
@@ -134,6 +153,9 @@ const Pecas = (() => {
     return { ...lista[n % lista.length], espelho: Math.floor(n / lista.length) % 2 === 1 };
   }
 
+  // O número da paisagem, para quem não quer duas iguais lado a lado.
+  const cena = (genero, semente) => _numero(semente) % (CENAS[genero] || CENAS.fantasia).length;
+
   // O <g> de uma peça centrada no zero. `esp` é a espessura da peça.
   function grupo(genero, semente, esp = 8) {
     const { lado, arte, espelho } = _escolher(genero, semente);
@@ -162,7 +184,7 @@ const Pecas = (() => {
   function svg(genero, semente, { grupo: membros = [], esp = 8, anel = false } = {}) {
     const n = Math.min(membros.length, 6);
     const peoes = n
-      ? CHAO[n].map(([x, y, t], i) => `<g class="peao-vivo" style="--i:${i}">${peao(i, (membros[i].nome || '?').charAt(0).toUpperCase(), x, y, t)}</g>`).join('')
+      ? CHAO[n].map(([x, y, t], i) => `<g class="peao-vivo" style="--i:${i}">${peao(membros[i].cor ?? i, (membros[i].nome || '?').charAt(0).toUpperCase(), x, y, t)}</g>`).join('')
       : '';
     const aro = anel
       ? `<g class="peca-aro"><polygon points="${FACE}" fill="none" stroke="${OURO}" stroke-width="21" stroke-linejoin="round"/><polygon points="${FACE}" fill="none" stroke="#fff" stroke-width="14" stroke-linejoin="round"/></g>`
@@ -208,6 +230,6 @@ const Pecas = (() => {
     return `radial-gradient(circle at 42% 32%, ${brilho}, ${cor} 75%)`;
   }
 
-  return { svg, vazio, mundo, d20, rosto, cores: (i) => ROSTOS[i % ROSTOS.length] };
+  return { cena, svg, vazio, mundo, d20, rosto, cores: (i) => ROSTOS[i % ROSTOS.length] };
 })();
 window.Pecas = Pecas;

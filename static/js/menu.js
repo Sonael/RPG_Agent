@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('marca-d20').innerHTML      = Pecas.d20();
   document.getElementById('peca-nova').innerHTML      = Pecas.vazio(_ICONES.mais);
   document.getElementById('peca-importar').innerHTML  = Pecas.vazio(_ICONES.importar);
+  document.getElementById('peca-rapida').innerHTML    = Pecas.vazio(_ICONES.rapida);
   _recolherAtalhos();
 
   const mestre = document.getElementById('mestre-overlay');
@@ -72,6 +73,7 @@ let _campanhas       = [];
 let _listaJaEntrou   = false;
 
 const _ICONES = {
+  rapida:  '<path d="M7 3h10M7 21h10M8 3v4l4 5-4 5v4M16 3v4l-4 5 4 5v4"/>',
   lugar:   '<path d="M12 21c-4-5-6.5-8-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 13 16 16 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   hora:    '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3.5 2"/>',
   capitulo:'<path d="M6 21V4h12l-3 4 3 4H6"/>',
@@ -136,9 +138,10 @@ async function loadCampaigns() {
   list.innerHTML = _campanhas.map((c, i) => `
       <button type="button" class="campaign-item${entra ? ' campanha-entra' : ''}"${entra ? ` style="--i:${i}"` : ''}
               onclick="selectCampaign(_campanhas[${i}].name)">
-        ${Pecas.svg(c.genero, c.name, { esp: 17, anel: true })}
+        ${Pecas.svg(c.genero, _semente(c), { esp: 17, anel: true })}
         <span class="campaign-item-name">${_txt(c.name)}</span>
-        <span class="campaign-item-meta">cap. ${_romano(c.chapter)}${_ehNumero(c.dia) ? ` · dia ${c.dia}` : ''}</span>
+        <span class="campaign-item-meta">${c.rapida ? (c.rapida.fim ? 'missão terminada' : `etapa ${c.rapida.etapa} de ${c.rapida.total}`)
+          : `cap. ${_romano(c.chapter)}${_ehNumero(c.dia) ? ` · dia ${c.dia}` : ''}`}</span>
       </button>`).join('');
   _marcarEscolhida();
   desenharPalco(entra);
@@ -192,6 +195,7 @@ function desenharPalco(troca = false) {
     _palcoVago('A mesa está pronta',
       'Crie a sua primeira campanha, do zero ou com a ajuda da IA. Se a história começou em outro chat, dá para trazê-la para cá.',
       `<button type="button" class="tb-botao tb-ouro" onclick="openWizard()">Criar campanha</button>
+       <button type="button" class="tb-botao" onclick="Rapida.abrir()">${_icone('rapida')}Missão rápida</button>
        <button type="button" class="tb-botao" onclick="openImportModal()">${_icone('importar')}Importar</button>`);
     atualizarMestre();
     return;
@@ -205,14 +209,15 @@ function desenharPalco(troca = false) {
     `<span class="tb-genero">${_GENEROS[c.genero] || 'Fantasia'} · ${c.dnd ? 'regras de D&amp;D' : 'narrativa livre'}</span>`,
   ].join('');
   const m = c.missao;
+  const r = c.rapida;       // { etapa, total, fim } na missão rápida
   const missao = m ? `
         <div class="tb-missao">
-          <small>Missão em andamento${m.total ? `, ${m.feitos} de ${m.total} objetivos` : ''}${m.outras ? `, e mais ${m.outras}` : ''}</small>
+          <small>${r ? `Missão rápida, etapa ${r.etapa} de ${r.total}` : `Missão em andamento`}${m.total && !r ? `, ${m.feitos} de ${m.total} objetivos` : ''}${m.outras ? `, e mais ${m.outras}` : ''}</small>
           <b>${_txt(m.titulo)}</b>
         </div>` : '';
 
   palco.innerHTML = `
-    <div class="tb-palco-peca">${Pecas.svg(c.genero, c.name, { esp: 7, grupo })}</div>
+    <div class="tb-palco-peca">${Pecas.svg(c.genero, _semente(c), { esp: 7, grupo })}</div>
     <section class="tb-painel tb-palco-ficha" aria-label="Campanha escolhida">
       <header>
         <span class="tb-rotulo">${c === _campanhas[0] ? 'Última que você jogou' : 'Campanha escolhida'}</span>
@@ -224,7 +229,7 @@ function desenharPalco(troca = false) {
       <p id="nota-chave" class="tb-nota-chave hidden">O Mestre precisa de uma chave de IA para narrar. <button type="button" onclick="abrirMestre()">Colocar a chave</button></p>
       <div class="tb-acoes">
         <button type="button" id="start-btn" class="tb-botao tb-ouro" onclick="startSession()">${_rotuloDeInicio(c)}</button>
-        <button type="button" class="tb-botao" onclick="openEditCampaign(event, selectedCampaign)">${_icone('editar')}Editar</button>
+        ${r ? '' : `<button type="button" class="tb-botao" onclick="openEditCampaign(event, selectedCampaign)">${_icone('editar')}Editar</button>`}
         <button type="button" class="tb-botao perigo" onclick="deleteCampaign(event, selectedCampaign)">${_icone('apagar')}Apagar</button>
       </div>
     </section>`;
@@ -233,7 +238,9 @@ function desenharPalco(troca = false) {
   atualizarMestre();
 }
 
-function _rotuloDeInicio(c) { return c && c.has_history === false ? 'Começar' : 'Continuar'; }
+// A missão rápida guarda a paisagem com que apareceu na mesa.
+function _semente(c) { return c.rapida?.semente || c.name; }
+function _rotuloDeInicio(c) { return c && c.rapida && c.rapida.fim ? 'Ver o resultado' : c && c.has_history === false ? 'Começar' : 'Continuar'; }
 
 function selectCampaign(name) {
   if (name === selectedCampaign) return;
@@ -374,38 +381,8 @@ async function startSession() {
   btn.disabled    = true;
   btn.textContent = 'Iniciando...';
 
-  const payload = {
-    campaign:      selectedCampaign,
-    model:         document.getElementById('model-select').value,
-    campaign_type: 'fantasia',
-    is_new:        false,
-    story_mode:    'existing',
-    story_input:   '',
-    genre:         '',
-  };
-
   try {
-    const res  = await authFetch(`${API}/api/session/start`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error || 'Erro ao iniciar sessão');
-
-    // Salva contexto da sessão para game.html usar
-    localStorage.setItem('rpg_session', JSON.stringify({
-      campaign:      data.campaign,
-      model:         data.model_label,
-      campaign_type: data.campaign_type || payload.campaign_type,
-      dnd_mode:      !!data.dnd_mode,
-      has_history:   data.has_history,
-      opening:       data.opening,
-      campaign_config: data.campaign_config || null,
-      model_limits:  data.model_limits,
-      conversation_history: data.conversation_history || [],
-    }));
-
+    await abrirSessao(selectedCampaign, document.getElementById('model-select').value);
     await irParaOJogo();
 
   } catch (e) {

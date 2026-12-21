@@ -557,6 +557,16 @@ body.game-page .cbt-picker { border: 0; background: none; }
 body.game-page :is(.cbt-tgt-title, .cbt-picker-title) { font-family: var(--tb-titulo); font-weight: 700; font-size: 16px; color: var(--tb-tinta); }
 body.game-page .cbt-tgt-title small { font-family: var(--tb-texto); }
 body.game-page .cbt-tgt-dica { font-style: normal; font-size: 13.5px; }
+/* Onde vai cada raio: uma casa por raio, cheia quando já tem alvo. */
+body.game-page .cbt-raios { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+body.game-page .cbt-raios li { padding: 3px 11px; border-radius: 9px; border: 1px dashed var(--tb-linha); color: var(--tb-tinta-2); font-size: 13.5px; line-height: 20px; }
+body.game-page .cbt-raios .cbt-raio-posto { border: 1px solid var(--tb-ouro); background: color-mix(in srgb, var(--tb-ouro) 18%, var(--tb-papel)); color: var(--tb-tinta); }
+body.game-page .cbt-raios-topo { position: sticky; top: 0; z-index: 2; margin-bottom: 8px; padding: 4px 0 8px; background: var(--tb-papel); }
+@media (max-width: 760px) { body.game-page .cbt-raios-topo { top: 32px; } } /* embaixo do título, que também gruda */
+body.game-page .cbt-vezes { display: inline-block; margin: 0 4px; padding: 0 8px; border-radius: 9px; background: var(--tb-naval); color: var(--tb-papel); font-size: 12.5px; line-height: 19px; font-weight: 700; }
+body.game-page .cbt-recusa { margin-top: 8px; padding: 7px 11px; border-radius: 9px; border-left: 4px solid var(--tb-vermelho); background: color-mix(in srgb, var(--tb-vermelho) 9%, var(--tb-papel)); color: var(--tb-tinta); font-size: 14px; line-height: 20px; }
+body.game-page .cbt-recusa.hidden { display: none; }
+body.game-page .hro-condicao { border-radius: 10px; white-space: normal; text-align: left; }
 body.game-page .cbt-circulo { border-radius: 11px; border-color: var(--tb-linha); background: var(--tb-papel); color: var(--tb-tinta); }
 body.game-page .cbt-circulo.ativo { border-color: var(--tb-roxo); background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); }
 body.game-page .cbt-livre-texto { border: 1.5px solid var(--tb-linha); border-radius: 11px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15px; }
@@ -648,7 +658,8 @@ body.game-page .cbt-end-col h3 { font-family: var(--tb-titulo); border-color: va
   .cbt-card.cbt-cur .cbt-ficha { box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 6px var(--tb-ouro), 0 0 26px 8px rgba(201, 166, 74, .55); }
   body.game-page .cbt-card.cbt-out { opacity: .5; background: none; }
   .cbt-card.cbt-out .cbt-ficha-nome { text-decoration: line-through; }
-  body.game-page .cbt-card.cbt-alvejavel { background: none; box-shadow: none; }
+  body.game-page .cbt-card.cbt-alvejavel { background: none; box-shadow: none; outline: 0; }
+  body.game-page .cbt-card[data-raios]::before { content: attr(data-raios); position: absolute; z-index: 3; top: -6px; left: 50%; translate: -58px 0; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 15px; border: 2px solid var(--tb-papel); background: var(--tb-ouro); color: var(--tb-tinta); font: 700 16px/26px 'Source Serif 4', serif; text-align: center; box-sizing: border-box; }
   .cbt-alvejavel .cbt-ficha::after { content: ''; position: absolute; inset: -7px; border: 3px dashed #8c2f45; border-radius: 50%; }
   .cbt-aliado.cbt-alvejavel .cbt-ficha::after { border-color: var(--tb-verde); }
   body.game-page .cbt-card.cbt-inalcancavel { opacity: .45; }

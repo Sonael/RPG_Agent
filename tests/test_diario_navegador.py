@@ -308,6 +308,7 @@ def test_editar_resumo_abre_o_editor_do_mundo(pagina):
     assert pg.is_hidden("#diario-overlay")
 
 
+@pytest.mark.navegador_daqui
 def test_exportar_baixa_o_diario_em_markdown(pagina):
     pg, erros, _ = pagina
     pg.evaluate("() => window.Diario._abrir(2)")

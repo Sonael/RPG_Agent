@@ -22,6 +22,7 @@ Quem decide o que ACONTECEU na história continua sendo o mestre. Por isso:
 """
 from rpg import memory
 from rpg import locais
+from rpg import rapida
 from rpg import tools as tl
 
 _ORDEM = {"ativa": 0, "concluida": 1, "falhou": 2, "abandonada": 3}
@@ -69,7 +70,8 @@ def quest_snapshot() -> dict:
     for chave, m in (memory.campaign.get("quests") or {}).items():
         if not isinstance(m, dict):
             continue
-        objetivos = [{"indice": i, "texto": o.get("texto", ""), "feito": bool(o.get("feito"))}
+        objetivos = [{"indice": i, "texto": o.get("texto", ""), "feito": bool(o.get("feito")),
+                      "falhou": bool(o.get("falhou"))}
                      for i, o in enumerate(m.get("objetivos") or []) if isinstance(o, dict)]
         feitos = sum(1 for o in objetivos if o["feito"])
         quem = _quem_deu(m.get("quem_deu", ""))
@@ -83,10 +85,12 @@ def quest_snapshot() -> dict:
             # Tudo feito e ainda ativa: o próximo passo é voltar a quem encomendou.
             "pronta_para_entregar": (status == "ativa" and bool(objetivos)
                                      and feitos == len(objetivos)),
+            # Missão rápida: só a história marca, edita ou encerra.
+            "rapida": bool(m.get("rapida")),
         })
     missoes.sort(key=lambda x: (_ORDEM.get(x["status"], 9), -(x["cap_inicio"] or 0), x["titulo"]))
     contagem = {s: sum(1 for m in missoes if m["status"] == s) for s in _ORDEM}
-    return {"missoes": missoes, "contagem": contagem,
+    return {"missoes": missoes, "contagem": contagem, "so_uma": rapida.ativa(),
             "mudancas_pendentes": len(_anotacoes())}
 
 
@@ -157,6 +161,9 @@ def quest_action(action: str, quest: str = "", objective: int = -1,
                  "update_quest_objective(missão, objetivo, done=False). Não conclua missão "
                  "nem entregue recompensa por causa deste aviso.")
         return _resposta(True, "", recap=recap)
+
+    if rapida.ativa():
+        return _resposta(False, "Aviso: Na missão rápida, quem marca os objetivos é a história.")
 
     if a == "nova":
         campos = fields if isinstance(fields, dict) else {}

@@ -82,7 +82,7 @@ def test_atributos_condicoes_e_titulo(mesa):
     assert r["titulo"] == "Mago nível 20"
     atributos = {a["sigla"]: (a["valor"], a["mod"]) for a in r["atributos"]}
     assert atributos["INT"] == (20, 5) and len(atributos) == 6
-    assert r["condicoes"] == [{"nome": "Invisível", "duracao": 10}]
+    assert [(c["nome"], c["duracao"], c["prazo"]) for c in r["condicoes"]] == [("Invisível", 10, "cerca de 1 minuto")]
 
 
 def test_quem_e_do_grupo_ganha_o_atalho_para_a_ficha_completa(mesa):

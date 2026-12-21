@@ -133,11 +133,17 @@ def test_disparada_cruza_duas_zonas_e_gasta_a_acao(abrir_jogo):
     pg.click("#cbt-buttons button:has-text('Mover')")
     pg.wait_for_selector("#cbt-targets:not(.hidden) .cbt-btn", timeout=3000)
     botao = pg.locator("#cbt-targets .cbt-btn", has_text="Sacada").first
-    assert "Disparada" in botao.text_content()
+    assert "gasta a Ação" in botao.text_content()
     botao.click()
+    # Custa o ataque do turno: a tela pergunta, e oferece parar no caminho.
+    assert "gasta a sua Ação" in pg.inner_text("#cbt-targets")
+    assert pg.is_visible("#cbt-targets button:has-text('Parar em Pátio e guardar a Ação')")
+    assert _zona_de(pg, "Stelar") == "Portão"
+    pg.click("#cbt-targets button:has-text('Ir até Sacada')")
     pg.wait_for_function(
         "() => [...document.querySelectorAll('#cbt-zonas .cbt-zona')].some(z =>"
         " z.querySelector('.cbt-zona-nome').textContent === 'Sacada'"
         " && z.textContent.includes('Stelar'))", timeout=5000)
     pg.wait_for_selector("#cbt-buttons button:has-text('Atacar')[disabled]", timeout=3000)
+    assert "Disparada: gastou a Ação" in pg.inner_text("#cbt-log")
     assert not erros, erros[:3]

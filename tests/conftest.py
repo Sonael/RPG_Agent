@@ -50,6 +50,7 @@ def _stub_database() -> None:
     db.get_campaign    = lambda *a, **k: None
     # Devolve a versão gravada, como o módulo de verdade (ver database.py).
     db.save_campaign   = lambda *a, **k: 1
+    db.regravar_campanha = lambda *a, **k: 1
     db.list_campaigns  = lambda *a, **k: []
     db.delete_campaign = lambda *a, **k: None
     db.rename_campaign = lambda *a, **k: None
@@ -103,6 +104,32 @@ def _stub_chaves() -> None:
 
 _stub_database()
 _stub_chaves()
+
+import navegador_compartilhado  # noqa: E402  (tests/, ao lado deste arquivo)
+navegador_compartilhado.instalar()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _navegador_do_arquivo():
+    """O Playwright emprestado aos testes de tela desliga no fim do arquivo."""
+    yield
+    navegador_compartilhado.desligar()
+
+
+@pytest.fixture(autouse=True)
+def _navegador_daqui(request):
+    navegador_compartilhado.so_daqui = bool(request.node.get_closest_marker("navegador_daqui"))
+
+
+def pytest_xdist_make_scheduler(config, log):
+    """Com `--dist loadfile`, um arquivo de tela grande prendia um processo por
+    minutos enquanto os outros já tinham acabado. Aqui ele vai em pedaços; os
+    do motor continuam inteiros, na ordem em que foram escritos."""
+    if config.getvalue("dist") != "loadfile":
+        return None
+    from pedacos import PorPedaco
+    return PorPedaco(config, log)
+
 
 # Modo offline por padrão: nenhum teste sai para a rede sem pedir.
 os.environ.setdefault("RPG_SRD_OFFLINE", "1")
@@ -200,6 +227,7 @@ def campanha():
     # Estado de mundo da onda 4. Sem zerar aqui, uma missão criada num teste
     # aparecia no seguinte — e a falha saía no teste errado, longe da causa.
     memory.campaign["quests"] = {}
+    memory.campaign["rapida"] = {}       # a missão rápida trava o livro de missões
     memory.campaign["lojas"]  = {}
     # Locais e local atual também: um local salvo num teste aparecia como
     # lugar "dentro" de outro no teste seguinte.
@@ -309,5 +337,8 @@ def pytest_generate_tests(metafunc):
 def pytest_configure(config):
     config.addinivalue_line(
         "markers", "slow: teste demorado (fuzzer); pule com -m 'not slow'",
+    )
+    config.addinivalue_line(
+        "markers", "navegador_daqui: lê um arquivo que o navegador baixou",
     )
 

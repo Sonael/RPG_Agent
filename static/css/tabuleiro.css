@@ -440,7 +440,7 @@ html:not(.anim-on) body.tabuleiro :is(.tb-botao, .tb-pilula, .peca) { transition
   .tb-prateleira { --tb-peca: 96px; display: block; }
   .tb-prateleira::before { display: none; }
   .tb-fila { scroll-snap-type: x mandatory; }
-  .tb-fila.fixa { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 0 0; }
+  .tb-fila.fixa { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 10px 0 0; }
   .tb-nova { width: auto; min-height: 60px; flex-direction: row; justify-content: center; gap: 10px; border: 2px dashed #7d8296; text-align: left; }
   .tb-nova .peca { width: 38px; height: 44px; filter: none; }
   .tb-nova b { margin: 0; }
