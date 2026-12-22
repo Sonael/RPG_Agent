@@ -96,9 +96,16 @@ def test_mover_para_a_zona_vizinha(abrir_jogo):
         "() => [...document.querySelectorAll('#cbt-zonas .cbt-zona')].some(z =>"
         " z.querySelector('.cbt-zona-nome').textContent === 'Portão'"
         " && z.textContent.includes('Stelar'))", timeout=5000)
-    # O movimento foi gasto; a Ação continua livre.
-    pg.wait_for_selector("#cbt-buttons button:has-text('Mover')[disabled]", timeout=3000)
+    # O movimento foi gasto; a Ação continua livre, e com ela dá para correr.
     assert pg.is_enabled("#cbt-buttons button:has-text('Atacar')")
+    assert pg.evaluate("""async () => {
+      const s = await (await authFetch((window.API || '') + '/api/combat/state')).json();
+      return s.turn_economy.movimento_usado;
+    }""")
+    assert pg.is_enabled("#cbt-buttons button:has-text('Mover')")
+    pg.click("#cbt-buttons button:has-text('Mover')")
+    pg.wait_for_selector("#cbt-targets:not(.hidden) .cbt-btn", timeout=3000)
+    assert pg.locator("#cbt-zonas [aria-label*='gastando a Ação']").count() > 0
     assert "move-se de Pátio para Portão" in pg.inner_text("#cbt-log")
     assert not erros, erros[:3]
 

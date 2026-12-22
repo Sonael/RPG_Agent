@@ -129,6 +129,8 @@ def instalar() -> None:
         import playwright.sync_api as api
     except ImportError:
         return
+    if api.sync_playwright is _Emprestado:
+        return          # conftest importado por dois nomes: emprestar de si mesmo não tem fim
     _original = api.sync_playwright
     api.sync_playwright = _Emprestado
 

@@ -432,6 +432,7 @@ def test_recuperacao_bestial(campanha, povoar, monkeypatch):
                               habilidades=[_hab("Recuperação Bestial"), _hab("Conjure Animals", 5)], mana=30))
     _usar("Rae", "Conjure Animals", modo="lobo atroz:2")
     _d20(monkeypatch, 18)
+    monkeypatch.setattr(td, "_concentration_save", lambda *a: "")     # sem isto o lobo some no azar
     saida = td.attack_roll("Orc", "Lobo Atroz de Rae 1", "machado grande", 12, end_turn=False, _skip_turn_check=True)
     assert "Recuperação Bestial" in saida, saida
     assert _ch("Lobo Atroz de Rae 1")["sheet"]["vida_atual"] == 37 and _ch("Rae")["sheet"]["vida_atual"] < 50

@@ -121,7 +121,7 @@ def assinatura(char, hab, alvo, modo):
             f"descanso curto, no 3º círculo.")
 
 
-def custo_de_graca(char: dict, hab: dict, circulo: int) -> str:
+def custo_de_graca(char: dict, hab: dict, circulo: int, gastar: bool = True) -> str:
     """'' ou o motivo de esta conjuração não gastar mana (Maestria, Assinatura)."""
     rs = _rs()
     m = rs._magia_srd(hab) or {}
@@ -134,7 +134,8 @@ def custo_de_graca(char: dict, hab: dict, circulo: int) -> str:
     s = char.get("sheet") or {}
     if (_td()._tem_habilidade(char, "assinatura de feitico") and nome in _escolhas(char, "Assinatura de Feitiço")
             and nome not in (s.get("assinatura_usada") or [])):
-        s.setdefault("assinatura_usada", []).append(nome)
+        if gastar:
+            s.setdefault("assinatura_usada", []).append(nome)
         return "Assinatura de Feitiço"
     return ""
 
@@ -149,7 +150,7 @@ METAMAGIAS = {
     "intensificada": ("Magia Intensificada", 3, "na próxima magia, o primeiro alvo faz a salvaguarda com desvantagem"),
     "potencializada": ("Magia Potencializada", 1, "na próxima magia de dano, os dados mais baixos são rolados de novo"),
     "sutil": ("Magia Sutil", 1, "a próxima magia sai sem som nem gesto: o Silêncio não impede e ninguém a anula"),
-    "distante": ("Magia Distante", 1, "alcance dobrado na próxima magia (o Mestre considera)"),
+    "distante": ("Magia Distante", 1, "alcance dobrado na próxima magia (a de toque chega à zona vizinha)"),
     "estendida": ("Magia Estendida", 1, "duração dobrada na próxima magia (o Mestre considera)"),
 }
 _ALIAS_META = {"sutil": "sutil", "subtle": "sutil", "acelerada": "acelerada", "quickened": "acelerada",
@@ -228,7 +229,12 @@ def mestre_sobrenatural(char, hab, alvo, modo):
 def disparo_magico(char, hab, alvo, modo):
     td = _td()
     arma = (((char.get("sheet") or {}).get("equipamentos") or {}).get("arma_principal") or "ataque desarmado")
-    return "\n" + td.attack_roll(char["name"], alvo, arma, 6, end_turn=False, _skip_turn_check=True)
+    saida = "\n" + td.attack_roll(char["name"], alvo, arma, 6, end_turn=False, _skip_turn_check=True)
+    # Vínculo Superior (18º): dois ataques.
+    if (td._tem_habilidade(char, "vinculo superior")
+            and int((_ch(alvo).get("sheet") or {}).get("vida_atual", 0) or 0) > 0):
+        saida += "\n" + td.attack_roll(char["name"], alvo, arma, 6, end_turn=False, _skip_turn_check=True)
+    return saida
 
 
 def avatar_sagrado(char, hab, alvo, modo):
@@ -285,13 +291,16 @@ def coroa_da_luz(char, hab, alvo, modo):
             "magias de fogo e radiantes do grupo.")
 
 
+def _animais_perto(char: dict) -> list[dict]:
+    return [c for c in _inimigos_perto(char, 1)
+            if _rs()._e_do_tipo(c, ("beast", "fera", "animal", "plant", "planta", "lobo", "urso", "aranha"))]
+
+
 def encantar_animais(char, hab, alvo, modo):
     td = _td()
     rs = _rs()
     linhas = []
-    for c in _inimigos_perto(char, 1):
-        if not rs._e_do_tipo(c, ("beast", "fera", "animal", "plant", "planta", "lobo", "urso", "aranha")):
-            continue
+    for c in _animais_perto(char):
         passou, linha = td._rolar_salvaguarda(c, "sabedoria", rs._cd(char), contra="enfeiticado")
         if not passou:
             _condicao(c, "Enfeitiçado", char, magia="Encantar Animais e Plantas")
@@ -483,7 +492,8 @@ def esculpir_o_caos(char, hab, alvo, modo):
     _gastar_pontos(char, 2)
     d100 = random.randint(1, 100)
     return (f"\n   Esculpir o Caos (2 pontos): Surto de Magia Selvagem, d100 = {d100}."
-            f"\n   (Mestre: aplique o efeito {d100} da tabela de Surto de Magia Selvagem.)")
+            f"\n   (Mestre: aplique o efeito {d100} da tabela de Surto de Magia Selvagem.)"
+            + devolver_pontos_do_surto(char))
 
 
 def apenas_para_mim(char, hab, alvo, modo):
@@ -516,7 +526,81 @@ def mestrado_grande_antigo(char, hab, alvo, modo):
             + golpe.replace(td._BONUS_ACTION_HINT, ""))
 
 
+# ── Poderes que o motor lia como um dado solto ─────────────────────────────
+# "Radiância do Amanhecer", "Trovão Destrutivo", "Campeão da Natureza" e
+# "Hurl Through Hell" tinham só o dado na ficha: o motor rolava 2d10 num alvo
+# só, sem salvaguarda, sem o nível e sem gastar o Canalizar Divindade.
+def _explosao_do_dominio(char, rotulo, dados, faces, tipo, metade, passos):
+    td = _td()
+    cd = _rs()._cd(char)
+    nivel = int(char["sheet"].get("nivel", 1) or 1)
+    rolls = [random.randint(1, faces) for _ in range(dados)]
+    total = sum(rolls) + nivel
+    linhas = []
+    for c in _inimigos_perto(char, passos):
+        passou, linha = td._rolar_salvaguarda(c, "constituicao", cd)
+        dano = (total // 2 if metade else 0) if passou else total
+        if not dano:
+            linhas.append(f"{c['name']}: {linha} — resiste, sem dano")
+            continue
+        res = td._apply_damage(c, dano, tipo, source_name=char["name"], arma_magica=True)
+        linhas.append(f"{c['name']}: {linha} — {res['dano']} de dano ({res['hp_antes']} → {res['hp_depois']})"
+                      + td._fmt_notas(res["notas"]).replace("\n", " "))
+        if res["hp_depois"] == 0 and res["hp_antes"] > 0:
+            linhas.append(td._mark_at_zero_hp(c, char["name"]).strip())
+    return (f"\n   {rotulo} (CD {cd}): {dados}d{faces} [{' + '.join(map(str, rolls))}] + {nivel} = {total}"
+            + "".join(f"\n   • {l}" for l in linhas))
+
+
+def radiancia_do_amanhecer(char, hab, alvo, modo):
+    return _explosao_do_dominio(char, "Radiância do Amanhecer", 2, 10, "radiant", True, 1)
+
+
+def trovao_destrutivo(char, hab, alvo, modo):
+    return _explosao_do_dominio(char, "Trovão Destrutivo", 2, 6, "thunder", True, 1)
+
+
+def campeao_da_natureza(char, hab, alvo, modo):
+    _td().dar_efeito_de_combate(char, {"nome": "Campeão da Natureza", "cura_por_turno": 10,
+                                       "dano_dado": "1d10", "dano_tipo": "radiant", "vantagem_save_magia": True})
+    return ("\n   Campeão da Natureza: até o fim do combate, vantagem nas salvaguardas contra magia, 10 PV no "
+            "começo de cada turno e +1d10 radiante nos ataques.")
+
+
+def arrastar_pelo_inferno(char, hab, alvo, modo):
+    chave = memory.char_key(char.get("name", ""))
+    _td().dar_efeito_de_combate(char, {
+        "nome": "Hurl Through Hell", "golpe_dado": "10d10", "golpe_tipo": "psychic", "golpe_sem_critico": True,
+        "golpe_uso": "Hurl Through Hell",
+        "golpe_condicao": {"nome": "Incapacitado", "ate_fim_do_proximo_turno_de": chave},
+        "ate_fim_turno_de": chave})
+    return ("\n   Hurl Through Hell pronto: no próximo acerto com arma neste turno, 10d10 psíquico, e o alvo fica "
+            "fora de si até o fim do seu próximo turno. O uso só é gasto se acertar.")
+
+
+def mares_do_caos(char, hab, alvo, modo):
+    _td().dar_efeito_de_combate(char, {"nome": "Marés do Caos", "vantagem_ataque": True, "usos": 1, "mares": True})
+    return ("\n   Marés do Caos: vantagem no próximo ataque, teste ou salvaguarda — o que vier primeiro. "
+            "(Mestre: a magia selvagem pode cobrar isso com um Surto.)")
+
+
+def devolver_pontos_do_surto(char: dict) -> str:
+    """Recuperação Mágica (Selvagem 14): depois de um Surto, voltam 2d4 pontos de feitiçaria."""
+    if not _td()._tem_habilidade(char, "recuperacao magica (selvagem)", "recuperacao magica"):
+        return ""
+    rolls = [random.randint(1, 4) for _ in range(2)]
+    antes = _pontos(char)
+    maximo = int(_td().usos_maximos(char, "Fonte de Magia") or 0)
+    depois = min(maximo, antes + sum(rolls))
+    char["sheet"].setdefault("usos", {})["pontos de feiticaria"] = depois
+    return (f"\n   Recuperação Mágica: 2d4 [{' + '.join(map(str, rolls))}] pontos de feitiçaria "
+            f"({antes} → {depois}/{maximo}).")
+
+
 EXECUTORES = {
+    "radiancia do amanhecer": radiancia_do_amanhecer, "trovao destrutivo": trovao_destrutivo,
+    "campeao da natureza": campeao_da_natureza, "hurl through hell": arrastar_pelo_inferno,
+    "mares do caos": mares_do_caos,
     "maestria de feitico": maestria, "assinatura de feitico": assinatura, "metamagia": metamagia,
     "mestre sobrenatural": mestre_sobrenatural, "disparo magico": disparo_magico, "avatar sagrado": avatar_sagrado,
     "tornado de folhas": tornado_de_folhas, "anjo vingador": anjo_vingador, "ler pensamentos": ler_pensamentos,
@@ -545,6 +629,12 @@ SLOT_DO_MODO = {("palma vibrante", "detonar"): "acao", ("palma vibrante", "vibra
 
 def validar(chave: str, char: dict, alvo: str, modo: str) -> str:
     td = _td()
+    if chave in ("radiancia do amanhecer", "trovao destrutivo") and not _inimigos_perto(char, 1):
+        return "Aviso: nenhum inimigo na sua zona nem nas vizinhas. Canalizar Divindade não foi gasto."
+    if chave == "encantar animais e plantas" and not _animais_perto(char):
+        return "Aviso: nenhum animal ou planta inimigo por perto. Canalizar Divindade não foi gasto."
+    if chave in ("presenca feerica", "presenca draconica") and not _inimigos_perto(char, 1 if "drac" in chave else 0):
+        return "Aviso: nenhum inimigo por perto para sentir a presença. Nada foi gasto."
     if chave == "disparo magico" and not _rs()._eco().get("conjurou"):
         return "Aviso: Disparo Mágico vale depois de conjurar uma magia neste turno. Nada foi gasto."
     if chave in ("salto sombrio", "manto sombrio") and not td._zona_obscurecida(char.get("name", "")):
@@ -632,7 +722,8 @@ def surto(char: dict, hab: dict) -> str:
         return ""
     d100 = random.randint(1, 100)
     return (f"\n   SURTO DE MAGIA SELVAGEM (d20 = 1): d100 = {d100}."
-            f"\n   (Mestre: aplique o efeito {d100} da tabela de Surto de Magia Selvagem.)")
+            f"\n   (Mestre: aplique o efeito {d100} da tabela de Surto de Magia Selvagem.)"
+            + devolver_pontos_do_surto(char))
 
 
 def coroa_contra(alvo: dict, hab: dict) -> bool:

@@ -307,20 +307,25 @@
     const dim    = out || asleep;
     // Turnos restantes vêm do motor, que desconta no fim de cada turno do afetado.
     const turnos = c.condicoes_turnos || {};
+    const textos = c.condicoes_texto || {};
+    const faz    = x => textos[x] ? `${x}: ${textos[x]} ` : (turnos[x] ? `${x}: ` : '');
     const conds  = (c.condicoes || []).map(x => {
         const n = turnos[x];
         // Enfeitiçado/Dominado: por quem e até quando (rpg/encantos.py).
         const enc = /^(enfeiti|dominad)/i.test(x) && c.encanto ? ` title="${esc(c.encanto)}"` : '';
         return n
-          ? `<span class="cbt-cond" title="${esc(x)}: ${n} turno${n === 1 ? '' : 's'} restante${n === 1 ? '' : 's'}">${esc(x)} <small>${n}t</small></span>`
-          : `<span class="cbt-cond"${enc}>${esc(x)}</span>`;
+          ? `<span class="cbt-cond" title="${esc(faz(x))}${n} turno${n === 1 ? '' : 's'} restante${n === 1 ? '' : 's'}">${esc(x)} <small>${n}t</small></span>`
+          : `<span class="cbt-cond"${enc || (faz(x) ? ` title="${esc(faz(x))}"` : '')}>${esc(x)}</span>`;
       }).join('')
       + (c.efeitos || []).map(x => `<span class="cbt-cond cbt-efeito" title="Efeito de item até o fim do combate">${esc(x)}</span>`).join('');
     const meta   = `${esc(c.classe || '')}${c.nivel ? ' Nv.' + c.nivel : ''}`.trim();
     const temp   = Number(c.hp_temp || 0);
     const defs   = selosDeDefesa(c);
     const aberto = _abertos.has(c.name);
+    const explicadas = (c.condicoes || []).filter(x => textos[x]);
     const detalhes = [
+      explicadas.length ? `<ul class="cbt-cond-textos">${explicadas.map(x =>
+        `<li><b>${esc(x)}</b> ${esc(textos[x])}</li>`).join('')}</ul>` : '',
       meta ? `<span class="cbt-meta">${meta}</span>` : '',
       c.concentracao ? `<div class="cbt-conc" title="Sofrer dano exige teste de Constituição para manter">Concentrado em ${esc(c.concentracao)}</div>` : '',
       c.encanto ? `<div class="cbt-conc cbt-encanto">${esc(c.encanto)}</div>` : '',
@@ -348,10 +353,18 @@
       </div>
       ${detalhes ? `<div class="cbt-detalhes">${detalhes}</div>` : ''}
       </div>
+      ${c.morte ? `<div class="cbt-morte" title="O motor rola na vez dele: três sucessos estabilizam, três falhas matam, 20 natural levanta com 1 PV">`
+        + `Teste de morte ${marcasDaMorte(c.morte.sucessos, 'sucesso')}${marcasDaMorte(c.morte.falhas, 'falha')}</div>` : ''}
       ${(conds || dim) ? `<div class="cbt-conds">${conds}${
         dim ? `<span class="cbt-cond cbt-cond-out">${esc(c.status)}</span>` : ''
       }</div>` : ''}
     </div>`;
+  }
+
+  function marcasDaMorte(n, tipo) {
+    const feitas = Math.max(0, Math.min(3, Number(n) || 0));
+    return `<span class="cbt-morte-marcas cbt-morte-${tipo}" role="img" aria-label="${feitas} de 3 ${tipo}s">`
+      + [0, 1, 2].map(i => `<i class="${i < feitas ? 'feita' : ''}"></i>`).join('') + `<small>${tipo}s</small></span>`;
   }
 
   // "Agora: X · Próximo: Y". A régua com todos os nomes não cabe no celular
@@ -623,20 +636,30 @@
     const moveUsed  = !!eco.movimento_usado && moveExtra <= 0;
     // Ataque Extra: golpes da mesma ação Atacar que ainda faltam.
     const golpes    = Number(eco.ataques_restantes || 0);
+    const temVeloz  = eco.acao_veloz !== undefined;
+    const veloz     = !!eco.acao_veloz;
     promptEl.innerHTML =
       slot(eco.acao_extra && !acaoUsed ? '2 Ações' : 'Ação', acaoUsed, acaoUsed ? 'Ação já usada neste turno'
         : eco.acao_extra ? 'Duas Ações neste turno (Surto de Ação)' : 'Ação disponível')
+      // Velocidade: a ação a mais só ataca uma vez, dispara, esconde ou usa objeto.
+      + (temVeloz ? slot('Ação veloz', !veloz, veloz
+             ? 'Ação da Velocidade: um ataque, a Disparada, esconder-se ou usar um item'
+             : 'A ação da Velocidade já foi usada neste turno') : '')
       + slot('Bônus', bonusUsed, bonusUsed ? 'Ação bônus já usada neste turno' : 'Ação bônus disponível')
       + (temZonas ? slot('Movimento', moveUsed, moveUsed
              ? 'Já se moveu neste turno'
              : 'Movimento disponível — não custa a Ação') : '')
       + slot('Reação', !reacaoOk, reacaoOk
              ? 'Reação disponível — usada fora do seu turno (ex.: ataque de oportunidade)'
-             : 'Reação já gasta nesta rodada');
+             : 'Reação já gasta nesta rodada')
+      + ((snap.turno_extra || {}).curto
+          ? `<span class="cbt-slot livre cbt-turno-extra" title="${esc(snap.turno_extra.texto)}"><span class="cbt-pip"></span>${esc(snap.turno_extra.curto)}</span>` : '');
 
     const dis      = _busy ? 'disabled' : '';
     const actorEsc = jsNome(cur.name);
-    const acaoDis  = (acaoUsed || _busy) ? 'disabled' : '';
+    // Manobras fica aberta com a Ação gasta: há as que usam o movimento, o
+    // bônus ou a ação da Velocidade. A lista mostra só as que ainda cabem.
+    const manobrasDis = (!manobrasPossiveis(cur, eco).length || _busy) ? 'disabled' : '';
 
     const hasAcaoAbil  = (cur.habilidades || []).some(h => h.tipo_acao === 'acao');
     const hasBonusAbil = (cur.habilidades || []).some(h => h.tipo_acao === 'bonus');
@@ -646,8 +669,8 @@
     const hasAcaoItem  = itensUsaveis.some(i => i.tipo_acao !== 'bonus');
     const hasBonusItem = itensUsaveis.some(i => i.tipo_acao === 'bonus');
     const habUsable  = (hasAcaoAbil && !acaoUsed) || (hasBonusAbil && !bonusUsed) || hasLivreAbil;
-    const itemUsable = (hasAcaoItem && !acaoUsed) || (hasBonusItem && !bonusUsed);
-    const atkDis = ((acaoUsed && golpes <= 0) || _busy) ? 'disabled' : '';
+    const itemUsable = (hasAcaoItem && (!acaoUsed || veloz)) || (hasBonusItem && !bonusUsed);
+    const atkDis = ((acaoUsed && golpes <= 0 && !veloz) || _busy) ? 'disabled' : '';
 
     const primeiros = (l, n) => l.slice(0, n).join(', ') + (l.length > n ? '…' : '');
     const armas = (cur.armas || []).map(a => String(a.nome).toLowerCase());
@@ -667,11 +690,12 @@
       botoes.push(acao('pocao', 'Item', primeiros(cur.itens_combate.map(i => `${i.qtd} ${String(i.nome).toLowerCase()}`), 1), d, "window.Combat._sel('item')"));
     }
     if (temZonas) {
-      const d = (moveUsed || _busy) ? 'disabled' : '';
+      // Com o movimento gasto ainda dá para correr: a Disparada usa a Ação.
+      const d = ((moveUsed && acaoUsed && !veloz) || _busy) ? 'disabled' : '';
       botoes.push(acao('passos', 'Mover', 'para outra zona', d, "window.Combat._sel('move')"));
     }
     botoes.push(
-      acao('manobra', 'Manobras', 'defender, ajudar…', acaoDis, 'window.Combat._manobras()', 'Defender, Ajudar, Esconder-se, Agarrar, Empurrar, Preparar, Fugir'),
+      acao('manobra', 'Manobras', 'defender, ajudar…', manobrasDis, 'window.Combat._manobras()', 'Defender, Ajudar, Esconder-se, Agarrar, Empurrar, Preparar, Fugir'),
       acao('fala', 'Ação Livre', 'descreva o que faz', dis, 'window.Combat._free()'));
     if (botaoAuto) botoes.push(botaoAuto);
     // No celular a grade tem 4 colunas: o "Encerrar Turno" ocupa o que sobra
@@ -859,7 +883,7 @@
     // e o jogador ficava sem entender o que tinha acontecido.
     const alcance = kind === 'attack'
       ? ((snap.alcance || {})[_pick.weapon || 'Ataque desarmado'] || {})
-      : {};
+      : (kind === 'ability' ? alcanceDaHabilidade(snap, cur, h, live) : {});
     const estados = {};
     const circulos = (h && (h.modos || []).length && h.modos.every(m => /^c\d+$/.test(m.id)))
       ? h.modos : [];
@@ -902,7 +926,9 @@
       + chips
       + `<div class="cbt-tgt-dica">${maxN > 1
           ? (dardos ? `Cada toque manda um ${esc(proj)}. Toque de novo no mesmo alvo para mandar outro nele.`
-                    : `Toque para marcar até ${maxN} alvos e confirme.`)
+                    : `Toque para marcar até ${maxN} alvos e confirme.`
+                      + (h && h.alvos_por_modo && Object.keys(h.alvos_por_modo).length && apoio
+                         ? ' As vagas que sobrarem vão para os aliados mais perto.' : ''))
           : 'Toque no combatente ou escolha abaixo.'}</div>`
       + `<div class="cbt-picker-btns">`
       + live.map(c => {
@@ -912,7 +938,9 @@
           const nota   = fora ? ' <small>· fora de alcance</small>'
                        : (estado === 'desvantagem' ? ' <small>· desvantagem</small>' : '');
           const dica   = fora
-            ? ` title="${esc(c.name)} está em ${esc(c.zona || 'outra zona')}: corpo-a-corpo só na mesma zona. Mova-se ou use uma arma à distância."`
+            ? ` title="${esc(c.name)} está em ${esc(c.zona || 'outra zona')}: ${kind === 'ability'
+                ? (h && h.alcance_zonas ? 'longe demais para esta habilidade' : 'esta habilidade só alcança a sua zona') + '. Mova-se antes.'
+                : 'corpo-a-corpo só na mesma zona. Mova-se ou use uma arma à distância.'}"`
             : '';
           const quem = c.name === (cur && cur.name) ? ' (em si)' : '';
           const marcado = sel.includes(c.name);
@@ -938,6 +966,18 @@
   }
 
   function maiusculo(t) { return String(t).charAt(0).toUpperCase() + String(t).slice(1); }
+
+  // A magia também tem alcance, contado em zonas pelo motor (alcance_zonas).
+  function alcanceDaHabilidade(snap, cur, h, live) {
+    const zonas = snap.zonas || [], limite = h && h.alcance_zonas, aqui = zonas.indexOf((cur || {}).zona);
+    const estados = {};
+    if (limite === null || limite === undefined || aqui < 0) return estados;
+    live.forEach(c => {
+      const la = zonas.indexOf(c.zona);
+      if (la >= 0 && Math.abs(la - aqui) > limite) estados[c.name] = 'fora';
+    });
+    return estados;
+  }
 
   function _desfazerAlvo() {
     if (!_pick || !(_pick.sel || []).length) return;
@@ -1225,6 +1265,7 @@
     const resto  = (h.rotulo && resumo.startsWith(h.rotulo))
       ? resumo.slice(h.rotulo.length).trim() : resumo;
     const custo = [
+      h.em_curso ? 'já em curso, sem mana' : '',
       h.custo_mana ? `${h.custo_mana} mana` : '',
       h.usos_max != null ? `${h.usos}/${h.usos_max} usos` : '',
     ].filter(Boolean).join(' · ') || 'sem custo';
@@ -1337,7 +1378,8 @@
     }
 
     const eco = (_last || {}).turn_economy || {};
-    const dis = slot => (slot === 'bonus' ? eco.bonus_usada : eco.acao_usada) ? 'disabled' : '';
+    const semAcao = eco.acao_usada && !eco.acao_veloz;
+    const dis = slot => (slot === 'bonus' ? eco.bonus_usada : semAcao) ? 'disabled' : '';
     const tag = slot => slot === 'bonus' ? 'Bônus' : 'Ação';
 
     if (kind === 'move') {
@@ -1352,7 +1394,7 @@
       const opcoes = zonas
         .map((z, j) => ({ z, passos: i < 0 ? 1 : Math.abs(j - i) }))
         .filter(o => o.passos >= 1
-                  && (o.passos <= livres || (o.passos === livres + 1 && !eco.acao_usada)))
+                  && (o.passos <= livres || (o.passos === livres + 1 && !semAcao)))
         // Avisa quem espera la: entrar numa zona ocupada tranca o
         // combatente, e sair depois provoca ataque de oportunidade.
         .map(o => Object.assign(o, { dash: o.passos > livres,
@@ -1497,7 +1539,9 @@
   // agarrado): as ações do SRD que antes só existiam na Ação Livre, sem a
   // regra. Todas gastam a Ação (rpg/manobras.py).
   const MANOBRAS = [
-    ['defend', 'Defender', 'Esquivar: ataques contra você têm desvantagem até o seu próximo turno'],
+    ['stand', 'Levantar-se', 'você está Caído: ficar de pé usa o movimento'],
+    ['wake', 'Acordar', 'sacode um aliado que dorme ou está hipnotizado, na sua zona'],
+    ['defend', 'Defender', 'Esquivar: ataques contra você têm desvantagem até o seu próximo turno, e você, vantagem em Destreza'],
     ['help', 'Ajudar', 'o próximo ataque de um aliado contra o alvo tem vantagem'],
     ['hide', 'Esconder-se', 'Furtividade contra a Percepção dos inimigos; escondido, o próximo ataque tem vantagem'],
     ['grapple', 'Agarrar', 'Atletismo contra Atletismo ou Acrobacia: o alvo não sai da zona'],
@@ -1518,22 +1562,40 @@
     ['end', 'Encerrar a luta', 'acaba o combate agora; o Mestre decide e narra como (trégua, rendição, fuga)'],
   ];
 
+  // O que cada manobra gasta quando não é a Ação.
+  const GASTO_DA_MANOBRA = {
+    stand: 'movimento', cover: 'movimento', mount: 'movimento', dismount: 'movimento',
+    offhand: 'bonus', light: '', flee: '', flee_all: '', end: '',
+  };
+
+  function manobrasPossiveis(cur, eco) {
+    const agarrado = (cur.condicoes || []).some(c => /agarrad|preso na rede/i.test(String(c)));
+    const temZonas = ((_last || {}).zonas || []).length > 1;
+    const movimento = !eco.movimento_usado || Number(eco.movimento_extra || 0) > 0;
+    const cabe = id => {
+      const gasto = GASTO_DA_MANOBRA[id];
+      if (gasto === '') return true;
+      if (gasto === 'movimento') return movimento;
+      if (gasto === 'bonus') return !eco.bonus_usada;
+      return !eco.acao_usada || (id === 'hide' && !!eco.acao_veloz);
+    };
+    return MANOBRAS.filter(([id]) => cabe(id)
+      && (id !== 'stand' || cur.caido) && (id !== 'wake' || (cur.pode_acordar || []).length)
+      && (id !== 'escape' || agarrado) && (id !== 'shove:afastar' || temZonas)
+      && (id !== 'offhand' || (eco.ataque_leve && !eco.bonus_usada && cur.outra_mao))
+      && (id !== 'mount' || (!cur.montado_em && cur.pode_montar)) && (id !== 'dismount' || cur.montado_em)
+      && (id !== 'light' || cur.tem_tocha)
+      && (id !== 'ready:magia' || (cur.habilidades || []).some(h => h.tipo_acao === 'acao' && (h.efeito || h.resolucao === 'efeito'))));
+  }
+
   function _manobras() {
     if (_busy) return;
     const cur = (_last.combatants || []).find(c => c.is_current);
     if (!cur) return;
     _livreFechar();
-    const agarrado = (cur.condicoes || []).some(c => /agarrad|preso na rede/i.test(String(c)));
-    const temZonas = ((_last || {}).zonas || []).length > 1;
-    const eco = (_last || {}).turn_economy || {};
-    const lista = MANOBRAS.filter(([id]) =>
-      (id !== 'escape' || agarrado) && (id !== 'shove:afastar' || temZonas)
-      && (id !== 'offhand' || (eco.ataque_leve && !eco.bonus_usada && cur.outra_mao))
-      && (id !== 'mount' || (!cur.montado_em && cur.pode_montar)) && (id !== 'dismount' || cur.montado_em)
-      && (id !== 'light' || cur.tem_tocha)
-      && (id !== 'ready:magia' || (cur.habilidades || []).some(h => h.tipo_acao === 'acao' && (h.efeito || h.resolucao === 'efeito'))));
+    const lista = manobrasPossiveis(cur, (_last || {}).turn_economy || {});
     abrirSeletor(
-      `<div class="cbt-tgt-title">Manobras <small>· gastam a Ação</small></div>`
+      `<div class="cbt-tgt-title">Manobras <small>· gastam a Ação, salvo quando dizem outra coisa</small></div>`
       + `<div class="cbt-picker-btns cbt-modos">`
       + lista.map(([id, rotulo, dica]) =>
           `<button class="cbt-btn cbt-modo" data-manobra="${esc(id)}" onclick="window.Combat._manobra('${jsNome(id)}')">`
@@ -1578,8 +1640,17 @@
       return;
     }
     if (acao === 'hide' || acao === 'escape' || acao === 'defend' || acao === 'flee' || acao === 'cover'
-        || acao === 'light' || acao === 'dismount') {
+        || acao === 'light' || acao === 'dismount' || acao === 'stand') {
       act({ action: acao, actor: cur.name });
+      return;
+    }
+    if (acao === 'wake') {
+      const quem = cur.pode_acordar || [];
+      if (quem.length === 1) { act({ action: 'wake', actor: cur.name, target: quem[0] }); return; }
+      abrirSeletor(`<div class="cbt-tgt-title">Acordar quem? <small>· gasta a Ação</small></div><div class="cbt-picker-btns">`
+        + quem.map(n => `<button class="cbt-btn cbt-alvo-aliado" `
+          + `onclick="window.Combat._act({action:'wake',actor:'${jsNome(cur.name)}',target:'${jsNome(n)}'})">${esc(n)}</button>`).join('')
+        + BOTAO_CANCELAR + `</div>`, false);
       return;
     }
     showTargets('manobra', { acao, modo: modo || '', rotulo, permiteNenhum: acao === 'ready' });

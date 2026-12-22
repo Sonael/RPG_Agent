@@ -66,13 +66,19 @@ def luta(campanha, povoar):
            criar_ficha("Ogro", vida=150, raca="ogro", arma="clava grande", ca=10))
     _ch("Mira")["sheet"]["mana_atual"] = _ch("Mira")["sheet"]["mana_max"] = 200
     # Componentes de preço (a bolsa de componentes não cobre): o motor cobra.
-    _ch("Mira")["inventario"] += [{"nome": "Relicário sagrado", "qtd": 1}, {"nome": "Pó de diamante", "qtd": 3}]
+    _ch("Mira")["inventario"] += [{"nome": "Relicário sagrado", "qtd": 1}, {"nome": "Pó de diamante", "qtd": 3},
+                                 {"nome": "Ônix negro", "qtd": 3}]
     iniciar_combate(["Mira", "Alden", "Orc", "Ogro"])
     cs = memory.campaign["combat_state"]
     cs["zonas"] = ["Portão", "Pátio", "Sacada"]
     cs["posicoes"] = {"mira": "Portão", "alden": "Pátio", "orc": "Pátio", "ogro": "Pátio"}
     _vez("Mira")
     return memory.campaign
+
+
+def _ao_lado():
+    """Magia de toque só pega quem está na mesma zona."""
+    memory.campaign["combat_state"]["posicoes"]["mira"] = "Pátio"
 
 
 # ---------------------------------------------------------------------------
@@ -112,6 +118,7 @@ def test_dissipar_dispensa_invocacao(luta):
 # ---------------------------------------------------------------------------
 
 def test_protecao_contra_a_morte_segura_em_1_e_atravessa_o_combate(luta):
+    _ao_lado()
     _usar("Mira", "Death Ward", "Alden")
     td.end_combat()
     assert any(e.get("protecao_morte") for e in td._efeitos_de(_ch("Alden")))
@@ -121,12 +128,14 @@ def test_protecao_contra_a_morte_segura_em_1_e_atravessa_o_combate(luta):
 
 
 def test_protecao_contra_energia(luta):
+    _ao_lado()
     assert not _usar("Mira", "Protection from Energy", "Alden")["ok"]
     _usar("Mira", "Protection from Energy", "Alden", "fire")
     assert td._apply_damage(_ch("Alden"), 20, "fire", source_name="Orc")["dano"] == 10
 
 
 def test_movimentacao_livre(luta, monkeypatch):
+    _ao_lado()
     _ch("Alden")["sheet"]["condicoes"].append({"nome": "Agarrado", "duracao": None, "por": "Orc"})
     _usar("Mira", "Freedom of Movement", "Alden")
     assert not _ch("Alden")["sheet"]["condicoes"]
@@ -221,6 +230,7 @@ def test_levitacao_fora_do_corpo_a_corpo(luta, monkeypatch):
 
 
 def test_forma_gasosa(luta):
+    _ao_lado()
     _usar("Mira", "Gaseous Form", "Alden")
     assert td._impedido_de_agir(_ch("Alden"))
     assert td._apply_damage(_ch("Alden"), 10, "slashing", source_name="Orc")["dano"] == 5
@@ -263,6 +273,7 @@ def test_porta_dimensional_vai_a_qualquer_zona(luta):
 
 
 def test_reviver_os_mortos_e_ressurreicao(luta):
+    _ao_lado()
     td.end_combat()
     alden = _ch("Alden")
     alden["status"] = "morto"

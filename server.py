@@ -2367,7 +2367,7 @@ def get_feature_variants():
     Com ?feature=<nome> → só essa feature, com options resolvido (ex.:
     "Inimigo Favorecido Adicional" herda options de "Inimigo Favorecido").
     """
-    from rpg.tools_dnd import FEATURE_VARIANTS, _get_variants
+    from rpg.tools_dnd import FEATURE_VARIANTS, PERICIAS_DA_CLASSE, _get_variants
 
     feat = request.args.get("feature", "").strip()
     if feat:
@@ -2380,7 +2380,10 @@ def get_feature_variants():
     out = {}
     for name in FEATURE_VARIANTS.keys():
         out[name] = _get_variants(name)
-    return jsonify({"ok": True, "variants": out})
+    # A Especialização só dobra perícia em que a classe já é proficiente: o
+    # editor trava as outras em vez de guardar uma escolha que não vale nada.
+    return jsonify({"ok": True, "variants": out,
+                    "pericias_da_classe": {c: sorted(p) for c, p in PERICIAS_DA_CLASSE.items()}})
 
 
 @app.route("/api/dnd/feature_choice", methods=["POST"])

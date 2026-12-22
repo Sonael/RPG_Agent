@@ -650,6 +650,12 @@ body.game-page .cbt-end-col h3 { font-family: var(--tb-titulo); border-color: va
   .cbt-ficha-nome i { font-style: normal; font-weight: 400; }
   .cbt-npc-aliado .cbt-ficha-nome { border: 1.5px dashed var(--tb-verde); }
   body.game-page .cbt-card .cbt-conds { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0; width: max-content; max-width: var(--cel, 180px); justify-content: center; gap: 3px; }
+  /* O teste de morte de quem caiu ocupa o lugar das condições, embaixo do nome. */
+  body.game-page .cbt-card .cbt-morte { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0; width: max-content; z-index: 1; }
+  body.game-page .cbt-card .cbt-morte ~ .cbt-conds { top: calc(100% + 25px); }
+  .cbt-card.cbt-em-cima:is(:hover, :focus-visible, .cbt-aberto) .cbt-morte { visibility: hidden; }
+  body.game-page .cbt-card.cbt-out:has(.cbt-morte) { opacity: 1; filter: none; }
+  .cbt-card .cbt-morte-marcas small { display: none; }
   .cbt-card:hover, .cbt-card:focus-visible, .cbt-card.cbt-aberto { z-index: 5; }
   .cbt-card:hover .cbt-ficha { box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-naval), 0 9px 12px rgba(var(--tb-sombra), .3); }
   body.game-page .cbt-card:focus-visible { outline: none; }

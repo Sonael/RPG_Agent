@@ -494,6 +494,8 @@ def invocar(conjurador: dict, chave: str, quantos: int, magia: str, *,
     for i in range(quantos):
         nome = f"{f['nome']} de {dono}" + (f" {i + 1}" if quantos > 1 else "")
         sheet = montar_sheet(chave)
+        from rpg import escolhidas
+        escolhidas.reforcar_invocacao(conjurador, sheet)
         if f.get("nao_ataca") and not _corrente(conjurador):
             sheet["nao_ataca"] = True
         poderes = [{k: v for k, v in p.items() if k not in ("recarga", "usos_dia")} | {"custo_mana": 0}
@@ -566,6 +568,7 @@ def limpar(fim_do_combate: bool = False) -> list[str]:
             segue = resolucao.norm(atual.get("magia", "")) == resolucao.norm(marca.get("magia", ""))
             if segue and td._agora_em_horas() >= int(marca["permanente_em"]):
                 marca.update(concentracao_de="", permanente=True)
+                marca.pop("ate_min", None)
                 if marca is not s_c.get("_forma_selvagem"):
                     # A condição sem "magia" sobrevive ao fim do combate.
                     marca.pop("magia", None)

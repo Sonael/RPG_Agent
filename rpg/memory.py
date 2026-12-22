@@ -500,6 +500,9 @@ def normalizar_campanha() -> None:
     """
     for char in campaign.get("characters", {}).values():
         _migrate_sheet_fields(char)
+        if ((char.get("sheet") or {}).get("feature_choices") or {}).get("Invocações Sobrenaturais"):
+            from rpg import escolhidas
+            escolhidas.invocacoes_na_ficha(char)      # o bruxo que já tinha escolhido
     _migrate_regras_e_genero()
     _migrate_relogio()
     _migrate_combat_state()

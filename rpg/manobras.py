@@ -39,10 +39,11 @@ def _pericia(ch: dict, pericia: str, atributo: str) -> tuple[int, int]:
     td = _td()
     s = ch.get("sheet") or {}
     bonus = td._modifier(int(s.get(atributo, 10) or 10))
-    if td._proficiente_na_pericia(s, pericia):
-        bonus += int(s.get("proficiencia", 2) or 2)
-    d20 = random.randint(1, 20)
-    return d20 + bonus, bonus
+    bonus += td._bonus_de_proficiencia(s, pericia)
+    total = random.randint(1, 20) + bonus
+    if atributo == "forca" and td._tem_habilidade(ch, "forca indomita"):
+        total = max(total, int(s.get("forca", 10) or 10))
+    return total, bonus
 
 
 def _disputa(atacante: dict, alvo: dict) -> tuple[bool, str]:
@@ -131,8 +132,7 @@ def pedir_rendicao(ator: str, alvo: str, modo: str = "") -> str:
     vant_a = pou == "enfeiticado" or pou == "enfeitiçado"
     s_a = a.get("sheet") or {}
     bonus_a = td._modifier(int(s_a.get(atributo, 10) or 10))
-    if td._proficiente_na_pericia(s_a, pericia):
-        bonus_a += int(s_a.get("proficiencia", 2) or 2)
+    bonus_a += td._bonus_de_proficiencia(s_a, rotulo)
     d_a = [random.randint(1, 20) for _ in range(2 if vant_a else 1)]
     total_a = max(d_a) + bonus_a
     # O lado do inimigo ainda em número? Ele inteiro acha que vence.
@@ -374,6 +374,71 @@ def empurrar(ator: str, alvo: str, modo: str) -> str:
     soltos = soltar_quem_agarrou(b["name"])
     return (f"{a['name']} empurra {b['name']} de {aqui} para {destino}: {linha}."
             + (f" ({'; '.join(soltos)})" if soltos else ""))
+
+
+# ---------------------------------------------------------------------------
+# Levantar-se e acordar
+# ---------------------------------------------------------------------------
+
+def esta_caido(ch: dict | None) -> bool:
+    td = _td()
+    return any(td._norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c)) == "caido"
+               for c in ((ch or {}).get("sheet") or {}).get("condicoes") or [])
+
+
+def levantar(ator: str) -> str:
+    """
+    Levantar-se gasta o movimento do turno (no SRD, metade do deslocamento; a
+    zona é a menor medida que o jogo tem). Ninguém se levantava: o derrubado
+    ficava Caído a luta inteira. Quem está preso no lugar não consegue.
+    """
+    td = _td()
+    a = _ch(ator)
+    if not a or not esta_caido(a):
+        return f"Erro: {ator} não está caído no chão."
+    preso = td._condicao_com(a, "no_movement")
+    if preso:
+        return f"Erro: {a['name']} está {preso} e não consegue se levantar."
+    a["sheet"]["condicoes"] = [c for c in a["sheet"]["condicoes"]
+                               if td._norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c)) != "caido"]
+    msg = f"{a['name']} se levanta."
+    td._log_combat_event("stand", a["name"], "", msg=msg)
+    return msg
+
+
+def quem_dorme_perto(ch: dict | None) -> list[str]:
+    """Os do mesmo lado que dormem (magia Sono, Padrão Hipnótico) e estão ao alcance da mão."""
+    if not ch:
+        return []
+    saida = []
+    for nome in (memory.campaign.get("combat_state") or {}).get("initiative_order") or []:
+        c = _ch(nome)
+        if (c and c is not ch and memory.luta_com_o_grupo(c) == memory.luta_com_o_grupo(ch)
+                and _perto(ch.get("name", ""), c.get("name", "")) and _sacudivel(c)):
+            saida.append(c["name"])
+    return saida
+
+
+def _sacudivel(c: dict) -> bool:
+    return ((c.get("status") or "").lower() == "dormindo"
+            or any(isinstance(x, dict) and x.get("acaba_com_dano")
+                   for x in (c.get("sheet") or {}).get("condicoes") or []))
+
+
+def acordar(ator: str, alvo: str) -> str:
+    """Acordar (gasta a Ação): sacode quem dorme ou está hipnotizado, na mesma zona (SRD)."""
+    td = _td()
+    a, b = _ch(ator), _ch(alvo)
+    if not a or not b or a is b:
+        return "Erro: escolha quem acordar."
+    if not _perto(ator, alvo):
+        return f"Erro: {b['name']} está em outra zona; chegue perto para acordá-lo."
+    if not _sacudivel(b):
+        return f"Erro: {b['name']} não está dormindo."
+    td._wake_sleeper(b)
+    b["sheet"]["condicoes"] = [c for c in b["sheet"].get("condicoes") or []
+                               if not (isinstance(c, dict) and c.get("acaba_com_dano"))]
+    return f"{a['name']} sacode {b['name']}, que acorda e volta à luta."
 
 
 # ---------------------------------------------------------------------------

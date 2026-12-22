@@ -139,6 +139,7 @@ def test_silencio_no_mago_inimigo_o_cala(sem_zonas):
 
 def test_escuridao_em_si_esconde_e_anula(sem_zonas, monkeypatch):
     assert _usar("Mira", "Darkness", "Mira")["ok"]
+    monkeypatch.setattr(td, "_concentration_save", lambda *a: "")     # o que se mede é o ataque
     pedidos = []
     monkeypatch.setattr(td, "_roll_d20_with_adv",
                         lambda v, d: (pedidos.append((v, d)), (10, "d20=10"))[1])

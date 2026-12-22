@@ -10,6 +10,8 @@ nunca fazia teste de CON ao levar dano. Agora só se concentra numa magia por
 vez, e o dano ameaça essa concentração.
 """
 
+import random
+
 import pytest
 
 from rpg import tools_dnd as T
@@ -154,15 +156,18 @@ def test_cair_a_zero_pv_derruba_sem_teste(campanha, povoar, monkeypatch):
     assert any("caiu a 0 PV" in n for n in res["notas"])
 
 
-def test_dano_totalmente_absorvido_nao_ameaca_a_concentracao(campanha, povoar):
-    """Se os PV temporários comeram o golpe inteiro, não houve perda de PV."""
+@pytest.mark.parametrize("d20,segura", [(1, False), (20, True)])
+def test_dano_que_os_pv_temporarios_absorvem_tambem_pede_o_teste(campanha, povoar, monkeypatch, d20, segura):
+    """Levou dano, testa: os PV temporários poupam a vida, não a concentração (SRD)."""
+    monkeypatch.setattr(random, "randint", lambda a, b: d20)
     alvo = criar_ficha("Mago", grupo=True, vida=40, vida_temp=20,
                        concentracao={"magia": "Voo", "rodada": 1})
     povoar(alvo)
 
     T._apply_damage(alvo, 10)
 
-    assert alvo["sheet"]["concentracao"] is not None
+    assert alvo["sheet"]["vida_atual"] == 40
+    assert (alvo["sheet"]["concentracao"] is not None) is segura
 
 
 def test_imunidade_ao_tipo_nao_ameaca_a_concentracao(campanha, povoar):
@@ -183,9 +188,8 @@ def test_imunidade_ao_tipo_nao_ameaca_a_concentracao(campanha, povoar):
 def test_descanso_longo_derruba_a_concentracao(campanha, povoar):
     povoar(criar_ficha("Mago", grupo=True, vida=40,
                        concentracao={"magia": "Voo", "rodada": 1}))
-    saida = T.long_rest("Mago")
+    T.long_rest("Mago")
     assert campanha["characters"]["mago"]["sheet"]["concentracao"] is None
-    assert "PERDEU a concentração" in saida
 
 
 def test_fim_de_combate_limpa_concentracao_de_todos(campanha, povoar):

@@ -132,8 +132,9 @@ def test_ataque_preparado_dispara_quando_o_alvo_age(luta, monkeypatch):
     monkeypatch.setattr(td, "_roll_d20_with_adv", lambda *a, **k: (15, "d20=15"))
     saida = td._executar_turno_npc("Orc")
     assert "dispara o ataque preparado" in saida, saida
-    # A reação da rodada 1 foi gasta (o turno do orc fecha a rodada).
-    assert _ch("Alden")["sheet"]["reacao_rodada"] == 1
+    # A reação foi gasta no turno do orc e volta no começo do turno do Alden,
+    # que é o que vem a seguir (SRD: no início do próprio turno).
+    assert "reacao_rodada" not in _ch("Alden")["sheet"]
     assert not memory.campaign["combat_state"]["preparadas"]
 
 

@@ -180,6 +180,8 @@ def _log_combat_event(etype: str, actor: str = "", target: str = "",
     cs = memory.campaign.get("combat_state")
     if not isinstance(cs, dict):
         return
+    if etype in ("attack", "ability", "area_dano"):
+        msg += _quebrar_tempo_parado(actor, target)
     log = cs.setdefault("log", [])
     ev = {
         "round":  cs.get("round", 1),
@@ -221,7 +223,10 @@ def _mark_at_zero_hp(target: dict, source_name: str = "", nocaute: bool = False)
             s_n["acorda_hora"] = _agora_em_horas() + random.randint(1, 4)
         _log_combat_event("down", source_name, name, msg=f"{name} foi nocauteado (estável)")
         return " NOCAUTEADO! (estável — não morre)" + _queda
+    _s_z = target.get("sheet") or {}
     if memory.is_party_member(target):
+        if (target.get("status") or "").lower() == "morto" or _s_z.pop("_morte_macica", None):
+            return _morrer(target, source_name) + _queda
         target["status"] = "inconsciente"
         _log_combat_event("down", source_name, name, msg=f"{name} caiu inconsciente")
         return " CAIU INCONSCIENTE!" + _queda
@@ -229,6 +234,39 @@ def _mark_at_zero_hp(target: dict, source_name: str = "", nocaute: bool = False)
     (target.get("sheet") or {})["morreu_hora"] = _agora_em_horas()
     _log_combat_event("down", source_name, name, msg=f"{name} foi derrotado")
     return " DERROTADO!" + _queda
+
+
+def _morrer(char: dict, source_name: str = "") -> str:
+    """Um personagem do grupo morre de vez (dano maciço, ou três falhas no teste de morte)."""
+    s = char.setdefault("sheet", {})
+    s.pop("_morte_macica", None)
+    s["death_saves_sucessos"] = s["death_saves_falhas"] = 0
+    char["status"] = "morto"
+    s["morreu_hora"] = _agora_em_horas()
+    _log_combat_event("down", source_name, char.get("name", ""), msg=f"{char.get('name', '')} morreu")
+    return " MORREU!"
+
+
+def _golpe_em_quem_caiu(target: dict, dano: int, critico: bool, source_name: str) -> str:
+    """
+    Ferir quem já está a 0 PV (SRD): uma falha no teste de morte, duas no
+    crítico, e a morte se o dano chega ao máximo de vida. O dano caía em quem
+    estava a 0 e não acontecia nada.
+    """
+    s = target.get("sheet") or {}
+    if (not memory.is_party_member(target)
+            or (target.get("status") or "").lower() not in ("inconsciente", "estabilizado")):
+        return ""
+    nome = target.get("name", "")
+    if dano >= int(s.get("vida_max", 0) or 0) > 0:
+        return f"Dano maciço em quem já estava a 0 PV: {nome}" + _morrer(target, source_name)
+    target["status"] = "inconsciente"
+    s["death_saves_sucessos"] = int(s.get("death_saves_sucessos", 0) or 0)
+    s["death_saves_falhas"] = min(3, int(s.get("death_saves_falhas", 0) or 0) + (2 if critico else 1))
+    if s["death_saves_falhas"] >= 3:
+        return f"{nome} foi ferido a 0 PV, terceira falha no teste de morte:" + _morrer(target, source_name)
+    return (f"{nome} foi ferido a 0 PV: {'duas falhas' if critico else 'uma falha'} no teste de morte "
+            f"({s['death_saves_falhas']}/3)")
 
 
 def poupado(ch: dict | None) -> str:
@@ -333,20 +371,112 @@ def _turnos_restantes(cond) -> int:
 
 
 def minutos_do_mundo() -> int:
-    r = memory.campaign.get("relogio") or {}
-    try:
-        soltos = int(r.get("minutos", 0) or 0)
-    except (TypeError, ValueError):
-        soltos = 0
-    return _agora_em_horas() * 60 + soltos
+    # O relógio guarda "minuto"; lendo "minutos", dez minutos de ritual não
+    # gastavam a duração de nada.
+    return _agora_em_horas() * 60 + _minuto_do_relogio(memory.campaign.get("relogio") or {})
 
 
 def condicoes_com_prazo() -> dict[str, set]:
-    """Quem está com condição de duração contada: {chave: {nomes}}."""
-    return {k: nomes for k, ch in (memory.campaign.get("characters") or {}).items()
-            if isinstance(ch, dict)
-            and (nomes := {c["nome"] for c in (ch.get("sheet") or {}).get("condicoes") or []
-                           if isinstance(c, dict) and c.get("nome") and _turnos_restantes(c)})}
+    """Quem está com condição de duração contada: {chave: {nomes}}, e as magias em curso (PRAZOS)."""
+    saida = {k: nomes for k, ch in (memory.campaign.get("characters") or {}).items()
+             if isinstance(ch, dict)
+             and (nomes := {c["nome"] for c in (ch.get("sheet") or {}).get("condicoes") or []
+                            if isinstance(c, dict) and c.get("nome") and _turnos_restantes(c)})}
+    if not (memory.campaign.get("combat_state") or {}).get("is_active"):
+        dar_prazo_as_magias()
+        em_curso = {id(x) for _ch, _onde, x in _magias_em_curso() if x.get("ate_min") is not None}
+        if em_curso:
+            saida[PRAZOS] = em_curso
+    return saida
+
+
+PRAZOS = "*magias*"          # a chave das magias em curso no retrato de condicoes_com_prazo
+
+
+def _magias_em_curso():
+    """(ficha, 'efeitos'|'condicoes'|'concentracao', registro) de cada magia que segue valendo."""
+    for ch in (memory.campaign.get("characters") or {}).values():
+        s = (ch or {}).get("sheet") if isinstance(ch, dict) else None
+        if not isinstance(s, dict):
+            continue
+        for x in s.get("efeitos") or []:
+            if isinstance(x, dict) and x.get("ate_hora") is None and not x.get("de_item"):
+                yield ch, "efeitos", x
+        for x in s.get("condicoes") or []:
+            if (isinstance(x, dict) and x.get("magia") and x.get("ate_hora") is None and not x.get("fica")
+                    and not x.get("permanente")
+                    and not x.get("encanto") and not _turnos_restantes(x)):
+                yield ch, "condicoes", x
+        if isinstance(s.get("concentracao"), dict):
+            yield ch, "concentracao", s["concentracao"]
+
+
+def _minutos_da_magia(x: dict) -> int:
+    """Quanto dura, em minutos, a magia (ou o efeito de classe) deste registro."""
+    from rpg import compendio
+    if x.get("ate_turno_de") or x.get("ate_fim_turno_de"):
+        return 1
+    m = compendio.magia(x.get("magia") or "") or compendio.magia(x.get("nome") or "") or {}
+    achado = re.search(r"(\d+)\s*(rodada|minuto|hora|dia)", _norm_txt(m.get("duracao") or ""))
+    if not achado:
+        return 10 if not m or x.get("concentracao_de") else 0
+    n = int(achado.group(1))
+    return {"rodada": 1, "minuto": n, "hora": 60 * n, "dia": 1440 * n}[achado.group(2)]
+
+
+def dar_prazo_as_magias() -> None:
+    """
+    Fora da luta, toda magia em curso ganha a hora em que acaba (`ate_min`).
+    Sem isto a Bênção lançada na estrada, a Cegueira e a própria concentração
+    ficavam na ficha para sempre: só o fim de uma luta as tirava.
+    """
+    agora = minutos_do_mundo()
+    for _ch, _onde, x in _magias_em_curso():
+        if x.get("ate_min") is None:
+            dura = _minutos_da_magia(x)
+            if dura:
+                x["ate_min"] = agora + dura
+
+
+def expirar_magias_fora_da_luta() -> list[str]:
+    """Tira as magias cujo prazo passou; devolve o que acabou."""
+    agora, acabou = minutos_do_mundo(), []
+    soltas = False
+    for ch, onde, x in list(_magias_em_curso()):
+        if x.get("ate_min") is None or int(x["ate_min"]) > agora:
+            continue
+        s = ch["sheet"]
+        if onde == "concentracao":
+            s["concentracao"] = None
+            soltas = True
+            acabou.append(f"{ch.get('name')}: a concentração em {x.get('magia', 'magia')} acabou.")
+        else:
+            s[onde] = [y for y in s[onde] if y is not x]
+            if not x.get("concentracao_de"):
+                acabou.append(f"{ch.get('name')}: {x.get('nome', 'efeito')} passou.")
+    if soltas:
+        from rpg import criaturas
+        acabou += criaturas.limpar()
+    return acabou + _fim_do_auxilio()
+
+
+def _fim_do_auxilio() -> list[str]:
+    """O Auxílio que venceu leva os PV que deu: a vida ficava acima do máximo."""
+    linhas = []
+    for ch in (memory.campaign.get("characters") or {}).values():
+        s = (ch or {}).get("sheet") if isinstance(ch, dict) else None
+        if not isinstance(s, dict) or not any(isinstance(e, dict) and e.get("vida_max_bonus")
+                                              for e in s.get("efeitos") or []):
+            continue
+        ativos = {id(e) for e in _efeitos(s)}
+        venceram = [e for e in s["efeitos"] if e.get("vida_max_bonus") and id(e) not in ativos]
+        if not venceram:
+            continue
+        s["efeitos"] = [e for e in s["efeitos"] if not any(e is v for v in venceram)]
+        s["vida_atual"] = min(int(s.get("vida_atual", 0) or 0), _hp_max_efetivo(s))
+        linhas.append(f"{ch.get('name')}: {venceram[0].get('nome', 'Auxílio')} passou "
+                      f"({s['vida_atual']}/{_hp_max_efetivo(s)} PV).")
+    return linhas
 
 
 def passar_condicoes_fora_da_luta(antes: dict[str, set], minutos: int) -> list[str]:
@@ -360,7 +490,15 @@ def passar_condicoes_fora_da_luta(antes: dict[str, set], minutos: int) -> list[s
     if (memory.campaign.get("combat_state") or {}).get("is_active"):
         return []
     acabou = []
-    for chave, nomes in (antes or {}).items():
+    antes = dict(antes or {})
+    em_curso = antes.pop(PRAZOS, set())
+    if not int(minutos or 0):
+        for _ch_m, _onde_m, x in _magias_em_curso():
+            if id(x) in em_curso and x.get("ate_min") is not None:
+                x["ate_min"] = int(x["ate_min"]) - 1
+    dar_prazo_as_magias()
+    acabou += expirar_magias_fora_da_luta()
+    for chave, nomes in antes.items():
         ch = (memory.campaign.get("characters") or {}).get(chave) or {}
         conds = (ch.get("sheet") or {}).get("condicoes") or []
         ficam = []
@@ -388,9 +526,22 @@ def _fim_do_turno(nome: str, token: int) -> list[str]:
     # (Zombaria Viciosa) acabam aqui; e as condições presas ao turno de
     # alguém (o Atordoado do Ataque Atordoante dura até o fim do próximo
     # turno do monge).
+    _queimou = []
+    for _e_fim in list(_efeitos_de(ch)):
+        if _e_fim.get("dano_no_fim") and int((ch.get("sheet") or {}).get("vida_atual", 0) or 0) > 0:
+            _v_fim, _ = _rolar_expr(_e_fim["dano_no_fim"])
+            _r_fim = _apply_damage(ch, _v_fim, _e_fim.get("tipo_no_fim", ""), source_name=_e_fim.get("origem", ""),
+                                   arma_magica=True)
+            _m_fim = (f"{_e_fim.get('nome', 'Efeito')} fere {ch.get('name', nome)}: {_r_fim['dano']} de dano "
+                      f"• HP {_r_fim['hp_antes']}→{_r_fim['hp_depois']}")
+            if _r_fim["hp_depois"] == 0 and _r_fim["hp_antes"] > 0:
+                _m_fim += _mark_at_zero_hp(ch, _e_fim.get("origem", ""))
+            _log_combat_event("area_dano", _e_fim.get("origem", ""), ch.get("name", nome), msg=_m_fim,
+                              dano=_r_fim["dano"], hp=_r_fim["hp_depois"])
+            _queimou.append(_m_fim)
     _expirar_efeitos(memory.char_key(nome or ""), "fim", token)
-    _acabou_com_o_turno = [f"{x} acabou" for x in
-                           _expirar_efeitos(memory.char_key(nome or ""), "fim", token, "condicoes")]
+    _acabou_com_o_turno = _queimou + [f"{x} acabou" for x in
+                                      _expirar_efeitos(memory.char_key(nome or ""), "fim", token, "condicoes")]
     # Piscar: d20 no fim do turno; 11+ e ele some para o Plano Etéreo até o
     # início do próximo turno dele.
     if any(e.get("piscar") for e in _efeitos_de(ch)):
@@ -413,7 +564,40 @@ def _fim_do_turno(nome: str, token: int) -> list[str]:
         sv = c.get("salvaguarda_fim") if isinstance(c, dict) else None
         if not sv:
             continue
+        if int((ch.get("sheet") or {}).get("vida_atual", 1) or 0) <= 0:
+            break
         passou, linha_sv = _rolar_salvaguarda(ch, sv.get("atributo", "sabedoria"), int(sv.get("cd", 10)))
+        if sv.get("conta"):
+            # Carne para Pedra e Contágio: três de um lado ou do outro decidem.
+            sv["sucessos" if passou else "falhas"] = int(sv.get("sucessos" if passou else "falhas", 0) or 0) + 1
+            if sv["falhas"] >= sv["conta"]:
+                c.pop("salvaguarda_fim", None)
+                c["fica"] = True               # não passa com a luta nem com a concentração
+                c.pop("concentracao_de", None)
+                if sv.get("vira"):
+                    c["nome"] = sv["vira"]
+                msg = (f"{ch.get('name', nome)}: terceira falha ({linha_sv}) — "
+                       + (f"{sv['vira'].upper()}" if sv.get("vira") else f"{c.get('nome', 'condição')} se firma"))
+                _log_combat_event("condition", "", ch.get("name", nome), msg=msg, condicao=c.get("nome", ""))
+                livres.append(msg)
+                continue
+            if passou and sv["sucessos"] < sv["conta"]:
+                livres.append(f"{ch.get('name', nome)} resiste a {c.get('nome', 'condição')} "
+                              f"({linha_sv}): {sv['sucessos']} de {sv['conta']} sucessos")
+                continue
+            if not passou:
+                livres.append(f"{ch.get('name', nome)} piora ({linha_sv}): {sv['falhas']} de {sv['conta']} falhas")
+                continue
+        if not passou and sv.get("dano"):
+            valor, _ = _rolar_expr(sv["dano"])
+            res = _apply_damage(ch, valor, sv.get("tipo", ""), source_name=c.get("por", ""), arma_magica=True)
+            msg = (f"{c.get('magia') or c.get('nome', 'Medo')} fere {ch.get('name', nome)} ({linha_sv}): "
+                   f"{res['dano']} de dano • HP {res['hp_antes']}→{res['hp_depois']}")
+            if res["hp_depois"] == 0 and res["hp_antes"] > 0:
+                msg += _mark_at_zero_hp(ch, c.get("por", ""))
+            _log_combat_event("area_dano", c.get("por", ""), ch.get("name", nome), msg=msg, dano=res["dano"],
+                              hp=res["hp_depois"])
+            livres.append(msg)
         if passou:
             conds.remove(c)
             msg = f"{ch.get('name', nome)} se livra de {c.get('nome', 'condição')} ({linha_sv})"
@@ -448,6 +632,33 @@ def _fim_do_turno(nome: str, token: int) -> list[str]:
     return linhas
 
 
+def _contar_o_sono(char: dict | None, nome: str) -> list[str]:
+    # Quem dorme perde a vez, e o sono da magia conta os turnos: acaba em um
+    # minuto (dez rodadas). Durava até a luta acabar.
+    def _dorme():
+        return [c for c in _get_conditions(char) if isinstance(c, dict) and _norm_txt(c.get("nome", "")) == "dormindo"]
+    if not char or (char.get("status") or "").lower() != "dormindo" or not any(
+            _turnos_restantes(c) > 0 for c in _dorme()):
+        return []
+    linhas = _fim_do_turno(nome, -1)
+    if not _dorme():
+        _wake_sleeper(char)
+    return linhas
+
+
+def _vez_de_quem_nao_age(char: dict | None, nome: str) -> list[str]:
+    """
+    A vez de quem está fora de combate passa, mas não em branco: o sono conta
+    um turno, e quem do grupo está a 0 PV rola o teste de morte (SRD). A tela
+    pulava o caído e ninguém rolava nada: ele não morria nem se levantava.
+    """
+    linhas = _contar_o_sono(char, nome)
+    if (char and memory.is_party_member(char) and (char.get("status") or "").lower() == "inconsciente"
+            and int((char.get("sheet") or {}).get("vida_atual", 0) or 0) <= 0):
+        linhas = linhas + [_teste_de_morte(char).split("\n")[0].removeprefix("Erro: ")]
+    return linhas
+
+
 def _heal_current_turn() -> None:
     """
     AUTO-CURA do ponteiro de turno: se o combatente do turno atual estiver
@@ -479,6 +690,7 @@ def _heal_current_turn() -> None:
         if idx >= len(order):
             idx = 0
             round_num += 1
+        _vez_de_quem_nao_age(memory.campaign["characters"].get(memory.char_key(order[idx])), order[idx])
         if not _is_out_of_combat(order[idx]):
             cs["current_turn_index"] = idx
             cs["round"]              = round_num
@@ -540,6 +752,11 @@ def _auto_advance_turn(actor_name: str = "") -> str:
     skipped = []
     # O turno de quem agiu termina aqui: as condições dele descontam um turno.
     fim_msgs = _fim_do_turno(order[idx], cs.get("turn_token", 0)) if 0 <= idx < len(order) else []
+    _parado = _turno_do_tempo_parado(cs, idx)
+    if _parado:
+        cs["turn_auto_advanced"] = True
+        memory.save_campaign()
+        return "\n\n" + "\n   ".join([_parado] + fim_msgs + list(cs.pop("_lendarias_msg", None) or []))
     # Quem já teve um turno (o Assassinato tem vantagem contra quem ainda não).
     if 0 <= idx < len(order):
         _ag = cs.setdefault("agiram", [])
@@ -554,6 +771,7 @@ def _auto_advance_turn(actor_name: str = "") -> str:
 
         current_name = order[idx]
         char         = memory.campaign["characters"].get(memory.char_key(current_name))
+        fim_msgs     = list(fim_msgs) + _vez_de_quem_nao_age(char, current_name)
         status       = (char.get("status", "") if char else "").lower()
 
         if status in OUT_OF_COMBAT:
@@ -1027,7 +1245,7 @@ CLASS_FEATURE_DESCS: dict[str, dict] = {
     "Fúria Implacável":          {"descricao": "Se for reduzido a 0 PV durante a fúria (sem morrer na hora), fica com 1 PV. 1 uso por descanso longo.", "custo_mana": 0, "dado": ""},
     "Ira Persistente":           {"descricao": "Sua fúria só termina cedo se você ficar inconsciente ou escolher terminá-la — não mais pela falta de ações ou dano.", "custo_mana": 0, "dado": ""},
     "Fúria Devastadora":         {"descricao": "Ao acertar um crítico com arma corpo a corpo, role um dado extra de dano da arma.", "custo_mana": 0, "dado": ""},
-    "Força Indômita":            {"descricao": "Sua FOR e CON sobem para 24 e o limite máximo das duas vai para 24 (nv. 20).", "custo_mana": 0, "dado": ""},
+    "Força Indômita":            {"descricao": "O teste de FOR nunca dá menos que o seu valor de FOR (nv. 18).", "custo_mana": 0, "dado": ""},
     "Guerreiro Primordial":      {"descricao": "Ganha +4 em FOR e CON (nv. 20), com limite máximo 24 nesses dois atributos.", "custo_mana": 0, "dado": ""},
 
     # ── Guerreiro ─────────────────────────────────────────────────────────
@@ -1036,7 +1254,7 @@ CLASS_FEATURE_DESCS: dict[str, dict] = {
     "Surto de Ação Adicional":   {"descricao": "Pode usar Surto de Ação 2 vezes entre descansos curtos (nv. 17+).", "custo_mana": 0, "dado": ""},
     "Arquétipo Marcial":         {"descricao": "Escolhe um arquétipo (Campeão, Mestre de Batalha, Cavaleiro Élditch, etc.) — define habilidades temáticas a partir do 3º nível.", "custo_mana": 0, "dado": ""},
     "Indomável":                 {"descricao": "1 vez por descanso longo: pode refazer um teste de resistência que falhou (2 usos no 13º, 3 no 17º).", "custo_mana": 0, "dado": ""},
-    "Campeão Eterno":            {"descricao": "Sua FOR ou CON aumenta em 4 (limite máximo 24). Ganha resistência adicional contra ataques (nv. 20).", "custo_mana": 0, "dado": ""},
+    "Campeão Eterno":            {"descricao": "FOR ou CON, a que for maior, aumenta em 4 (limite máximo 24, nv. 20).", "custo_mana": 0, "dado": ""},
 
     # ── Paladino ──────────────────────────────────────────────────────────
     "Sentido Divino":            {"descricao": "Ação: detecta criaturas celestiais, infernais e mortos-vivos em até 18m. Usos = 1 + mod. CAR por descanso longo.", "custo_mana": 0, "dado": ""},
@@ -1075,7 +1293,7 @@ CLASS_FEATURE_DESCS: dict[str, dict] = {
     "Segredo da Magia":          {"descricao": "Aprende 2 magias de qualquer classe e as adiciona à sua lista permanentemente (nv. 6+).", "custo_mana": 0, "dado": ""},
     "Segredos Mágicos":          {"descricao": "Aprende mais 2 magias de qualquer classe e as adiciona à sua lista (nv. 10+).", "custo_mana": 0, "dado": ""},
     "Segredos Mágicos Adicionais":{"descricao": "Aprende mais 2 magias de qualquer classe (nv. 14+).", "custo_mana": 0, "dado": ""},
-    "Sapiência":                 {"descricao": "+4 em INT ou CAR, limite máximo 24 (nv. 18+).", "custo_mana": 0, "dado": ""},
+    "Sapiência":                 {"descricao": "+4 em CAR, limite máximo 24 (nv. 18+).", "custo_mana": 0, "dado": ""},
 
     # ── Clérigo ───────────────────────────────────────────────────────────
     "Domínio Divino":            {"descricao": "Escolhe um domínio (Vida, Guerra, Conhecimento, Tempestade, etc.) — concede magias bônus e habilidades temáticas.", "custo_mana": 0, "dado": ""},
@@ -1092,7 +1310,7 @@ CLASS_FEATURE_DESCS: dict[str, dict] = {
     "Círculo Druídico":          {"descricao": "Escolhe um círculo (Terra, Lua, Sonhos, etc.) — define habilidades temáticas a partir do 2º nível.", "custo_mana": 0, "dado": ""},
     "Forma Selvagem Aprimorada": {"descricao": "Sua Forma Selvagem pode adotar bestas com CR maior e formas aquáticas/voadoras (4º: aquática; 8º: voadora).", "custo_mana": 0, "dado": ""},
     "Uso de Forma Selvagem Adicional":{"descricao": "Forma Selvagem agora tem 3 usos por descanso (nv. 6+).", "custo_mana": 0, "dado": ""},
-    "Forma Selvagem do Druida de Besta":{"descricao": "Pode usar Forma Selvagem com criaturas mais poderosas e mantê-la por mais tempo (nv. 18+).", "custo_mana": 0, "dado": ""},
+    "Forma Selvagem do Druida de Besta":{"descricao": "Pode conjurar magias na Forma Selvagem (nv. 18+).", "custo_mana": 0, "dado": ""},
     "Arquidruida":               {"descricao": "Forma Selvagem com usos ilimitados. Conjura magias druídicas sem componente material ou verbal (nv. 20).", "custo_mana": 0, "dado": ""},
 
     # ── Monge ─────────────────────────────────────────────────────────────
@@ -1310,6 +1528,10 @@ FEATURE_VARIANTS: dict[str, dict] = {
 }
 
 
+from rpg import escolhidas as _escolhidas  # noqa: E402
+FEATURE_VARIANTS.update(_escolhidas.OPCOES)
+
+
 def _get_variants(feature_name: str) -> dict | None:
     """Retorna metadata da feature com 'options' resolvido (se for ref:)."""
     v = FEATURE_VARIANTS.get(feature_name)
@@ -1323,6 +1545,13 @@ def _get_variants(feature_name: str) -> dict | None:
     return v
 
 
+def _quantas_escolhas(meta: dict, sheet: dict | None) -> int:
+    """Quantas opções a feature deixa escolher neste nível (Invocações: 2, e 3 no 5º… 8 no 18º)."""
+    nivel = int((sheet or {}).get("nivel", 1) or 1)
+    por_nivel = [n for lvl, n in (meta.get("pick_at_level") or {}).items() if int(lvl) <= nivel]
+    return max([int(meta.get("pick", 1) or 1)] + por_nivel)
+
+
 def _get_feature_choice(char: dict, feature_name: str):
     """Retorna a(s) escolha(s) atual(is) ou None."""
     fc = ((char or {}).get("sheet") or {}).get("feature_choices") or {}
@@ -1331,7 +1560,13 @@ def _get_feature_choice(char: dict, feature_name: str):
 
 def _has_combat_style(char: dict, style: str) -> bool:
     """True se o personagem escolheu o estilo de combate informado."""
-    return _get_feature_choice(char, "Estilo de Combate") == style
+    return style in _estilos_de(char)
+
+
+def _estilos_de(char: dict) -> list[str]:
+    """Os Estilos de Combate escolhidos: o da classe e o segundo, do Campeão."""
+    dois = [_get_feature_choice(char, "Estilo de Combate"), _get_feature_choice(char, "Estilo de Combate Adicional")]
+    return [e for e in dois if isinstance(e, str) and e]
 
 
 def _favored_enemy_types(char: dict) -> set[str]:
@@ -1380,7 +1615,9 @@ def _golpe_divino_info(char: dict) -> tuple[int, str] | None:
     for h in (char.get("habilidades") or []):
         nome = (h.get("nome", "") or "")
         if nome == "Golpe Divino Aprimorado":
-            return (1, "radiante")
+            # O do paladino vale em TODO acerto e é somado à parte (attack_roll);
+            # aqui ele entrava de novo, e o primeiro golpe do turno levava 2d8.
+            continue
         if nome.startswith("Golpe Divino"):
             # Extrai o tipo de dano entre parênteses, se houver.
             tipo = "radiante"
@@ -1389,7 +1626,7 @@ def _golpe_divino_info(char: dict) -> tuple[int, str] | None:
                 _TIPO_MAP = {
                     "vida": "radiante", "guerra": "do tipo escolhido",
                     "luz": "radiante", "conhecimento": "psíquico",
-                    "natureza": "elemental", "tempestade": "trovão",
+                    "natureza": "fogo", "tempestade": "trovão",
                     "ardil": "veneno",
                 }
                 tipo = _TIPO_MAP.get(inside, "radiante")
@@ -1515,12 +1752,12 @@ ARCHETYPE_FEATURES: dict[str, dict[str, dict]] = {
             "descricao": "Caminho da conexão com espíritos animais.",
             "features": {
                 3:  [
-                    {"nome": "Espírito Selvagem (Totem)", "descricao": "Escolhe um totem animal (Urso, Águia, Lobo, etc.) que concede um benefício passivo na fúria.", "dado": "", "custo_mana": 0},
-                    {"nome": "Aspecto do Totem", "descricao": "Benefício passivo permanente baseado no totem (visão de Águia, rastreio de Lobo, etc.).", "dado": "", "custo_mana": 0},
+                    {"nome": "Espírito Selvagem (Totem)", "descricao": "Escolhe um totem (Urso, Águia ou Lobo) que vale enquanto durar a Fúria.", "dado": "", "custo_mana": 0},
+                    {"nome": "Aspecto do Totem", "descricao": "Vantagem em testes pelo totem: Urso em Atletismo, Águia em Percepção, Lobo em Sobrevivência.", "dado": "", "custo_mana": 0},
                 ],
                 6:  [{"nome": "Caminho do Andarilho", "descricao": "Comer/beber metade do normal. Resistência a clima extremo. Andar sobre superfícies não-sólidas (totem da Águia).", "dado": "", "custo_mana": 0}],
                 10: [{"nome": "Andarilho Espiritual", "descricao": "Conjura Sentir Inferior e Comungar com Natureza como rituais sem gastar slot.", "dado": "", "custo_mana": 0}],
-                14: [{"nome": "Sintonia Totem", "descricao": "Outro benefício do totem escolhido, mais poderoso (ex.: Urso = aliados adjacentes têm vantagem em saves).", "dado": "", "custo_mana": 0}],
+                14: [{"nome": "Sintonia Totem", "descricao": "Na Fúria: Urso dá aos aliados na sua zona vantagem nas salvaguardas; Lobo derruba quem você acerta corpo a corpo; Águia anda mais uma zona.", "dado": "", "custo_mana": 0}],
             },
         },
     },
@@ -1570,10 +1807,10 @@ ARCHETYPE_FEATURES: dict[str, dict[str, dict]] = {
         "Caçador": {
             "descricao": "Patrulheiro especialista em matar monstros perigosos.",
             "features": {
-                3:  [{"nome": "Presa do Caçador", "descricao": "Escolhe uma das técnicas: Colossal (mais dano em alvos Grandes+), Massa (+atk vs grupos), Furtivo (+atk vs alvos isolados).", "dado": "", "custo_mana": 0}],
-                7:  [{"nome": "Tática Defensiva", "descricao": "Escolhe Esquiva (não há vantagem contra você de criaturas a +1,5m), Coberta (escudo +1 CA contra projéteis) ou Bestial (CA +2 vs uma criatura Grande).", "dado": "", "custo_mana": 0}],
-                11: [{"nome": "Ataque Múltiplo", "descricao": "Escolhe Volley (ataque ranged contra área 3m de raio) ou Tempestade Giratória (corpo-a-corpo contra todos os adjacentes).", "dado": "", "custo_mana": 0}],
-                15: [{"nome": "Defesa Superior do Caçador", "descricao": "Escolhe Evasivo (+1 reação por turno), Inalterável (vantagem em saves de medo) ou Vingança Selvagem (+1d8 dano ao ser atingido).", "dado": "1d8", "custo_mana": 0}],
+                3:  [{"nome": "Presa do Caçador", "descricao": "Escolhe uma técnica: Matador de Colossos (+1d8 por turno contra quem está ferido) ou Destruidor de Hordas (ataque de graça contra outro inimigo na zona do alvo).", "dado": "", "custo_mana": 0}],
+                7:  [{"nome": "Tática Defensiva", "descricao": "Escolhe Escapar da Horda (ataques de oportunidade com desvantagem), Defesa contra Múltiplos Ataques (+4 de CA contra quem acabou de acertar) ou Vontade de Aço (vantagem contra Amedrontado).", "dado": "", "custo_mana": 0}],
+                11: [{"nome": "Ataque Múltiplo", "descricao": "Escolhe Saraivada (um tiro em cada inimigo na zona do alvo) ou Ataque Giratório (um golpe em cada inimigo na sua zona).", "dado": "", "custo_mana": 0}],
+                15: [{"nome": "Defesa Superior do Caçador", "descricao": "Vantagem nas salvaguardas contra Amedrontado.", "dado": "1d8", "custo_mana": 0}],
             },
         },
         "Senhor das Feras": {
@@ -1778,7 +2015,7 @@ ARCHETYPE_FEATURES: dict[str, dict[str, dict]] = {
                 ],
                 9:  [{"nome": "Ladrão Supremo", "descricao": "Vantagem em testes contra armadilhas e portas trancadas.", "dado": "", "custo_mana": 0}],
                 13: [{"nome": "Uso Mágico de Itens", "descricao": "Pode usar itens mágicos como pergaminhos e varinhas mesmo de outras classes.", "dado": "", "custo_mana": 0}],
-                17: [{"nome": "Reflexos do Ladrão", "descricao": "Tem 2 turnos no primeiro round (1 turno de iniciativa real, outro de iniciativa-PROF).", "dado": "", "custo_mana": 0}],
+                17: [{"nome": "Reflexos do Ladrão", "descricao": "Na primeira rodada do combate, joga dois turnos seguidos.", "dado": "", "custo_mana": 0}],
             },
         },
         "Assassino": {
@@ -1842,7 +2079,7 @@ ARCHETYPE_FEATURES: dict[str, dict[str, dict]] = {
                 ],
                 6:  [{"nome": "Conjuração Veloz", "descricao": "Magias de Conjuração de 1 ação viram 1 ação bônus, 1×/descanso curto.", "dado": "", "custo_mana": 0}],
                 10: [{"nome": "Teletransporte Pequeno", "descricao": "Ação bônus: teleporta-se até 9m a um local visível, 1×/turno.", "dado": "", "custo_mana": 0}],
-                14: [{"nome": "Aliado Convocado Aprimorado", "descricao": "Criaturas convocadas por suas magias ganham +CD AC e +AC dano.", "dado": "", "custo_mana": 0}],
+                14: [{"nome": "Aliado Convocado Aprimorado", "descricao": "As criaturas que você invoca chegam com 30 PV temporários.", "dado": "", "custo_mana": 0}],
             },
         },
         "Encantamento": {
@@ -1890,7 +2127,7 @@ ARCHETYPE_FEATURES: dict[str, dict[str, dict]] = {
                 ],
                 6:  [{"nome": "Comando dos Mortos-Vivos", "descricao": "Aprende Animar Mortos. Pode controlar mais esqueletos/zumbis que o normal.", "dado": "", "custo_mana": 0}],
                 10: [{"nome": "Resiliência Insidiosa", "descricao": "Resistência a dano necrótico. Limite máximo de PV não pode ser reduzido.", "dado": "", "custo_mana": 0}],
-                14: [{"nome": "Senhor dos Mortos-Vivos", "descricao": "Esqueletos e zumbis sob seu comando têm +PV e +dano.", "dado": "", "custo_mana": 0}],
+                14: [{"nome": "Senhor dos Mortos-Vivos", "descricao": "Os mortos-vivos que você anima têm mais PV (o seu nível) e mais dano (a sua proficiência).", "dado": "", "custo_mana": 0}],
             },
         },
         "Transmutação": {
@@ -2063,6 +2300,10 @@ def _apply_archetype_features(char: dict, archetype_feature: str) -> list[str]:
             })
             existing.add(name.lower())
             added.append(name)
+    if "Resistência Dracônica" in added:       # +1 PV por nível; os próximos vêm na subida
+        s = char.get("sheet") or {}
+        s["vida_max"] = int(s.get("vida_max", 1) or 1) + nivel
+        s["vida_atual"] = int(s.get("vida_atual", 0) or 0) + nivel
     return added
 
 
@@ -2228,6 +2469,7 @@ def reconcile_character_archetypes(char: dict) -> list[str]:
     for arch_feat in ARCHETYPE_FEATURES.keys():
         if _get_feature_choice(char, arch_feat):
             added.extend(_apply_archetype_features(char, arch_feat))
+    added.extend(_escolhidas.invocacoes_na_ficha(char))
     # Sub-features podem mexer na CA (ex.: Resistência Dracônica). Recalcula
     # se algo foi concedido.
     if added:
@@ -2308,13 +2550,19 @@ CONTROL_SPELL_EFFECTS: dict[str, dict] = {
     "blindness/deafness":    {"condition": "Cego",         "pool": False},
     "blindness deafness":    {"condition": "Cego",         "pool": False},
     "silence":               {"condition": "Silenciado",   "pool": False},
-    "entangle":              {"condition": "Imobilizado",  "pool": False},
+    "entangle":              {"condition": "Contido",      "pool": False},
     # Nível 2–3
-    "web":                   {"condition": "Imobilizado",  "pool": False},
+    "web":                   {"condition": "Contido",      "pool": False},
     "hypnotic pattern":      {"condition": "Incapacitado", "pool": False},
     "fear":                  {"condition": "Amedrontado",  "pool": False},
     "slow":                  {"condition": "Lentidão",     "pool": False},
-    "stinking cloud":        {"condition": "Envenenado",   "pool": False},
+    # Perde a ação do turno (SRD: "spends its action retching"), não fica Envenenado.
+    "stinking cloud":        {"condition": "Enjoado",      "pool": False},
+    "eyebite":               {"condition": "Dormindo",     "pool": False},
+    # Riso Histérico só derrubava; Comando derrubava e o alvo agia assim mesmo.
+    "hideous laughter":      {"condition": "Gargalhando",  "pool": False},
+    "command":               {"condition": "Sob comando",  "pool": False},
+    "reverse gravity":       {"condition": "Levitando",    "pool": False},
     # Encantamento
     "charm person":          {"condition": "Enfeitiçado",  "pool": False},
     "charm monster":         {"condition": "Enfeitiçado",  "pool": False},
@@ -2328,8 +2576,7 @@ CONTROL_SPELL_EFFECTS: dict[str, dict] = {
     "contagion":             {"condition": "Envenenado",   "pool": False},
     # Nível 5+
     "hold person (level 5)": {"condition": "Paralisado",   "pool": False},
-    "wall of force":         {"condition": "Imobilizado",  "pool": False},
-    "feeblemind":            {"condition": "Incapacitado", "pool": False},
+    "wall of force":         {"condition": "Contido",      "pool": False},
     "power word stun":       {"condition": "Atordoado",    "pool": False},
     "power word kill":       {"condition": "Morto",        "pool": False},
 }
@@ -2371,6 +2618,11 @@ def _weapon_attr(weapon_name: str, sheet: dict) -> tuple[str, int]:
         is_finesse = any(f in w for f in FINESSE_WEAPONS)
     str_mod = _modifier(sheet.get("forca", 10))
     dex_mod = _modifier(sheet.get("destreza", 10))
+    # Pacto da Lâmina: a arma do pacto ataca com CAR.
+    if (sheet.get("feature_choices") or {}).get("Bênção do Pacto") == "Pacto da Lâmina":
+        car_mod = _modifier(int(sheet.get("carisma", 10) or 10))
+        if car_mod > (dex_mod if is_ranged else max(str_mod, dex_mod) if is_finesse else str_mod):
+            return "carisma", car_mod
     if is_ranged:
         return "destreza", dex_mod
     if is_finesse:
@@ -2500,6 +2752,8 @@ def efeito_do_dado(hab: dict) -> str:
     _ctrl = _get_control_effect(hab)
     if _ctrl is not None:
         return "pool" if _ctrl.get("pool") else "condicao"
+    if _norm_txt(hab.get("nome", "")) in _SEGUNDA_FOLEGO:
+        return "cura"                      # sem descrição na ficha, ele feria o próprio guerreiro
     texto = f"{hab.get('nome', '')} {hab.get('descricao', '')}"
     tem_dado = bool((hab.get("dado") or "").strip())
     if _is_healing_ability(hab):
@@ -2533,7 +2787,8 @@ def salvaguarda_da_habilidade(hab: dict) -> str:
     """O atributo do teste de resistência desta habilidade, ou ""."""
     srd = _srd(hab)
     if srd is not None:
-        return srd.get("salvaguarda") or ""
+        # Glifo e Símbolo: o teste é de quem dispara a armadilha, depois.
+        return "" if srd.get("nome_srd") in ("Glyph of Warding", "Symbol") else (srd.get("salvaguarda") or "")
     guardada = _norm_txt((hab or {}).get("salvaguarda", "") or "")
     if guardada:
         return _SAVE_PT.get(guardada, guardada)
@@ -2554,7 +2809,8 @@ def salvaguarda_da_habilidade(hab: dict) -> str:
 
 def _rolar_salvaguarda(alvo: dict, atributo: str, cd: int,
                        vantagem: bool = False, desvantagem: bool = False,
-                       contra: str = "") -> tuple[bool, str]:
+                       contra: str = "", poupar_lendaria: bool = False,
+                       sem_cobertura: bool = False) -> tuple[bool, str]:
     """
     O alvo resiste? Mesma conta da salvaguarda de item arremessado, para
     qualquer atributo: d20 + modificador (+ proficiência quando a classe tem
@@ -2567,19 +2823,35 @@ def _rolar_salvaguarda(alvo: dict, atributo: str, cd: int,
     status = (alvo.get("status") or "").lower()
     conds = {_norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c))
              for c in (s.get("condicoes") or [])}
-    if atributo == "destreza" and (conds & set(_FALHA_AUTOMATICA_EM_DES)
-                                   or status in ("inconsciente", "dormindo")):
-        return False, f"falha automática na salvaguarda de DES (CD {cd})"
+    if atributo in ("destreza", "forca") and (conds & set(_FALHA_AUTOMATICA_EM_DES)
+                                              or status in ("inconsciente", "dormindo")):
+        return False, f"falha automática na salvaguarda de {_ATRIBUTO_SIGLA.get(atributo, 'DES')} (CD {cd})"
     mod = _modifier(int(s.get(atributo, 10) or 10))
     classe = (s.get("classe") or "").lower()
     # Alma do Diamante: proficiência em todas as salvaguardas.
+    from rpg import passivas as _pas_s
     if (atributo in CLASS_DATA.get(classe, {}).get("saves", [])
-            or _tem_habilidade(alvo, "alma do diamante", "diamond soul")):
+            or _tem_habilidade(alvo, "alma do diamante", "diamond soul")
+            or (atributo == "sabedoria" and _pas_s.tem(alvo, "mente escorregadia"))):
         mod += int(s.get("proficiencia", 2) or 2)
     # Contido: desvantagem nas salvaguardas de DES.
     if atributo == "destreza" and conds & {"contido", "imobilizado"}:
         desvantagem = True
     notas_extra = []
+    if atributo == "destreza" and "lentidao" in conds:
+        mod -= 2
+        notas_extra.append("Lentidão: -2")
+    if _exaustao(s) >= 3:
+        desvantagem = True
+        notas_extra.append("desvantagem: exaustão")
+    _bonus_pas, _vant_pas, _notas_pas = _pas_s.na_salvaguarda(alvo, atributo, contra)
+    mod += _bonus_pas
+    vantagem = vantagem or _vant_pas
+    notas_extra.extend(_notas_pas)
+    _urso = _escolhidas.urso_ao_lado(alvo)
+    if _urso:
+        vantagem = True
+        notas_extra.append(f"vantagem: totem do Urso de {_urso}")
     _desv_arm_sv = _desvantagem_da_armadura(alvo, atributo)
     if _desv_arm_sv:
         desvantagem = True
@@ -2589,7 +2861,7 @@ def _rolar_salvaguarda(alvo: dict, atributo: str, cd: int,
         notas_extra.append("desvantagem: muito sobrecarregado")
     # Cobertura: +2 (meia) ou +5 (três quartos) nas salvaguardas de DES.
     _cob_sv = _cobertura_de(alvo)
-    if atributo == "destreza" and _COBERTURA.get(_cob_sv):
+    if atributo == "destreza" and _COBERTURA.get(_cob_sv) and not sem_cobertura:
         mod += _COBERTURA[_cob_sv]
         notas_extra.append(f"{_COBERTURA_NOME[_cob_sv]}: +{_COBERTURA[_cob_sv]}")
     from rpg import tracos as _tracos_s
@@ -2633,6 +2905,11 @@ def _rolar_salvaguarda(alvo: dict, atributo: str, cd: int,
     _passou_l, _linha_l = _reacoes_s.lampejo_na_salvaguarda(alvo, mod, cd)
     if _passou_l:
         return True, f"{linha}; {_linha_l}"
+    if _escolhidas.refaz_a_rolagem(alvo):
+        passou, linha2 = _rolar()
+        linha += f"; Assassino Reflexivo, de novo: {linha2}"
+        if passou:
+            return passou, linha
     # Indomável (guerreiro) e Alma do Diamante (monge, 1 ki): refaz a
     # salvaguarda que falhou. O motor usa sozinho, se o jogador não desligou.
     if (_tem_habilidade(alvo, "indomavel", "indomitable") and reacao_automatica(alvo, "indomavel")
@@ -2653,7 +2930,8 @@ def _rolar_salvaguarda(alvo: dict, atributo: str, cd: int,
         return passou2, f"{linha}; Alma do Diamante (1 ki), de novo: {linha2}"
     # Resistência Lendária: o chefe troca a falha por sucesso, enquanto houver uso.
     _rl = s.get("resistencia_lendaria") if isinstance(s.get("resistencia_lendaria"), dict) else None
-    if _rl and int(_rl.get("restantes", 0) or 0) > 0 and not memory.is_party_member(alvo):
+    if (_rl and int(_rl.get("restantes", 0) or 0) > 0 and not memory.is_party_member(alvo)
+            and not poupar_lendaria):
         _rl["restantes"] = int(_rl["restantes"]) - 1
         _log_combat_event("legendary_resistance", alvo.get("name", ""), "",
                           msg=f"{alvo.get('name')} usa Resistência Lendária")
@@ -2687,6 +2965,9 @@ def _imune_a_condicao(char: dict | None, condicao: str) -> bool:
     for hab, conds in _IMUNIDADES_DE_CLASSE.items():
         if c in conds and _tem_habilidade(char, hab):
             return True
+    from rpg import passivas
+    if passivas.imune_a(char, c):
+        return True
     for e in _efeitos_de(char):
         if c in {_norm_txt(x) for x in e.get("imune_condicoes") or []}:
             return True
@@ -2846,7 +3127,8 @@ def _alvos_em_area(char_name: str, hab: dict, target_name: str) -> tuple[str, li
     if not _zonas_ativas():
         return "", _alvos_sem_zonas(char_name, hab, target_name)
     so_adversarios = alvos_da_habilidade(hab) in ("hostis", "escolha")
-    if origem_da_area(hab) == "self":
+    from rpg import resolucao
+    if origem_da_area(hab) == "self" and not (target_name and resolucao.area_que_se_aponta(hab)):
         zona = _zona_de(char_name)
     else:
         primeiro = _fichas.primeiro_nome(target_name)
@@ -2871,7 +3153,7 @@ def _alvos_em_area(char_name: str, hab: dict, target_name: str) -> tuple[str, li
             continue
         if int((alvo.get("sheet") or {}).get("vida_atual", 0) or 0) <= 0:
             continue
-        if _zona_de(nome) != zona:
+        if _zona_de(nome) != zona or _condicao_com(alvo, "untargetable"):
             continue
         if (so_adversarios and lado_de_quem_conjura is not None
                 and memory.luta_com_o_grupo(alvo) == lado_de_quem_conjura):
@@ -3037,6 +3319,15 @@ _USOS_POR_DESCANSO = {
     "toque purificador":   ("longo", lambda n, s: max(1, _mod_da_ficha(s, "carisma"))),
     "corpo curativo":      ("longo", lambda n, s: 1),
     "indomavel":           ("longo", lambda n, s: 3 if n >= 17 else (2 if n >= 13 else 1)),
+    # As de rpg/passivas.py.
+    "sobrecarga":          ("longo", lambda n, s: 1),
+    "recuperacao arcana":  ("longo", lambda n, s: 1),
+    "recuperacao natural": ("longo", lambda n, s: 1),
+    "mares do caos":       ("longo", lambda n, s: 1),
+    "colera temporal":     ("longo", lambda n, s: max(1, _mod_da_ficha(s, "sabedoria"))),
+    "sentido divino":      ("longo", lambda n, s: max(1, 1 + _mod_da_ficha(s, "carisma"))),
+    "campeao da natureza": ("longo", lambda n, s: 1),
+    "hurl through hell":   ("longo", lambda n, s: 1),
     "bandeira de aviso":   ("longo", lambda n, s: max(1, _mod_da_ficha(s, "sabedoria"))),
     "eu ilusorio":         ("curto", lambda n, s: 1),
     # O unicórnio do Conjurar Celestial: três curas por invocação.
@@ -3067,6 +3358,8 @@ def _chave_de_uso(nome: str) -> str:
         return "canalizar divindade"
     if n in _USOS_POR_DESCANSO:
         return n
+    if n in _SEGUNDA_FOLEGO:
+        return "segunda folego"            # "Segundo Fôlego" não tinha limite de usos
     from rpg import resolucao
     chave, acao = resolucao.acao_de_classe(nome)
     if acao:
@@ -3119,6 +3412,8 @@ def _gastar_uso(char: dict, nome: str, quantos: int = 1) -> None:
     chave = _chave_de_uso(nome)
     if not chave:
         return
+    if chave == "forma selvagem" and _tem_habilidade(char, "arquidruida", "archdruid"):
+        return                              # druida 20: sem limite
     restam = usos_restantes(char, nome)
     char.setdefault("sheet", {}).setdefault("usos", {})[chave] = max(0, (restam or 0) - quantos)
 
@@ -3137,6 +3432,9 @@ def restaurar_usos(char: dict, descanso: str) -> list[str]:
     voltaram = []
     for chave in list(usos):
         quando = (_USOS_POR_DESCANSO.get(chave) or ("longo", None))[0]
+        # Fonte de Inspiração (bardo 5): a Inspiração volta também no curto.
+        if chave == "inspiracao de bardo" and int(s.get("nivel", 1) or 1) >= 5:
+            quando = "curto"
         if descanso == "longo" or quando == "curto":
             if usos.pop(chave, None) is not None:
                 voltaram.append(chave)
@@ -3166,6 +3464,8 @@ def dado_efetivo(hab: dict, char: dict | None = None) -> str:
     guardado = (hab.get("dado") or "").strip()
     if guardado:
         return guardado
+    if _norm_txt(hab.get("nome", "")) in _SEGUNDA_FOLEGO:
+        return "1d10"
     _ctrl = _get_control_effect(hab)
     if _ctrl is not None:
         # Pool tem o seu tamanho na tabela; condição pura não rola nada.
@@ -3238,7 +3538,7 @@ def _armadura_na_tabela(nome: str) -> dict | None:
 #   attack_advantage     → atacante rola com vantagem
 #   defense_disadvantage → defensores rolam com vantagem contra este alvo
 #                          (i.e. ataques CONTRA ele ganham vantagem)
-#   auto_crit            → qualquer ataque corpo-a-corpo acerta automaticamente como crítico
+#   auto_crit            → o ACERTO de perto é crítico (o ataque ainda precisa acertar)
 #   check_disadvantage   → testes de atributo rolam com desvantagem
 
 # ── Tradução PT→EN para busca de condições no Open5e ─────────────────────────
@@ -3255,7 +3555,9 @@ CONDITION_PT_TO_EN: dict[str, str] = {
     "petrificado": "petrified",
     "envenenado":  "poisoned",
     "caído":       "prone",
-    "amedrontado": "restrained",
+    "amedrontado": "frightened",
+    "contido":     "restrained",
+    "imobilizado": "restrained",
     "atordoado":   "stunned",
     "inconsciente":"unconscious",
 }
@@ -3273,7 +3575,9 @@ CONDITION_PT_TO_EN: dict[str, str] = {
 CONDITION_EFFECTS: dict[str, dict] = {
     "cego":        {"attack_disadvantage": True, "defense_disadvantage": True},
     "envenenado":  {"attack_disadvantage": True, "check_disadvantage": True},
-    "amedrontado": {"attack_disadvantage": True},
+    "amedrontado": {"attack_disadvantage": True, "check_disadvantage": True},
+    # Caído: vantagem para quem ataca de perto, DESVANTAGEM para quem atira
+    # (_vantagens_de_condicao). Levantar-se gasta o movimento do turno.
     "caído":       {"attack_disadvantage": True, "defense_disadvantage": True},
     # Ataques contra o paralisado têm vantagem (faltava) e ele não age.
     "paralisado":  {"attack_disadvantage": True, "defense_disadvantage": True, "auto_crit": True,
@@ -3291,7 +3595,8 @@ CONDITION_EFFECTS: dict[str, dict] = {
     # Emboscada: no primeiro turno não age, não se move e não reage.
     "surpreso":    {"no_actions": True, "no_movement": True},
     "incapacitado":{"attack_disadvantage": True, "no_actions": True},
-    "petrificado": {"attack_disadvantage": True, "defense_disadvantage": True, "auto_crit": True,
+    # Petrificado: não é crítico automático, e resiste a todo dano (rpg/passivas.py).
+    "petrificado": {"attack_disadvantage": True, "defense_disadvantage": True,
                     "no_actions": True, "no_movement": True},
     "surdo":       {},
     "assustado":   {"attack_disadvantage": True, "check_disadvantage": True},
@@ -3304,8 +3609,24 @@ CONDITION_EFFECTS: dict[str, dict] = {
     # "contido" é o nome do SRD em português (Teia, Constrição); o motor só
     # conhecia "imobilizado".
     "contido":     {"attack_disadvantage": True, "defense_disadvantage": True, "no_movement": True},
+    # Sono e o status "dormindo": como o inconsciente, até acordar (dano, ou
+    # um aliado que gasta a ação em Acordar).
+    "dormindo":    {"attack_disadvantage": True, "defense_disadvantage": True, "auto_crit": True,
+                    "no_actions": True, "no_movement": True},
+    # Riso Histérico e Comando: caem junto (derrubar_junto) e não agem.
+    "gargalhando": {"no_actions": True, "no_movement": True},
+    "sob comando": {"no_actions": True, "no_movement": True},
+    # Névoa Fétida: perde a ação do turno, mas ainda pode andar.
+    "adoentado":   {"attack_disadvantage": True, "check_disadvantage": True},
+    "enjoado":     {"no_actions": True},
+    # Enfraquecer o Intelecto: não conjura nem se comunica.
+    "mente quebrada": {"sem_magia": True, "check_disadvantage": True},
+    # O fim da Velocidade: um turno sem agir nem andar.
+    "letárgico":   {"no_actions": True, "no_movement": True},
     "aprisionado": {"no_movement": True},
-    "lentidão":    {"attack_disadvantage": True},
+    # Lentidão (SRD): -2 de CA e em DES, sem reação, um ataque só, e ação OU
+    # ação bônus — não é desvantagem no ataque.
+    "lentidão":    {"lento": True},
     "silenciado":  {},
     # Rogar Maldição: desvantagem nos ataques contra quem amaldiçoou (attack_roll).
     "amaldiçoado": {},
@@ -3354,6 +3675,7 @@ def _parse_dice(formula: str) -> tuple[int, int, int]:
     '2d6'    → (2, 6, 0)
     '1d12+3' → (1, 12, 3)
     '2d8-1'  → (2, 8, -1)
+    '70'     → (0, 0, 70)   valor fixo
     Fallback para (1, 6, 0) em caso de erro.
     """
     try:
@@ -3374,6 +3696,10 @@ def _parse_dice(formula: str) -> tuple[int, int, int]:
             n     = int(n_str) if n_str else 1
             s     = int(sides_str)
             return max(1, n), max(2, s), bonus
+        # Valor fixo: Cura Completa (70), Guardião da Fé (20). Caíam no 1d6 do
+        # erro, e a magia de 6º círculo curava 4.
+        if f.isdigit():
+            return 0, 0, int(f)
         return 1, 6, 0
     except (ValueError, IndexError, AttributeError):
         return 1, 6, 0
@@ -3687,12 +4013,28 @@ def _break_concentration(char: dict, motivo: str = "") -> str:
     _log_combat_event("concentration_break", char.get("name", ""), "",
                       msg=f"{char.get('name','')} perdeu a concentração em {magia}{sufixo}")
     from rpg import criaturas
-    sumiram = criaturas.limpar()
+    sumiram = criaturas.limpar() + _letargia_da_velocidade(memory.char_key(char.get("name", "")))
     return (f"{char.get('name','')} PERDEU a concentração em {magia}{sufixo}!"
             + (" " + " ".join(sumiram) if sumiram else ""))
 
 
-def _start_concentration(char: dict, magia: str) -> str:
+def _letargia_da_velocidade(chave: str) -> list[str]:
+    """Quem estava sob a Velocidade de `chave` perde o próximo turno (SRD)."""
+    linhas = []
+    for ch in (memory.campaign.get("characters") or {}).values():
+        s = (ch or {}).get("sheet") or {} if isinstance(ch, dict) else {}
+        for e in list(s.get("efeitos") or []):
+            if isinstance(e, dict) and e.get("letargia") and e.get("concentracao_de") == chave:
+                s["efeitos"] = [x for x in s["efeitos"] if x is not e]
+                if int(s.get("vida_atual", 0) or 0) > 0 and _em_combate():
+                    cs = memory.campaign.get("combat_state") or {}
+                    s.setdefault("condicoes", []).append(
+                        {"nome": "Letárgico", "duracao": 1, "token_aplicacao": cs.get("turn_token", 0)})
+                    linhas.append(f"{ch.get('name')} sente o fim da Velocidade: Letárgico, perde o próximo turno.")
+    return linhas
+
+
+def _start_concentration(char: dict, magia: str, circulo: int = 0) -> str:
     """
     Passa a concentrar numa magia. Em 5e só se concentra numa por vez — a
     anterior cai. Antes disto, um clérigo mantinha Bênção, Escudo da Fé e
@@ -3705,7 +4047,11 @@ def _start_concentration(char: dict, magia: str) -> str:
         nota = (f"\n   {char.get('name','')} solta a concentração em "
                 f"{atual['magia']} para conjurar {magia}.")
     cs = memory.campaign.get("combat_state", {}) or {}
+    if atual:
+        nota += "".join("\n   " + x for x in _letargia_da_velocidade(memory.char_key(char.get("name", ""))))
     sheet["concentracao"] = {"magia": magia, "rodada": int(cs.get("round", 1) or 1)}
+    if circulo:
+        sheet["concentracao"]["circulo"] = circulo      # repetir o Relâmpago usa o mesmo dado
     if nota:
         from rpg import criaturas
         sumiram = criaturas.limpar()
@@ -3728,29 +4074,45 @@ def _concentration_save(char: dict, dano: int) -> str:
         return ""
     magia = sheet["concentracao"].get("magia", "magia")
     dc    = max(10, dano // 2)
-    mod   = _modifier(sheet.get("constituicao", 10))
-    # Exaustão 3+: desvantagem em testes de resistência. Este é o único save
-    # que o MOTOR rola (os demais chegam com o d20 já rolado pelo jogador),
-    # então é o único em que dá para cobrar a regra em vez de só avisar.
-    exausto = _exaustao(sheet) >= 3
-    d20, log_d20 = _roll_d20_with_adv(False, exausto)
-    total = d20 + mod
-    sinal = "+" if mod >= 0 else ""
-    marca = " (desvantagem: exaustão)" if exausto else ""
-
-    if total >= dc:
-        return (f"Concentração ({magia}): {log_d20}{sinal}{mod} = {total} "
-                f"vs CD {dc}{marca} → mantida")
+    # A salvaguarda de CON inteira: proficiência do feiticeiro, Bênção, itens,
+    # Aura de Proteção, exaustão. Antes entrava só o modificador, e o
+    # feiticeiro perdia a magia com o bônus de quem não é proficiente.
+    mente = "Eldritch Mind" in (_get_feature_choice(char, "Invocações Sobrenaturais") or [])
+    passou, linha = _rolar_salvaguarda(char, "constituicao", dc, vantagem=mente, poupar_lendaria=True)
+    if passou:
+        return f"Concentração ({magia}): {linha} → mantida"
     quebra = _break_concentration(char, f"falhou no teste CD {dc}")
-    return (f"Concentração ({magia}): {log_d20}{sinal}{mod} = {total} "
-            f"vs CD {dc}{marca} → FALHOU\n   {quebra}")
+    return f"Concentração ({magia}): {linha} → FALHOU\n   {quebra}"
+
+
+# Quem não pode agir não se concentra (SRD: a concentração acaba quando você
+# fica incapacitado). O Surpreso, a Forma Gasosa e o Labirinto não contam.
+_TIRAM_A_CONCENTRACAO = {"paralisado", "atordoado", "inconsciente", "petrificado", "incapacitado",
+                         "dormindo", "banido", "objeto"}
+
+
+def _soltar_concentracao_dos_incapazes() -> list[str]:
+    """Derruba a concentração de quem ficou incapacitado. Devolve as linhas."""
+    linhas = []
+    for ch in (memory.campaign.get("characters") or {}).values():
+        if not isinstance(ch, dict) or not (ch.get("sheet") or {}).get("concentracao"):
+            continue
+        motivo = next((c.get("nome", "") if isinstance(c, dict) else str(c) for c in _get_conditions(ch)
+                       if _norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c))
+                       in _TIRAM_A_CONCENTRACAO), "")
+        if not motivo and (ch.get("status") or "").lower() in ("dormindo", "inconsciente", "morto"):
+            motivo = ch["status"]
+        if motivo:
+            linhas.append(_break_concentration(ch, f"está {motivo}"))
+    return linhas
 
 
 # ── Aplicação de dano — caminho único de todo dano do jogo ─────────────────
 
 def _apply_damage(target: dict, amount: int = 0, damage_type: str = "",
                   source_name: str = "", arma_magica: bool = False,
-                  components: list | None = None, critico: bool = False) -> dict:
+                  components: list | None = None, critico: bool = False,
+                  _vinculo: bool = False) -> dict:
     """
     Aplica dano a um alvo na ordem do 5e e devolve o que aconteceu.
 
@@ -3772,8 +4134,10 @@ def _apply_damage(target: dict, amount: int = 0, damage_type: str = "",
     if components is None:
         components = [(int(amount or 0), damage_type)]
 
+    from rpg import passivas as _pas_d
     bruto = 0
     dano  = 0
+    fisico = 0
     tipo  = _norm_damage_type(damage_type) if damage_type else ""
     for valor, tipo_comp in components:
         parcela_bruta = max(0, int(valor or 0))
@@ -3804,11 +4168,25 @@ def _apply_damage(target: dict, amount: int = 0, damage_type: str = "",
             if len(components) > 1:
                 nota_tipo += f" ({parcela_bruta} de dano {canon or 'sem tipo'})"
             notas.append(nota_tipo)
+        # As características do alvo (e o Petrificado). Duas resistências ao
+        # mesmo dano não se somam (SRD).
+        _f_pas, _nota_pas = _pas_d.fator_de_dano(target, canon, arma_magica)
+        if _f_pas < 1.0 and mult > _f_pas:
+            mult = 1.0 if mult == 2.0 and _f_pas == 0.5 else _f_pas
+            notas.append(_nota_pas)
         parcela = int(parcela_bruta * mult) if mult != 1.0 else parcela_bruta
         # Resistência nunca zera um golpe que acertou; só imunidade zera.
         if mult > 0:
             parcela = max(1, parcela)
         dano += parcela
+        if canon in ("bludgeoning", "piercing", "slashing"):
+            fisico += parcela
+
+    _corte_b, _nota_b = _pas_d.resistencia_brutal(target, fisico)
+    if _corte_b:
+        dano -= _corte_b
+        notas.append(_nota_b)
+    dano_sofrido = dano          # o que conta para a concentração, com os PV temporários
 
     # PV temporários absorvem primeiro e não voltam.
     temp = _temp_hp(sheet)
@@ -3834,6 +4212,12 @@ def _apply_damage(target: dict, amount: int = 0, damage_type: str = "",
             notas.append(f"{_guarda_m.get('nome', 'Proteção contra a Morte')}: {target.get('name')} fica com 1 PV "
                          f"(a magia acaba)")
 
+    if hp_depois == 0 and hp_antes > 0 and not sheet.get("_forma_selvagem"):
+        _furia_i = _pas_d.furia_implacavel(target)
+        if _furia_i:
+            sheet["vida_atual"] = hp_depois = 1
+            notas.append(_furia_i)
+
     # Fortitude Morta-Viva (zumbi): CON contra 5 + dano, e fica com 1 PV.
     if hp_depois == 0 and hp_antes > 0 and not sheet.get("_forma_selvagem"):
         from rpg import tracos as _tracos_d
@@ -3849,17 +4233,52 @@ def _apply_damage(target: dict, amount: int = 0, damage_type: str = "",
         notas.append(criaturas.quando_a_fera_cai(target, max(0, dano - hp_antes)))
         hp_depois = int(sheet.get("vida_atual", 0) or 0)
 
+    # Dano maciço: o que sobrou depois dos 0 PV chega ao máximo de vida — morte
+    # na hora (_mark_at_zero_hp). E quem já estava a 0 sofre no teste de morte.
+    sheet.pop("_morte_macica", None)
+    if hp_depois == 0 and memory.is_party_member(target) and not sheet.get("_forma_selvagem"):
+        if hp_antes > 0 and dano - hp_antes >= int(sheet.get("vida_max", 0) or 0) > 0:
+            sheet["_morte_macica"] = True
+            notas.append(f"Dano maciço: sobraram {dano - hp_antes} depois dos 0 PV")
+        elif hp_antes <= 0 and dano > 0:
+            _nota_z = _golpe_em_quem_caiu(target, dano, critico, source_name)
+            if _nota_z:
+                notas.append(_nota_z)
+
+    # Quem dorme acorda ao se ferir — por golpe, magia ou queda. Só o ataque
+    # com arma acordava. O Padrão Hipnótico também acaba com dano.
+    if dano_sofrido > 0 and hp_depois > 0:
+        if (target.get("status") or "").lower() == "dormindo":
+            _wake_sleeper(target)
+            notas.append(f"{target.get('name')} acordou com o golpe!")
+            _log_combat_event("wake", source_name, target.get("name", ""),
+                              msg=f"{target.get('name')} acordou ao sofrer dano")
+        _com_dano = [c for c in sheet.get("condicoes") or [] if isinstance(c, dict) and c.get("acaba_com_dano")]
+        if _com_dano:
+            sheet["condicoes"] = [c for c in sheet["condicoes"] if not any(c is x for x in _com_dano)]
+            notas.append(f"{target.get('name')} se livra de "
+                         f"{', '.join(c.get('nome', '') for c in _com_dano)} ao se ferir")
+
+        for _c_r in [c for c in sheet.get("condicoes") or []
+                     if isinstance(c, dict) and (c.get("salvaguarda_fim") or {}).get("com_dano")]:
+            _sv_r = _c_r["salvaguarda_fim"]
+            _ok_r, _l_r = _rolar_salvaguarda(target, _sv_r["atributo"], int(_sv_r["cd"]), vantagem=True)
+            if _ok_r:
+                sheet["condicoes"] = [c for c in sheet["condicoes"] if c is not _c_r]
+                notas.append(f"{target.get('name')} se livra de {_c_r.get('nome', '')} ao se ferir ({_l_r})")
+
     # Vínculo Protetor: quem conjurou leva o mesmo dano (sem resistência).
-    if dano > 0:
+    if dano > 0 and not _vinculo:
         for _e in _efeitos(sheet):
             _guarda = memory.campaign.get("characters", {}).get(_e.get("vinculo") or "")
             if _guarda and _guarda is not target and (_guarda.get("sheet") or {}).get("vida_atual", 0):
-                _gs = _guarda["sheet"]
-                _antes_g = int(_gs.get("vida_atual", 0) or 0)
-                _gs["vida_atual"] = max(0, _antes_g - dano)
-                notas.append(f"Vínculo Protetor: {_guarda.get('name')} leva {dano} "
-                             f"({_antes_g} → {_gs['vida_atual']})")
-                if _gs["vida_atual"] == 0:
+                # Pelo caminho de todo dano: testa a concentração de quem
+                # protege, gasta os PV temporários e respeita quem cai.
+                _res_g = _apply_damage(_guarda, dano, "", source_name="Vínculo Protetor", _vinculo=True)
+                notas.append(f"Vínculo Protetor: {_guarda.get('name')} leva {_res_g['dano']} "
+                             f"({_res_g['hp_antes']} → {_res_g['hp_depois']})")
+                notas.extend(_res_g["notas"])
+                if _res_g["hp_depois"] == 0 and _res_g["hp_antes"] > 0:
                     notas.append(_mark_at_zero_hp(_guarda, "Vínculo Protetor").strip())
 
     # O enfeitiçado ferido por quem o enfeitiçou (ou pelo lado dele): o
@@ -3870,14 +4289,15 @@ def _apply_damage(target: dict, amount: int = 0, damage_type: str = "",
         if quebrou:
             notas.append(quebrou)
 
-    # Concentração: só testa se realmente perdeu PV reais.
-    if dano > 0 and sheet.get("concentracao"):
+    # Concentração: todo dano sofrido pede o teste, mesmo o que os PV
+    # temporários seguraram (SRD).
+    if dano_sofrido > 0 and sheet.get("concentracao"):
         if hp_depois == 0:
             quebra = _break_concentration(target, "caiu a 0 PV")
             if quebra:
                 notas.append(quebra)
         else:
-            nota_conc = _concentration_save(target, dano)
+            nota_conc = _concentration_save(target, dano_sofrido)
             if nota_conc:
                 notas.append(nota_conc)
 
@@ -3986,7 +4406,7 @@ def _areas_sobre(nome: str) -> list[dict]:
         return []
     chave = memory.char_key(nome or "")
     return [e for e in cs.get("efeitos_de_zona") or []
-            if isinstance(e, dict) and e.get("criatura") == chave
+            if isinstance(e, dict) and (e.get("criatura") == chave or chave in (e.get("criaturas") or []))
             and not (e.get("concentracao_de") and not _concentracao_segue(e))]
 
 
@@ -4056,11 +4476,43 @@ def _visao_no_escuro(ch: dict | None) -> int:
     return dos_itens
 
 
+def _ve_no_escuro_magico(ch: dict | None) -> bool:
+    """Devil's Sight e Visão da Verdade atravessam até a magia Escuridão."""
+    return bool(ch) and ("Devil's Sight" in (_get_feature_choice(ch, "Invocações Sobrenaturais") or [])
+                         or any(e.get("ve_no_escuro_magico") for e in _efeitos_de(ch)))
+
+
+def _sem_ver_pela_area(quem: dict | None, alvo: dict | None) -> tuple[str, bool, bool]:
+    """
+    (nome da área, `alvo` não vê `quem`, `quem` não vê `alvo`) quando uma
+    Escuridão ou Névoa cobre um dos dois; ("", False, False) sem área. Quem vê
+    na Escuridão ataca com vantagem quem não vê; na névoa ninguém enxerga.
+    """
+    areas = [e for c in (quem, alvo) if c for e in _areas_sobre(c.get("name", ""))
+             if e.get("tipo") in ("escuridao", "nevoa") or e.get("encobre")]
+    if not areas:
+        return "", False, False
+    so_escuro = all(e.get("tipo") == "escuridao" for e in areas)
+    return (areas[0].get("nome", "Escuridão"),
+            not (so_escuro and _ve_no_escuro_magico(alvo)), not (so_escuro and _ve_no_escuro_magico(quem)))
+
+
+def _nota_da_area(nome: str, quem: dict, alvo: dict, vant: bool, desv: bool) -> str:
+    if vant and desv:
+        return f"{nome}: ninguém vê ninguém — vantagem e desvantagem se anulam"
+    if vant:
+        return f"{nome}: só {quem.get('name')} enxerga — vantagem"
+    return f"{nome}: só {alvo.get('name')} enxerga — desvantagem" if desv else f"{nome}: os dois enxergam"
+
+
 def _ve_no_escuro(obs: dict | None, alvo: dict | None) -> bool:
     """`obs` enxerga `alvo` com a luz que há onde o alvo está? (A Escuridão mágica é à parte.)"""
     if not obs or not alvo:
         return True
-    if _luz_no_lugar(alvo.get("name", "")) != "escuridao":
+    if _luz_no_lugar(alvo.get("name", "")) != "escuridao" or _ve_no_escuro_magico(obs):
+        return True
+    from rpg import passivas
+    if passivas.tem(obs, "visao as cegas") and not _distancia(obs.get("name", ""), alvo.get("name", "")):
         return True
     return _visao_no_escuro(obs) > 0
 
@@ -4102,6 +4554,7 @@ _MATERIAIS = (
     ("diamond", ("diamante", "diamond")), ("black pearl", ("perola negra", "black pearl")),
     ("pearl", ("perola", "pearl")), ("ruby", ("rubi", "ruby")), ("sapphire", ("safira", "sapphire")),
     ("emerald", ("esmeralda", "emerald")), ("jacinth", ("jacinto", "jacinth")), ("agate", ("agata", "agate")),
+    ("onyx", ("onix", "onyx")), ("ointment", ("unguento", "pomada", "ointment")),
     ("jade", ("jade",)), ("gold dust", ("po de ouro", "ouro em po", "gold dust")),
     ("platinum", ("platina", "platinum")), ("ink", ("tinta", "ink")), ("incense", ("incenso", "incense")),
     ("holy water", ("agua benta", "holy water")), ("silver", ("prata", "silver")),
@@ -4121,7 +4574,9 @@ def componente_caro(hab: dict) -> dict | None:
     m = _r._magia_srd(hab) or {}
     texto = m.get("material") or ""
     achado = (re.search(r"worth (?:at least )?([\d,]+) ?gp", texto, re.I)
-              or re.search(r"([\d,]+) ?gp worth", texto, re.I))
+              or re.search(r"([\d,]+) ?gp worth", texto, re.I)
+              # "one 150 gp black onyx stone", "that costs 25gp", "gems with 50 gp"
+              or re.search(r"([\d,]+) ?gp", texto, re.I))
     if not achado:
         return None
     t = texto.lower()
@@ -4151,7 +4606,7 @@ def _item_do_componente(char: dict, comp: dict) -> dict | None:
 def _zona_obscurecida(nome: str) -> str:
     """O nome da magia que cega a área de `nome` (Escuridão, Névoa), ou ''."""
     for e in _areas_sobre(nome):
-        if e.get("tipo") in ("escuridao", "nevoa"):
+        if e.get("tipo") in ("escuridao", "nevoa") or e.get("encobre"):
             return e.get("nome", "Escuridão")
     return ""
 
@@ -4200,7 +4655,7 @@ def _distancia(a: str, b: str) -> int | None:
     uma penalidade a partir de dado que não tem.
     """
     zonas = _zonas()
-    if len(zonas) < 2:
+    if len(zonas) < 2 or not (memory.campaign.get("combat_state") or {}).get("is_active"):
         return None
     za, zb = _zona_de(a), _zona_de(b)
     if za not in zonas or zb not in zonas:
@@ -4557,6 +5012,9 @@ def move_combatant(name: str, zone: str, dash: bool = False,
     _soltos = _manobras.soltar_quem_agarrou(nome_real)
     if _soltos:
         oportunidade += "\n   " + "; ".join(_soltos) + "."
+    from rpg import sustentadas as _sust_mv
+    for _l_a in _sust_mv.ao_mudar_de_zona(ch, origem):
+        oportunidade += f"\n   {_l_a}"
     verbo = "dispara" if dash else "avança"
     _log_combat_event("move", nome_real, "",
                       msg=f"{nome_real} move-se de {origem} para {destino}",
@@ -5016,6 +5474,10 @@ def _reaction_available(char: dict) -> bool:
     if any(_norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c)) == "surpreso"
            for c in sheet.get("condicoes") or []):
         return False
+    # Incapacitado não reage; o Lento também não (SRD).
+    if (_impedido_de_agir(char) or _condicao_com(char, "lento")
+            or any(e.get("sem_reacao") for e in _efeitos_de(char))):
+        return False
     cs    = memory.campaign.get("combat_state", {}) or {}
     rodada_atual = int(cs.get("round", 1) or 1)
     usada = sheet.get("reacao_rodada")
@@ -5096,6 +5558,7 @@ def _provoke_opportunity_attacks(leaving_name: str, motivo: str = "fugir") -> st
             weapon           = _melee_weapon_of(oponente),
             damage_dice_sides= 6,
             damage_dice_count= 1,
+            disadvantage     = bool(_escolhidas.foge_da_oportunidade(saindo)),
             end_turn         = False,
             _skip_turn_check = True,
         ).replace(_BONUS_ACTION_HINT, "")
@@ -5139,6 +5602,8 @@ def _condicao_vale(c, char: dict) -> bool:
         return True
     if c.get("ate_hora") is not None and _agora_em_horas() >= int(c["ate_hora"]):
         return False
+    if c.get("ate_min") is not None and minutos_do_mundo() >= int(c["ate_min"]):
+        return False
     if c.get("concentracao_de"):
         conj = memory.campaign.get("characters", {}).get(c["concentracao_de"]) or {}
         atual = ((conj.get("sheet") or {}).get("concentracao") or {})
@@ -5166,7 +5631,38 @@ def _get_conditions(char: dict) -> list[dict]:
     return (char.get("sheet") or {}).get("condicoes") or []
 
 
-def _condicao_na_tela(nome: str, duracao) -> dict:
+def _prazo_da_condicao(c: dict) -> str:
+    """Quando acaba uma condição sem conta de turnos: a tela dizia "até ser curada" para todas."""
+    if c.get("ate_hora") is not None:
+        falta = max(1, int(c["ate_hora"]) - _agora_em_horas())
+        return f"mais {falta} hora{'s' if falta > 1 else ''}"
+    chars = memory.campaign.get("characters") or {}
+    partes = []
+    sv = c.get("salvaguarda_fim") or {}
+    if sv:
+        sigla = _ATRIBUTO_SIGLA.get(sv.get("atributo", ""), str(sv.get("atributo", ""))[:3].upper())
+        partes.append(f"até passar em {sigla} (CD {sv.get('cd')}) no fim do turno")
+    if c.get("concentracao_de"):
+        quem = (chars.get(c["concentracao_de"]) or {}).get("name", "quem conjurou")
+        partes.append(f"{'ou ' if partes else ''}enquanto {quem} se concentrar")
+    for campo, quando in (("ate_turno_de", "começo"), ("ate_fim_turno_de", "fim")):
+        if c.get(campo):
+            quem = (chars.get(c[campo]) or {}).get("name", "")
+            partes.append(f"até o {quando} do próximo turno" + (f" de {quem}" if quem else ""))
+    if c.get("ate_descanso"):
+        partes.append("até um descanso longo")
+    if not partes and c.get("ate_min") is not None:
+        falta = max(1, int(c["ate_min"]) - minutos_do_mundo())
+        partes.append(f"mais {falta} minuto{'s' if falta > 1 else ''}" if falta < 60
+                      else f"mais {falta // 60} hora{'s' if falta >= 120 else ''}")
+    if not partes and _norm_txt(c.get("nome", "")) == "caido":
+        partes.append("até se levantar")
+    if c.get("acaba_com_dano") or _norm_txt(c.get("nome", "")) == "dormindo":
+        partes.append(("ou " if partes else "") + "até se ferir ou ser acordado")
+    return ", ".join(partes)
+
+
+def _condicao_na_tela(nome: str, duracao, c: dict | None = None) -> dict:
     """A condição como as telas mostram: o que ela faz e quando passa. "10
     turnos" não dizia nada a quem não está na luta."""
     from rpg import resolucao as _r
@@ -5175,7 +5671,7 @@ def _condicao_na_tela(nome: str, duracao) -> dict:
     except (TypeError, ValueError):
         duracao = 0
     if not duracao:
-        prazo = "até ser curada"
+        prazo = _prazo_da_condicao(c or {"nome": nome}) or "até ser curada"
     elif (memory.campaign.get("combat_state") or {}).get("is_active"):
         prazo = f"mais {duracao} turno{'s' if duracao > 1 else ''}"
     elif duracao < 600:
@@ -5185,7 +5681,7 @@ def _condicao_na_tela(nome: str, duracao) -> dict:
         horas = (duracao + 599) // 600
         prazo = f"cerca de {horas} hora{'s' if horas > 1 else ''}"
     return {"nome": nome, "duracao": duracao, "prazo": prazo,
-            "faz": _r.TEXTO_DA_CONDICAO.get(str(nome).lower(), "")}
+            "faz": _r.texto_da_condicao(nome)}
 
 
 def _condicao_com(char: dict, chave: str) -> str:
@@ -5202,9 +5698,16 @@ def _invisivel(char: dict) -> bool:
                for c in _get_conditions(char))
 
 
-def _ve_invisivel(char: dict) -> bool:
-    """Ver o Invisível (e Visão da Verdade): enxerga o invisível."""
-    return any(e.get("ver_invisivel") for e in _efeitos_de(char))
+def _ve_invisivel(char: dict, alvo: dict | None = None) -> bool:
+    """
+    Ver o Invisível (e Visão da Verdade): enxerga o invisível. A Visão às
+    Cegas do ladino percebe `alvo` se ele está na mesma zona.
+    """
+    if any(e.get("ver_invisivel") for e in _efeitos_de(char)):
+        return True
+    from rpg import passivas
+    return bool(alvo and passivas.tem(char, "visao as cegas")
+                and not _distancia(char.get("name", ""), alvo.get("name", "")))
 
 
 def _impedido_de_agir(char: dict) -> str:
@@ -5216,25 +5719,64 @@ def _impedido_de_agir(char: dict) -> str:
 # ao passar (SRD). Sem isto, Imobilizar Pessoa prendia até a luta acabar.
 _REPETE_SALVAGUARDA = {"Hold Person", "Hold Monster", "Tasha's Hideous Laughter",
                        "Hideous Laughter", "Confusion", "Blindness/Deafness", "Slow",
-                       "Fear", "Phantasmal Killer", "Flesh to Stone", "Eyebite"}
+                       "Fear", "Phantasmal Killer", "Weird", "Flesh to Stone",
+                       "Power Word Stun", "Contagion"}
+# Acabam quando o alvo se fere, ou quando alguém gasta a ação para sacudi-lo.
+_ACABA_COM_DANO = {"Hypnotic Pattern", "Eyebite"}
 # Duram um turno só.
 _UM_TURNO = {"Command"}
+# A salvaguarda repetida que falha FERE (o medo do Assassino Fantasmagórico).
+_DANO_AO_REPETIR = {"Phantasmal Killer": (4, 10, "psychic"), "Weird": (4, 10, "psychic")}
+# Três sucessos livram; três falhas firmam (e a carne vira pedra).
+_TRES_E_TRES = {"Flesh to Stone": "Petrificado", "Contagion": ""}
+# Quem se fere repete a salvaguarda na hora, com vantagem.
+_REPETE_COM_DANO = {"Hideous Laughter"}
 
 
-def _condicao_de_magia(conjurador: dict, hab: dict, cond: str, s_conj: dict) -> dict:
+def derrubar_junto(alvo: dict, cond: str) -> str:
+    """O Riso Histérico e o Comando também põem o alvo no chão."""
+    if _norm_txt(cond) not in ("gargalhando", "sob comando"):
+        return ""
+    conds = alvo.setdefault("sheet", {}).setdefault("condicoes", [])
+    if _imune_a_condicao(alvo, "caido") or any(
+            _norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c)) == "caido" for c in conds):
+        return ""
+    conds.append({"nome": "Caído", "duracao": None})
+    return f"\n   {alvo['name']} vai ao chão."
+
+
+def _nome_do_dano(tipo: str) -> str:
+    from rpg.habilidade import TIPO_DANO_PT
+    return TIPO_DANO_PT.get(_norm_damage_type(tipo) or tipo, tipo)
+
+
+def _condicao_de_magia(conjurador: dict, hab: dict, cond: str, s_conj: dict, circulo: int = 0) -> dict:
     """A condição que a magia deixa, com o que a faz acabar."""
     from rpg import resolucao
     m = resolucao._magia_srd(hab) or {}
     c = {"nome": cond.capitalize(), "duracao": None, "por": conjurador.get("name", ""),
          "magia": hab.get("nome", "")}
-    if m.get("nome_srd") in _UM_TURNO:
+    if m.get("nome_srd") in _UM_TURNO or cond.lower() == "enjoado":
         c["duracao"] = 1
+    if m.get("nome_srd") in _ACABA_COM_DANO and cond.lower() not in ("amedrontado", "adoentado"):
+        c["acaba_com_dano"] = True
+    if cond.lower() in ("caído", "caido"):
+        c.pop("magia", None)            # quem caiu fica no chão até se levantar
+        return c
     if m.get("concentracao") or _requires_concentration(hab):
         c["concentracao_de"] = memory.char_key(conjurador.get("name", ""))
-    if m.get("nome_srd") in _REPETE_SALVAGUARDA and m.get("salvaguarda"):
+    if (m.get("nome_srd") in _REPETE_SALVAGUARDA or cond.lower() == "adoentado") and m.get("salvaguarda"):
         conj = _conjuracao(s_conj) or {}
-        c["salvaguarda_fim"] = {"atributo": m["salvaguarda"],
-                                "cd": int(conj.get("cd") or (8 + int(s_conj.get("proficiencia", 2) or 2)))}
+        c["salvaguarda_fim"] = sv = {"atributo": m["salvaguarda"],
+                                     "cd": int(conj.get("cd") or (8 + int(s_conj.get("proficiencia", 2) or 2)))}
+        if m["nome_srd"] in _DANO_AO_REPETIR:
+            n, faces, tipo = _DANO_AO_REPETIR[m["nome_srd"]]
+            n += max(0, int(circulo or 0) - int(m.get("nivel", 0) or 0))
+            sv.update(dano=f"{n}d{faces}", tipo=tipo)
+        if m["nome_srd"] in _TRES_E_TRES:
+            sv.update(conta=3, sucessos=0, falhas=0, vira=_TRES_E_TRES[m["nome_srd"]])
+        if m["nome_srd"] in _REPETE_COM_DANO:
+            sv["com_dano"] = True
     return c
 
 
@@ -5246,10 +5788,79 @@ def _como_a_condicao_acaba(c: dict) -> str:
         sv = c["salvaguarda_fim"]
         partes.append(f"o alvo repete a salvaguarda de "
                       f"{_ATRIBUTO_SIGLA.get(sv['atributo'], sv['atributo'][:3].upper())} "
-                      f"(CD {sv['cd']}) no fim de cada turno dele")
+                      f"(CD {sv['cd']}) no fim de cada turno dele"
+                      + (f" (falhar custa {sv['dano']} de dano)" if sv.get("dano") else "")
+                      + (" (três sucessos livram; três falhas "
+                         + (f"deixam {sv['vira']}" if sv.get("vira") else "firmam a doença") + ")" if sv.get("conta") else "")
+                      + (", e também quando se fere" if sv.get("com_dano") else ""))
+    if c.get("acaba_com_dano"):
+        partes.append("acaba se ele se ferir, ou se um aliado gastar a ação para acordá-lo")
     if c.get("duracao") == 1:
         partes.append("dura um turno")
     return ("Como acaba: " + "; ".join(partes) + ".") if partes else ""
+
+
+def _indefeso(char: dict) -> bool:
+    """O acerto de perto contra ele é crítico: paralisado, inconsciente, dormindo."""
+    return (_has_condition_effect(char, "auto_crit")
+            or (char.get("status") or "").lower() in ("inconsciente", "estabilizado", "dormindo"))
+
+
+def _vantagens_de_condicao(atacante: dict, alvo: dict, de_perto: bool) -> tuple[bool, bool, list[str]]:
+    """
+    (vantagem, desvantagem, notas) que as condições dos dois põem num ataque,
+    com arma ou com magia. `de_perto`: corpo a corpo, na mesma zona.
+    """
+    vantagem = desvantagem = False
+    notas: list[str] = []
+
+    def _nomes(ch, chave):
+        return [(c.get("nome", "") if isinstance(c, dict) else str(c)) for c in _get_conditions(ch)
+                if CONDITION_EFFECTS.get((c.get("nome", "") if isinstance(c, dict) else str(c)).lower(),
+                                         {}).get(chave)]
+
+    ruins = _nomes(atacante, "attack_disadvantage")
+    if ruins:
+        desvantagem = True
+        notas.append(f"{atacante['name']} está {', '.join(ruins)} → desvantagem automática")
+    # Invisível, escondido: vantagem. Contra quem vê o invisível, não conta.
+    boas = [n for n in _nomes(atacante, "attack_advantage")
+            if not (_norm_txt(n) == "invisivel" and _ve_invisivel(alvo, atacante))]
+    if boas:
+        vantagem = True
+        notas.append(f"{atacante['name']} está {', '.join(boas)} → vantagem automática")
+    if _invisivel(alvo) and not _ve_invisivel(atacante, alvo):
+        desvantagem = True
+        notas.append(f"{alvo['name']} está Invisível → desvantagem")
+    abertas = _nomes(alvo, "defense_disadvantage")
+    # Caído: de perto é um alvo fácil; de longe, um alvo pequeno.
+    caido = [n for n in abertas if _norm_txt(n) == "caido"]
+    if caido and not de_perto:
+        abertas = [n for n in abertas if n not in caido]
+        desvantagem = True
+        notas.append(f"{alvo['name']} está Caído e o ataque vem de longe → desvantagem")
+    if not abertas and (alvo.get("status") or "").lower() in ("inconsciente", "estabilizado", "dormindo"):
+        abertas = [alvo["status"]]
+    if abertas:
+        vantagem = True
+        notas.append(f"{alvo['name']} está {', '.join(abertas)} → atacante ganha vantagem")
+    # Rogar Maldição: desvantagem nos ataques contra quem amaldiçoou.
+    if any(_norm_txt(c.get("nome", "")) == "amaldicoado"
+           and _norm_txt(c.get("por", "")) == _norm_txt(alvo.get("name", ""))
+           for c in _get_conditions(atacante) if isinstance(c, dict)):
+        desvantagem = True
+        notas.append(f"{atacante['name']} está amaldiçoado por {alvo['name']} → desvantagem")
+    from rpg import passivas, resolucao
+    if passivas.desvantagem_de_extraplanar(alvo) and resolucao._e_do_tipo(atacante, resolucao._EXTRAPLANARES):
+        desvantagem = True
+        notas.append(f"Pureza do Espírito de {alvo['name']} → desvantagem")
+    return vantagem, desvantagem, notas
+
+
+def _elusivo(alvo: dict) -> bool:
+    """Elusivo (ladino 18): nenhum ataque tem vantagem contra ele enquanto puder agir."""
+    from rpg import passivas
+    return passivas.tem(alvo, "elusivo") and passivas.consciente(alvo) and not _impedido_de_agir(alvo)
 
 
 def _has_condition_effect(char: dict, effect_key: str) -> bool:
@@ -5724,7 +6335,7 @@ def _versatil_a_duas_maos(char: dict, weapon: str, mao_inabil: bool = False) -> 
     if any(v and _norm_txt(v) != _norm_txt(weapon)
            for s, v in eq.items() if s in ("arma_principal", "arma_secundaria")):
         return None
-    if _get_feature_choice(char, "Estilo de Combate") == "Duelo":
+    if _has_combat_style(char, "Duelo"):
         return None
     n, s, _ = _parse_dice(a["versatil"])
     return n, s
@@ -6455,6 +7066,8 @@ def modify_hp(char_name: str, amount: int, reason: str = "",
         notas    = _res["notas"]
     else:
         hp_antes = s["vida_atual"]
+        if amount > 0 and sem_cura(char):
+            return f"Aviso: {char['name']} está sob {sem_cura(char)}: a cura não pega agora."
         s["vida_atual"] = max(0, min(_hp_max_efetivo(s), s["vida_atual"] + amount))
     delta    = s["vida_atual"] - hp_antes
 
@@ -6592,7 +7205,15 @@ def _proficiente_na_pericia(sheet: dict, pericia: str) -> bool:
     if nome == "lidar com animais":
         nome = "manusear animais"
     classe = (sheet.get("classe") or "").lower().strip()
-    return nome in PERICIAS_DA_CLASSE.get(classe, set())
+    return nome in PERICIAS_DA_CLASSE.get(classe, set()) or _escolhidas.da_proficiencia(sheet, nome)
+
+
+def _bonus_de_proficiencia(sheet: dict, pericia: str) -> int:
+    """O que a proficiência soma nesta perícia: 0, o bônus, ou o dobro (Especialização)."""
+    if not pericia or not _proficiente_na_pericia(sheet, pericia):
+        return 0
+    prof = int(sheet.get("proficiencia", _proficiency_bonus(int(sheet.get("nivel", 1) or 1))) or 2)
+    return prof * (2 if _escolhidas.dobra(sheet, pericia) else 1)
 
 
 SKILL_ATTR_MAP: dict[str, str] = {
@@ -6708,11 +7329,12 @@ def make_skill_check(
     mod      = _modifier(attr_val)
     # Perícia da classe soma a proficiência. Antes só o social_check somava, e
     # o mesmo "percepção" dava totais diferentes conforme a ferramenta.
-    prof_pericia = 0
-    if skill and _proficiente_na_pericia(s, skill):
-        prof_pericia = int(s.get("proficiencia", _proficiency_bonus(int(s.get("nivel", 1) or 1))) or 2)
+    prof_pericia = _bonus_de_proficiencia(s, skill) if skill else 0
     # Usa a rolagem do JOGADOR quando fornecida e válida (1–20); senão o
     # mestre/sistema rola (com vantagem/desvantagem se aplicável).
+    from rpg import passivas as _pas_t
+    if skill and not prof_pericia:
+        prof_pericia = _pas_t.meia_proficiencia(char)
     _bonus_ef, _vant_ef, _notas_ef = _efeitos_no_teste(char, attr_key, skill)
     if isinstance(player_roll, int) and 1 <= player_roll <= 20:
         d20      = player_roll
@@ -6721,7 +7343,14 @@ def make_skill_check(
         roll_log += f", {_nota_2}" if _nota_2 else ""
     else:
         d20, roll_log = _roll_d20_with_adv(advantage or _vant_ef, disadvantage)
+    _conf = _pas_t.talento_confiavel(char, d20, bool(skill and _proficiente_na_pericia(s, skill)))
+    if _conf != d20:
+        roll_log += f" → {_conf} (Talento Confiável)"
+        d20 = _conf
     total    = d20 + mod + prof_pericia + _bonus_ef
+    if attr_key == "forca" and total < attr_val and _tem_habilidade(char, "forca indomita"):
+        total = attr_val
+        _notas_ef = [*_notas_ef, f"Força Indômita: vale {attr_val}"]
     if _notas_ef:
         roll_log += f" [{'; '.join(_notas_ef)}]"
     if _motivo and "desvantagem (" not in roll_log:
@@ -6786,10 +7415,8 @@ def social_check(
     attr_key     = SKILL_ATTR_MAP.get(skill_lower, "carisma")
     s            = char["sheet"]
     mod          = _modifier(s.get(attr_key, 10))
-    prof         = s.get("proficiencia", 2)
-
     is_proficient = _proficiente_na_pericia(s, skill_lower)
-    total_mod    = mod + (prof if is_proficient else 0)
+    total_mod    = mod + _bonus_de_proficiencia(s, skill_lower)
 
     # A ATITUDE DO ALVO mexe na CD. É o que faz a memória social ter peso
     # mecânico: convencer quem te deve a vida não pode custar o mesmo que
@@ -6835,6 +7462,13 @@ def social_check(
         d20 = max(d20, _seg_ef)
     elif _notas_ef:
         nota_encanto += f"   {'; '.join(_notas_ef)}\n"
+    from rpg import passivas as _pas_t
+    _conf = _pas_t.talento_confiavel(char, d20, bool(is_proficient))
+    if _conf != d20:
+        nota_encanto += f"   Talento Confiável: d20 = {d20} vale {_conf}.\n"
+        d20 = _conf
+    if not is_proficient:
+        total_mod += _pas_t.meia_proficiencia(char)
     total_mod += _bonus_ef
     total        = d20 + total_mod
     sign         = "+" if total_mod >= 0 else ""
@@ -7387,7 +8021,8 @@ def attack_roll(
         attacker["sheet"]["efeitos"] = [e for e in attacker["sheet"].get("efeitos") or []
                                         if not e.get("santuario")]
         _notas_santuario.append(f"{attacker['name']} ataca e perde o Santuário")
-    _sant = next((e for e in _efeitos_de(target) if e.get("santuario")), None)
+    _sant = (next((e for e in _efeitos_de(target) if e.get("santuario")), None)
+             or _escolhidas.santuario_natural(attacker, target))
     if _sant and memory.luta_com_o_grupo(attacker) != memory.luta_com_o_grupo(target):
         _passou_s, _linha_s = _rolar_salvaguarda(attacker, "sabedoria", int(_sant["santuario"]))
         if not _passou_s:
@@ -7470,6 +8105,10 @@ def attack_roll(
             weapon_data = _fetch_weapon_data(weapon)
             if weapon_data:
                 damage_dice_count, damage_dice_sides = weapon_data
+            elif not matched_hab and any(k in _norm_txt(weapon) for k in ("desarmad", "unarmed", "soco", "chute")):
+                # Golpe desarmado: 1 + FOR (SRD), não 1d6. O monge troca pelo
+                # dado de Artes Marciais logo abaixo.
+                damage_dice_count, damage_dice_sides = 1, 1
             _versatil = _versatil_a_duas_maos(attacker, weapon, _mao_inabil)
             if _versatil:
                 damage_dice_count, damage_dice_sides = _versatil
@@ -7506,52 +8145,24 @@ def attack_roll(
     prof = sa.get("proficiencia", _proficiency_bonus(sa.get("nivel", 1))) if is_proficient else 0
 
     # ── Verificação automática de condições ─────────────────────────────────
+    from rpg import passivas as _pas_a
     cond_notes = [n for n in (_nota_versatil, _nota_prof) if n]
     _arm_sem_prof = _armadura_sem_proficiencia(attacker)
     if _arm_sem_prof:
         disadvantage = True
         cond_notes.append(f"{_arm_sem_prof} sem proficiência → desvantagem")
 
-    # Atacante tem condição que força desvantagem?
-    if _has_condition_effect(attacker, "attack_disadvantage"):
-        active_conds = [c["nome"] for c in _get_conditions(attacker)
-                        if CONDITION_EFFECTS.get(c["nome"].lower(), {}).get("attack_disadvantage")]
-        disadvantage = True
-        cond_notes.append(f"{attacker['name']} está {', '.join(active_conds)} → desvantagem automática")
+    # As condições dos dois lados (Cego, Caído, Invisível, Paralisado…).
+    _longe_do_golpe = (_weapon_is_ranged(weapon) or bool((_npc_attack_entry(sa, weapon) or {}).get("ranged"))
+                       or bool(_distancia(attacker["name"], target["name"])))
+    _v_cond, _d_cond, _n_cond = _vantagens_de_condicao(attacker, target, not _longe_do_golpe)
+    advantage    = advantage or _v_cond
+    disadvantage = disadvantage or _d_cond
+    cond_notes.extend(_n_cond)
 
-    # Atacante tem condição que concede vantagem (ex: invisível)? Contra quem
-    # vê o invisível, a invisibilidade não conta.
-    if _has_condition_effect(attacker, "attack_advantage"):
-        active_conds = [c["nome"] for c in _get_conditions(attacker)
-                        if CONDITION_EFFECTS.get(c["nome"].lower(), {}).get("attack_advantage")
-                        and not (_norm_txt(c["nome"]) == "invisivel" and _ve_invisivel(target))]
-        if active_conds:
-            advantage = True
-            cond_notes.append(f"{attacker['name']} está {', '.join(active_conds)} → vantagem automática")
-
-    # Alvo invisível: quem ataca não o vê (desvantagem), a menos que veja o invisível.
-    if _invisivel(target) and not _ve_invisivel(attacker):
-        disadvantage = True
-        cond_notes.append(f"{target['name']} está Invisível → desvantagem")
-
-    # Alvo tem condição que concede vantagem ao atacante (Cego, Paralisado, etc.)?
-    if _has_condition_effect(target, "defense_disadvantage"):
-        active_conds = [c["nome"] for c in _get_conditions(target)
-                        if CONDITION_EFFECTS.get(c["nome"].lower(), {}).get("defense_disadvantage")]
-        advantage = True
-        cond_notes.append(f"{target['name']} está {', '.join(active_conds)} → atacante ganha vantagem")
-
-    # Rogar Maldição: desvantagem nos ataques contra quem amaldiçoou.
-    if any(_norm_txt(c.get("nome", "")) == "amaldicoado"
-           and _norm_txt(c.get("por", "")) == _norm_txt(target.get("name", ""))
-           for c in _get_conditions(attacker) if isinstance(c, dict)):
-        disadvantage = True
-        cond_notes.append(f"{attacker['name']} está amaldiçoado por {target['name']} → desvantagem")
-
-    # Alvo paralisado / petrificado → crítico automático (melee implícito)
-    force_crit = _has_condition_effect(target, "auto_crit")
-    if force_crit:
-        cond_notes.append(f"{target['name']} está paralisado/petrificado → crítico automático!")
+    # Paralisado, inconsciente ou dormindo: o ACERTO de perto é crítico. Era
+    # acerto automático, e valia até para a flecha disparada de longe.
+    force_crit = (not _longe_do_golpe) and _indefeso(target)
 
     # ── Bônus por Estilo de Combate / Inimigo Favorecido ────────────────────
     # Calcula UMA vez e reusa para a linha de log e para o cálculo final.
@@ -7561,25 +8172,25 @@ def attack_roll(
     is_2h_wpn  = _arma_de_duas_maos(weapon) or bool(
         not matched_hab and _versatil_a_duas_maos(attacker, weapon, _mao_inabil))
     has_off    = bool(sa.get("equipamentos", {}).get("arma_secundaria"))
-    style      = _get_feature_choice(attacker, "Estilo de Combate")
+    style      = _estilos_de(attacker)
     style_atk_bonus = 0   # +2 atk (Arquearia)
     style_dmg_bonus = 0   # +2 dmg (Duelo / Combate Duas Armas via mod off-hand)
     style_reroll_low = False  # Grande Arma re-rola 1s e 2s no dado de dano
     style_note     = ""
-    if style == "Arquearia" and is_ranged:
+    if "Arquearia" in style and is_ranged:
         style_atk_bonus = 2
         style_note     = "Estilo: Arquearia → +2 atk à distância"
-    elif style == "Duelo" and not is_ranged and not is_2h_wpn and not has_off:
+    elif "Duelo" in style and not is_ranged and not is_2h_wpn and not has_off:
         style_dmg_bonus = 2
         style_note      = "Estilo: Duelo → +2 dano (arma 1h, sem off-hand)"
-    elif style == "Grande Arma" and not is_ranged and is_2h_wpn:
+    elif "Grande Arma" in style and not is_ranged and is_2h_wpn:
         style_reroll_low = True
         style_note       = "Estilo: Grande Arma → re-rola 1s/2s no dado"
     # Ataque com a outra mão (ação bônus, arma leve): o dano não soma o
     # modificador positivo, a menos que o estilo seja Combate com Duas Armas.
     _mod_dano = mod
     if _mao_inabil and mod > 0:
-        if style == "Combate com Duas Armas":
+        if "Combate com Duas Armas" in style:
             style_note = (style_note + " · " if style_note else "") + \
                 "Estilo: Combate com Duas Armas → a outra mão soma o modificador"
         else:
@@ -7657,10 +8268,15 @@ def attack_roll(
         cond_notes.append(f"Assassinato: {target['name']} ainda não agiu — vantagem")
     # Escuridão, Névoa: quem ataca não vê o alvo (desvantagem) e o alvo não
     # vê quem ataca (vantagem) — as duas se anulam, como manda o SRD.
-    _cego_por = _zona_obscurecida(attacker_name) or _zona_obscurecida(target_name)
+    if not is_ranged:
+        _lobo = _escolhidas.lobo_ao_lado(attacker, target)
+        if _lobo:
+            advantage = True
+            cond_notes.append(f"totem do Lobo de {_lobo}: vantagem")
+    _cego_por, _va_area, _de_area = _sem_ver_pela_area(attacker, target)
     if _cego_por:
-        advantage = disadvantage = True
-        cond_notes.append(f"{_cego_por}: ninguém vê ninguém — vantagem e desvantagem se anulam")
+        advantage, disadvantage = advantage or _va_area, disadvantage or _de_area
+        cond_notes.append(_nota_da_area(_cego_por, attacker, target, _va_area, _de_area))
     else:
         # Escuridão natural: quem não tem visão no escuro não vê.
         if not _ve_no_escuro(attacker, target):
@@ -7701,10 +8317,17 @@ def attack_roll(
         cond_notes.extend(_linhas_antes)
 
     # ── Rolagem do ataque ───────────────────────────────────────────────────
+    if advantage and _elusivo(target):
+        advantage = False
+        cond_notes.append(f"{target['name']} é Elusivo: sem vantagem contra ele")
     d20, roll_log = _roll_d20_with_adv(advantage, disadvantage)
     attack_total  = d20 + mod + prof + style_atk_bonus + _mag + _mods["bonus"]
     # CA com os efeitos do alvo (Escudo da Fé, Pele de Árvore).
     target_ca     = _ca_efetiva(target) + _cob_bonus
+    _ca_mult = _escolhidas.ca_contra_repetidos(attacker, target)
+    if _ca_mult:
+        target_ca += _ca_mult
+        cond_notes.append(f"Defesa contra Múltiplos Ataques: +{_ca_mult} de CA")
     if _cob_bonus:
         cond_notes.append(f"{target['name']} tem {_COBERTURA_NOME[_cob_nivel]}: +{_cob_bonus} de CA")
     # Uso único (Guiar Ataque, o Raio Guia que marcou o alvo) acaba neste golpe.
@@ -7726,8 +8349,13 @@ def attack_roll(
         attack_total += _novo_d20 - d20
         d20 = _novo_d20
         cond_notes.append(_linha_lamp)
-    critico       = force_crit or (d20 >= crit_min)
-    falha_critica = (not force_crit) and (d20 == 1)
+    if (d20 == 1 or (d20 < crit_min and attack_total < target_ca)) and _escolhidas.refaz_a_rolagem(attacker):
+        _outro = random.randint(1, 20)
+        cond_notes.append(f"Assassino Reflexivo: o d20 {d20} é rolado de novo e dá {_outro}")
+        attack_total += _outro - d20
+        d20 = _outro
+    critico       = d20 >= crit_min
+    falha_critica = d20 == 1
     # Golpe de Sorte: o ataque que errou vira acerto.
     _sorte = ""
     if not critico and (falha_critica or attack_total < target_ca):
@@ -7763,6 +8391,12 @@ def attack_roll(
             else:
                 _linhas_reacao.append(f"Imagem Espelhada (d20={_d20_img}): o golpe vai numa cópia e erra.")
             _erra_por_reacao = True
+    _mald = next((e for e in _efeitos(sa) if e.get("erra_contra") == memory.char_key(target.get("name", ""))), None)
+    if _mald:
+        sa["efeitos"] = [e for e in sa.get("efeitos") or [] if e is not _mald]
+        if not _erra_por_reacao and not falha_critica and (critico or attack_total >= target_ca):
+            _erra_por_reacao = True
+            _linhas_reacao.append(f"{_mald['nome']}: o golpe de {attacker['name']} se perde.")
     if (not _erra_por_reacao and not _sorte and not falha_critica
             and (critico or attack_total >= target_ca)):
         _erra_por_reacao, _linhas_reacao = _reacoes.ao_ser_atingido(
@@ -7774,6 +8408,10 @@ def attack_roll(
             and (attack_total >= target_ca or _sorte) and _surpreso(target)):
         critico = True
         cond_notes.append(f"Assassinato: {target['name']} está Surpreso — o acerto é crítico")
+    if (force_crit and not critico and not falha_critica and not _erra_por_reacao
+            and (attack_total >= target_ca or _sorte)):
+        critico = True
+        cond_notes.append(f"{target['name']} não pode se defender e o golpe é de perto → o acerto é crítico")
     # Armadura de Adamante: o crítico contra quem a veste vira acerto normal.
     if critico and any(e.get("critico_vira_normal") for e in _efeitos(st)):
         critico = False
@@ -7783,7 +8421,7 @@ def attack_roll(
         _adamante_acerta = False
     _acerta = ((critico or attack_total >= target_ca or bool(_sorte) or _adamante_acerta)
                and not _erra_por_reacao)
-    if critico and crit_min < 20 and not force_crit and d20 < 20:
+    if critico and crit_min <= d20 < 20:
         style_note = (style_note + " · " if style_note else "") + \
                      f"Crítico ampliado ({crit_min}-20)"
 
@@ -7837,6 +8475,8 @@ def attack_roll(
         if _sorte:
             result += f"   {_sorte}: o erro vira acerto.\n"
         n_dice = damage_dice_count * (2 if critico else 1)
+        if critico and not is_ranged and not matched_hab:
+            n_dice += _pas_a.tem(attacker, "furia devastadora") + _pas_a.tem(attacker, "vinculo aprimorado")
         rolls  = [random.randint(1, damage_dice_sides) for _ in range(n_dice)]
         # Grande Arma: re-rola UMA VEZ cada 1 ou 2 inicial (mantém o novo
         # resultado mesmo que seja 1/2 de novo). Marca o que foi re-rolado.
@@ -7854,6 +8494,9 @@ def attack_roll(
             gd_n, gd_tipo = gd_info
             gd_count = gd_n * (2 if critico else 1)
             gd_rolls = [random.randint(1, 8) for _ in range(gd_count)]
+            # Trovão Estrondoso (Tempestade 17): no crítico, o trovão sai no máximo.
+            if critico and _pas_a.tem(attacker, "trovao estrondoso") and _norm_damage_type(gd_tipo) in ("thunder", "lightning"):
+                gd_rolls = [8] * len(gd_rolls)
             gd_total = sum(gd_rolls)
             # Consome o uso do turno (1×/turno via turn_token).
             sa["_gd_turn_token"] = int(
@@ -7903,7 +8546,7 @@ def attack_roll(
         # outro dentro do MESMO golpe.
         _componentes = [(dmg_arma, dmg_type)]
         if gd_total:
-            _componentes.append((gd_total, gd_info[1] if gd_info else ""))
+            _componentes.append((gd_total, dmg_type if gd_info[1] == "do tipo escolhido" else gd_info[1]))
 
         # O que a arma carrega: o veneno da lâmina, o fogo que o ferreiro
         # pôs nela. Entra como componente PRÓPRIO, com o seu tipo — um alvo
@@ -7932,6 +8575,11 @@ def attack_roll(
             result += (f"   Ataque Furtivo ({_furtivo_motivo}): {len(_fr)}d6 "
                        f"[{' + '.join(map(str, _fr))}] = {sum(_fr)}\n")
 
+        if not matched_hab:
+            _col, _col_txt = _escolhidas.dano_extra(attacker, target, bool(critico))
+            if _col:
+                _componentes.append((_col, dmg_type))
+                result += f"   {_col_txt}\n"
         # Efeitos de quem ataca: Marca do Caçador, Favor Divino, Fúria.
         for _x in _dano_de_efeitos(attacker, target, _corpo_for, critico):
             if _x["valor"] < 0:
@@ -7940,6 +8588,22 @@ def attack_roll(
             else:
                 _componentes.append((_x["valor"], _x["tipo"] or dmg_type))
             result += f"   {_x['texto']}\n"
+
+        # Golpes Elementais (druida da Lua 10): a fera morde com fogo.
+        if sa.get("_forma_selvagem") and _pas_a.tem(attacker, "golpes elementais"):
+            _ge = [random.randint(1, 6) for _ in range(2 if critico else 1)]
+            _componentes.append((sum(_ge), "fire"))
+            result += f"   Golpes Elementais: {len(_ge)}d6 [{' + '.join(map(str, _ge))}] = {sum(_ge)} de fogo\n"
+        # Lifedrinker (Pacto da Lâmina 12): +CAR necrótico em todo acerto.
+        if (not is_ranged and not matched_hab
+                and "Lifedrinker" in (_get_feature_choice(attacker, "Invocações Sobrenaturais") or [])):
+            _ld = max(1, _modifier(int(sa.get("carisma", 10) or 10)))
+            _componentes.append((_ld, "necrotic"))
+            result += f"   Lifedrinker: +{_ld} necrótico\n"
+        # Ataque Vindouro (Guerra 6): o crítico abre o próximo ataque.
+        if critico and not matched_hab and _pas_a.tem(attacker, "ataque vindouro"):
+            dar_efeito_de_combate(attacker, {"nome": "Ataque Vindouro", "vantagem_ataque": True, "usos": 1})
+            result += "   Ataque Vindouro: o próximo ataque tem vantagem.\n"
 
         # Golpe Divino Aprimorado (paladino 11): 1d8 radiante em todo acerto
         # corpo a corpo com arma.
@@ -7975,7 +8639,11 @@ def attack_roll(
         _res = _apply_damage(target, components=_componentes,
                              source_name=attacker["name"],
                              arma_magica=(_bypasses_material_resistance(weapon)
-                                          or _tracos_a.armas_magicas(attacker)),
+                                          or _tracos_a.armas_magicas(attacker)
+                                          or (_pas_a.tem(attacker, "golpes ki aprimorados")
+                                              and "desarmad" in _norm_txt(weapon))
+                                          or (bool(sa.get("_forma_selvagem"))
+                                              and _pas_a.tem(attacker, "forma selvagem primal"))),
                              critico=bool(critico))
         hp_antes  = _res["hp_antes"]
         hp_depois = _res["hp_depois"]
@@ -8041,19 +8709,16 @@ def attack_roll(
                     result += _sup.depois_do_acerto(attacker, target, _e_m, dmg_type)
             for _l in _reacoes.depois_do_dano(attacker, target, dmg):
                 result += f"\n   {_l}"
+            for _l in _escolhidas.depois_do_acerto(attacker, target, is_ranged):
+                result += f"\n   {_l}"
 
-        _was_asleep = (target.get("status", "") or "").lower() == "dormindo"
-        if hp_depois == 0:
+        if hp_depois == 0 and (hp_antes > 0 or not memory.is_party_member(target)):
             # Golpe não letal: só corpo a corpo, e só quando este golpe derrubou.
             _nocaute = bool((nao_letal or sa.get("nao_letal")) and not is_ranged and not matched_hab
                             and hp_antes > 0)
             result += _mark_at_zero_hp(target, attacker["name"], nocaute=_nocaute)
-        elif _was_asleep:
-            # 5e: uma criatura dormindo (Sleep) acorda ao sofrer dano.
-            _wake_sleeper(target)
-            result += f" {target['name']} acordou com o golpe!"
-            _log_combat_event("wake", attacker["name"], target["name"],
-                              msg=f"{target['name']} acordou ao sofrer dano")
+            for _l in _pas_a.ao_derrubar(attacker, target):
+                result += f"\n   {_l}"
         elif pct <= 0.25:
             result += " Estado crítico!"
 
@@ -8063,6 +8728,10 @@ def attack_roll(
                    else "   ERROU! (reação)")
         for _l in _reacoes.ao_errar(attacker, target, is_ranged):
             result += f"\n   {_l}"
+        if _tem_habilidade(attacker, "maldicao do patrono sombrio") and _cs_eng.get("is_active"):
+            dar_efeito_de_combate(target, {"nome": "Maldição do Patrono Sombrio",
+                                           "erra_contra": memory.char_key(attacker["name"])})
+            result += f"\n   Maldição do Patrono Sombrio: o próximo ataque de {target['name']} contra {attacker['name']} erra."
         _log_combat_event("attack_miss", attacker["name"], target["name"],
                           msg=(f"{attacker['name']} → {target['name']} ({weapon}): "
                                f"d20={d20} +{mod}+{prof} = {attack_total} "
@@ -8073,6 +8742,9 @@ def attack_roll(
     _marcar_que_atacou(attacker)
     for _l in _reacoes.depois_do_ataque(attacker, target, _acerta, is_ranged, weapon):
         result += f"\n   {_l}"
+    if not matched_hab:
+        for _l in _escolhidas.horda(attacker, target, weapon):
+            result += f"\n   {_l}"
 
     if end_turn:
         result += _auto_advance_turn(attacker_name)
@@ -8195,6 +8867,15 @@ def use_ability(
         if _viol:
             return _viol
 
+    # Na luta o turno de quem não age passa sozinho. Fora dela nada conferia, e
+    # o paralisado curava o grupo e o desmaiado conjurava do chão.
+    if not _em_combate() and not _sem_custo and char.get("sheet"):
+        _preso = _impedido_de_agir(char)
+        if int(char["sheet"].get("vida_atual", 1) or 0) <= 0 and not _preso:
+            _preso = "caído a 0 de vida"
+        if _preso and _norm_txt(_preso) != "surpreso":
+            return f"Erro: {char['name']} está {_preso.lower()} e não consegue agir. Nada foi gasto."
+
     habs = char.get("habilidades", [])
     # Exact match (case-insensitive)
     hab  = next((h for h in habs if h["nome"].lower() == ability_name.lower()), None)
@@ -8220,8 +8901,11 @@ def use_ability(
         return (f"Erro: '{hab.get('nome', ability_name)}' é reação: acontece no turno do inimigo, "
                 f"e o motor a usa sozinho quando faz diferença. {_como['texto']} "
                 f"Para impedir, desligue na tela de combate. Nada foi gasto.")
-    if (_e_traco_passivo(hab.get("nome", "")) or _e_traco_passivo(ability_name)
-            or _como["tipo"] == "passiva"):
+    # O nome parecido com o de um traço não faz da magia um traço: Mente Vazia
+    # (8º círculo) e Encontrar o Caminho eram recusadas como passivas.
+    _parece_traco = (not _resolucao._magia_srd(hab)
+                     and (_e_traco_passivo(hab.get("nome", "")) or _e_traco_passivo(ability_name)))
+    if _parece_traco or _como["tipo"] == "passiva":
         _porque = f" {_como['texto']}" if _como["tipo"] == "passiva" and _como["texto"] else ""
         return (
             f"Erro: '{hab.get('nome', ability_name)}' é um traço da ficha de "
@@ -8244,6 +8928,33 @@ def use_ability(
     # ── Escuridão, Névoa, Silêncio ────────────────────────────────────────
     _m_zona = _resolucao._magia_srd(hab) or {}
     _arm_conj = _armadura_sem_proficiencia(char) if _m_zona else ""
+    if _m_zona and not _item_conjurando(char["sheet"]):
+        if any(e.get("nome") == "Fúria" for e in _efeitos_de(char)):
+            return (f"Erro: {char['name']} está em Fúria e não conjura nem se concentra em magias. "
+                    f"Nada foi gasto.")
+        if _condicao_com(char, "sem_magia"):
+            return f"Erro: {char['name']} está de mente quebrada e não consegue conjurar. Nada foi gasto."
+    # Um minuto ou mais para conjurar não cabe num turno de seis segundos.
+    if (_m_zona.get("acao") == "longa" and _em_combate() and not _sem_custo
+            and not _item_conjurando(char["sheet"])):
+        return (f"Aviso: {hab['nome']} leva {_m_zona.get('tempo_de_conjuracao') or 'mais de um minuto'} para "
+                f"conjurar — não dá no meio da luta. Nada foi gasto.")
+    _alvo_1 = memory.campaign["characters"].get(memory.char_key(_fichas.primeiro_nome(target_name))) \
+        if target_name else None
+    if _alvo_1 and _alvo_1 is not char and _m_zona:
+        _longe_dele = _condicao_com(_alvo_1, "untargetable")
+        if _longe_dele and not (_resolucao.efeito_de_magia(hab)[1] or {}).get("dissipar"):
+            return f"Erro: {_alvo_1['name']} está {_longe_dele} e nenhuma magia o alcança agora. Nada foi gasto."
+        if (_ataque_da_magia(hab) and efeito_do_dado(hab) == "dano"
+                and _cobertura_contra(char, _alvo_1, True)[0] == "total"):
+            return (f"Erro: {_alvo_1['name']} está atrás de cobertura total: a magia não o alcança daqui. "
+                    f"Nada foi gasto.")
+    # Curar não traz ninguém de volta (SRD): o morto "acordava" com um d8.
+    if (_alvo_1 and (_alvo_1.get("status") or "").lower() == "morto"
+            and (efeito_do_dado(hab) == "cura" or (not _m_zona and _is_healing_ability(hab)))
+            and len(_fichas.lista_de_nomes(target_name)) == 1):
+        return (f"Aviso: {_alvo_1['name']} está morto. Cura não traz ninguém de volta: isso é com Revivificar, "
+                f"Reviver os Mortos ou Ressurreição. Nada foi gasto.")
     if _arm_conj:
         return (f"Erro: {char['name']} veste {_arm_conj} sem proficiência e não consegue "
                 f"conjurar com ela. Nada foi gasto.")
@@ -8261,7 +8972,13 @@ def use_ability(
                 return (f"Erro: o {_globo} protege {_alvo_am}: magia de até 5º círculo vinda de fora não "
                         f"o afeta. Nada foi gasto.")
         from rpg import subclasses as _sub_s
-        _cala = "" if _sub_s.metamagia_armada(char, "sutil") else _zona_silenciada(char["name"])
+        _sutil = _sub_s.metamagia_armada(char, "sutil")
+        if (not _sutil and "V" in [c.strip() for c in str(_m_zona.get("componentes") or "").split(",")]
+                and any(_norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c)) == "silenciado"
+                        for c in _get_conditions(char))):
+            return (f"Erro: {char['name']} está silenciado: {hab['nome']} tem componente verbal e não sai "
+                    f"sem voz. Nada foi gasto.")
+        _cala = "" if _sutil else _zona_silenciada(char["name"])
         if _cala and "V" in [c.strip() for c in str(_m_zona.get("componentes") or "").split(",")]:
             return (f"Erro: {char['name']} está no {_cala}: {hab['nome']} tem componente verbal e não "
                     f"sai sem som. Saia da zona ou use outra coisa. Nada foi gasto.")
@@ -8269,9 +8986,9 @@ def use_ability(
         if (_alvo_z and memory.char_key(_alvo_z) != memory.char_key(char["name"])
                 and _m_zona.get("origem") == "alvo"
                 and "you can see" in (_m_zona.get("descricao_en") or "")):
-            _nao_ve = (_zona_obscurecida(char["name"]) or _zona_obscurecida(_alvo_z)
-                       or ("escuro" if not _ve_no_escuro(
-                           char, memory.campaign["characters"].get(memory.char_key(_alvo_z))) else ""))
+            _ch_z = memory.campaign["characters"].get(memory.char_key(_alvo_z))
+            _area_z, _, _cego_z = _sem_ver_pela_area(char, _ch_z)
+            _nao_ve = (_area_z if _cego_z else "") or ("escuro" if not _ve_no_escuro(char, _ch_z) else "")
             if _nao_ve:
                 return (f"Erro: {hab['nome']} exige ver o alvo, e o {_nao_ve} não deixa "
                         f"{char['name']} ver {_alvo_z}. Nada foi gasto.")
@@ -8313,21 +9030,17 @@ def use_ability(
     # Cone e toque nascem no conjurador: só pegam quem está na zona dele. Só
     # o ataque com arma conferia isso, e por isso Burning Hands acertava
     # inimigo do outro lado da câmara. A recusa vem ANTES de gastar mana.
-    _motivo_zona = _habilidade_nasce_no_conjurador(hab, ability_name)
-    if _motivo_zona and target_name and _norm_txt(target_name) != _norm_txt(char["name"]):
-        _dist = _distancia(char["name"], _fichas.primeiro_nome(target_name))
-        if _dist:
-            _za, _zb = _zona_de(char["name"]), _zona_de(_fichas.primeiro_nome(target_name))
-            return (
-                f"Erro: FORA DE ALCANCE: {hab['nome']} {_motivo_zona} e só pega "
-                f"quem está em **{_za}**; {target_name} está em **{_zb}**. "
-                f"Mova-se até lá ou escolha outro alvo. Nada foi gasto."
-            )
+    _longe = _fora_do_alcance(char, hab, ability_name, target_name)
+    if _longe:
+        return _longe
 
     s     = char["sheet"]
     custo = hab.get("custo_mana", 0)
     # Arma Espiritual em campo: atacar de novo é ação bônus, sem mana.
-    if _resolucao.reuso_gratis(char, hab):
+    # O mesmo com o que a concentração sustenta (rpg/sustentadas.py).
+    from rpg import sustentadas as _sust, passivas as _pas_h
+    _reuso = _resolucao.reuso_gratis(char, hab)
+    if _reuso:
         custo = 0
         if _resolucao.circulo_do_modo(hab, modo):
             modo = ""
@@ -8350,6 +9063,9 @@ def use_ability(
         _base_c = int((_resolucao._magia_srd(hab) or {}).get("nivel", 1) or 1)
         if _circulo > _base_c:
             custo = SPELL_MANA_COST[_circulo]
+    if _reuso:
+        # O segundo raio tem a força do círculo em que a magia foi conjurada.
+        _circulo = int((_sust.em_curso(char, hab) or {}).get("circulo") or 0) or _circulo
 
     from rpg import subclasses as _sub
     _nota_graca = ""
@@ -8395,6 +9111,8 @@ def use_ability(
                  if _como["tipo"] == "acao_de_classe" else {})
     _custo_uso = int(_cfg_acao.get("custo_uso", 1) or 1)
     _uso_manual = bool(_cfg_acao.get("uso_manual") or _cfg_acao.get("pool"))
+    if _e_surto_de_acao(hab.get("nome", "")) and not (memory.campaign.get("combat_state") or {}).get("is_active"):
+        return f"Aviso: {hab['nome']} só vale durante o combate. Nada foi gasto."
     if _usos_max is not None and not _uso_manual:
         _restam = usos_restantes(char, hab.get("nome", ""))
         if _restam < _custo_uso:
@@ -8409,12 +9127,9 @@ def use_ability(
             )
 
     # Na forma de fera o druida não conjura (SRD: Forma Selvagem).
-    from rpg import criaturas as _criaturas
-    _fera = _criaturas.em_forma_selvagem(char)
-    if (_fera and _resolucao._magia_srd(hab)
-            and not (_tem_habilidade(char, "magias lunares")
-                     and (_resolucao._magia_srd(hab) or {}).get("nome_srd") == "Cure Wounds")):
-        return (f"Erro: {char['name']} está na forma de {_fera['forma']} e não conjura magias. "
+    _fera = _fera_nao_conjura(char, hab)
+    if _fera:
+        return (f"Erro: {char['name']} está na forma de {_fera} e não conjura magias. "
                 f"Volte à forma normal primeiro (Forma Selvagem → voltar). Nada foi gasto.")
 
     # Ação de classe e magia de efeito conferem o que precisam (a escolha, o
@@ -8518,17 +9233,31 @@ def use_ability(
         result = (f"{char['name']} usa {hab['nome']}{_alvo_txt}!\n"
                   f"   Custo: {custo} mana | Mana restante: {s['mana_atual']}/{s['mana_max']}"
                   + _nota_contra)
+        _antes_u = ""
         if _usos_max is not None:
             _chave_u = _chave_de_uso(hab["nome"])
             _quando_volta = _USOS_POR_DESCANSO[_chave_u][0]
-            result += (f"\n   {'Reserva' if _por_reserva else 'Usos'}: "
-                       f"{usos_restantes(char, hab['nome'])}/{_usos_max} "
-                       f"(volta no descanso {_quando_volta})")
+            _rot_u = "Reserva" if _por_reserva else "Usos"
+            _antes_u = f"\n   {_rot_u}: {usos_restantes(char, hab['nome'])}/{_usos_max} "
+            result += f"{_antes_u}(volta no descanso {_quando_volta})"
         _magia = _resolucao._magia_srd(hab) or {}
-        if _requires_concentration(hab) or _magia.get("concentracao"):
-            result += _start_concentration(char, hab["nome"])
+        if (_requires_concentration(hab) or _magia.get("concentracao")) and not (
+                _reuso and _magia.get("nome_srd") not in _sust.MARCAS):
+            result += _start_concentration(char, hab["nome"], _circulo)
             result += f"\n   {char['name']} está concentrado em {hab['nome']}."
+        _nota_abj = _pas_h.ao_conjurar(char, _magia, 0 if _reuso else (_circulo or int(_magia.get("nivel", 0) or 0)))
+        if _nota_abj:
+            result += f"\n   {_nota_abj}"
         result += _resolucao.executar(char, hab, target_name, modo)
+        # Forma Selvagem e os poderes de ponto gastam ao agir, com a linha já escrita.
+        if _antes_u:
+            result = result.replace(
+                _antes_u, f"\n   {_rot_u}: {usos_restantes(char, hab['nome'])}/{_usos_max} ", 1)
+        _ef_v = _resolucao.efeito_de_magia(hab)[1] or {}
+        from rpg import encantos as _enc_v
+        if (_ef_v.get("save") or _ef_v.get("save_se_inimigo") or _ef_v.get("alvos") == "inimigo_ataque"
+                or _enc_v.do_encanto(_magia.get("nome_srd", ""))):
+            result += _sust.soltar_em_vao(char, hab)
         _log_combat_event(
             "ability", char["name"], target_name,
             msg=(f"{char['name']} usou {hab['nome']}"
@@ -8554,7 +9283,7 @@ def use_ability(
     # Mísseis Mágicos e Raio Ardente: um dado por dardo (ou raio), cada um no
     # alvo escolhido. O motor rolava um dado só, num alvo só: o 1d4+1 de um
     # dardo, e conjurar no 3º círculo gastava 5 de mana pelo mesmo dardo.
-    _n_proj = _resolucao.projeteis(hab, _circulo) if (_efeito == "dano" and target_name) else 0
+    _n_proj = _resolucao.projeteis(hab, _circulo, char) if (_efeito == "dano" and target_name) else 0
     _formula_proj = ""
     # A vida de cada um antes: a linha do combate diz o que mudou em quem.
     _vida_antes = {c["name"]: int(c["sheet"].get("vida_atual", 0) or 0)
@@ -8595,7 +9324,8 @@ def use_ability(
 
     if _formula:
         rotulo = {"cura": "cura", "dano": "dano", "bonus": "bônus"}.get(_efeito, "")
-        _linha_dado = (f"   {n_dice}d{sides}: [{detail}]{bonus_str} = **{total_dano}**"
+        _linha_dado = ((f"   {n_dice}d{sides}: [{detail}]{bonus_str} = **{total_dano}**" if sides
+                        else f"   Valor fixo: **{total_dano}**")
                        + (f" ({rotulo})" if rotulo else "") + "\n")
     else:
         _linha_dado = ""
@@ -8617,12 +9347,42 @@ def use_ability(
 
     # Concentração: só se mantém UMA magia por vez. Antes disto, um clérigo
     # sustentava Bênção, Escudo da Fé e Arma Espiritual ao mesmo tempo.
-    if _requires_concentration(hab):
-        result += _start_concentration(char, hab["nome"])
+    _m_dano = _resolucao._magia_srd(hab) or {}
+    _circ_real = _circulo or int(_m_dano.get("nivel", 0) or 0)
+    if _reuso:
+        result += f"\n   {_sust.de_graca(char, hab) or 'sem gastar mana'}.".replace("   s", "   S", 1)
+    elif _requires_concentration(hab):
+        result += _start_concentration(char, hab["nome"], _circulo)
         result += f"\n   {char['name']} está concentrado em {hab['nome']}."
+    if _m_dano and not _reuso:
+        _nota_abj = _pas_h.ao_conjurar(char, _m_dano, _circ_real)
+        if _nota_abj:
+            result += f"\n   {_nota_abj}"
+    _tipo_magia = _tipo_de_dano_da_habilidade(hab)
+    # Coluna de Chamas, Tempestade de Gelo, Chuva de Meteoros: dois tipos de
+    # dano no mesmo golpe. O segundo era ignorado, e metade do dano sumia.
+    _extras: list[tuple[int, str]] = []
+    if _efeito == "dano" and _m_dano.get("nome_srd") in _DOIS_TIPOS_DE_DANO:
+        for _dx in _m_dano.get("dano_extra") or []:
+            _nx, _fx, _bx = _parse_dice(_dx["dado"])
+            _rx = [random.randint(1, _fx) for _ in range(_nx)]
+            _extras.append((sum(_rx) + _bx, _norm_damage_type(_dx["tipo"])))
+            result += f"\n   Mais {_dx['dado']}: [{' + '.join(map(str, _rx))}] = **{_extras[-1][0]}** ({_nome_do_dano(_dx['tipo'])})"
+    if _efeito == "dano" and _formula and _m_dano:
+        _soma_p, _max_p, _notas_p = _pas_h.no_dano_da_magia(char, _m_dano, _tipo_magia, n_dice, sides, bonus,
+                                                            _circ_real)
+        if _max_p:
+            total_dano = _max_p
+        total_dano += _soma_p
+        for _np in _notas_p:
+            result += f"\n   {_np}"
+    _cd_magia = int(saving_throw_dc or hab.get("cd") or (_conjuracao(s) or {}).get("cd")
+                    or (8 + int(s.get("proficiencia", 2) or 2)))
 
     # ── Aplica efeito ao alvo ────────────────────────────────────────────────
     ctrl_effect = _get_control_effect(hab)
+    if ctrl_effect and _resolucao.condicao_escolhida(hab, modo):
+        ctrl_effect = dict(ctrl_effect, condition=_resolucao.condicao_escolhida(hab, modo))
     # Inicializa lista de afetados por pool spell — usada no log mesmo
     # quando o branch pool não roda (mantém escopo seguro).
     slept: list[str] = []
@@ -8633,6 +9393,15 @@ def use_ability(
     _zona_area, _alvos_area = ("", [])
     if _efeito == "dano" and ctrl_effect is None and not _n_proj:
         _zona_area, _alvos_area = _alvos_em_area(char_name, hab, target_name)
+        # Relâmpago em Cadeia (até 4) e Respingo Ácido (2): sem área, com vários alvos.
+        _n_alvos = 1 if _m_dano.get("area") else _resolucao.alvos_no_circulo(hab, _circulo)
+        if not _alvos_area and _n_alvos > 1:
+            for _n_v in _fichas.lista_de_nomes(target_name):
+                _ch_v = memory.campaign["characters"].get(memory.char_key(_n_v))
+                if (_ch_v and _ch_v.get("sheet") and _ch_v is not char and _ch_v not in _alvos_area
+                        and (_ch_v.get("status") or "").lower() not in OUT_OF_COMBAT_STATUSES):
+                    _alvos_area.append(_ch_v)
+            _alvos_area = _alvos_area[:_n_alvos] if len(_alvos_area) > 1 else []
 
     # Imobilizar Pessoa no 3º círculo pega duas pessoas, no 4º três: a tela
     # manda os nomes separados por vírgula. O motor cobrava o círculo e
@@ -8649,6 +9418,15 @@ def use_ability(
                         and (_ch_c.get("status") or "").lower() not in OUT_OF_COMBAT_STATUSES):
                     _alvos_ctrl.append(_ch_c)
             _alvos_ctrl = _alvos_ctrl[:_cap_ctrl] if len(_alvos_ctrl) > 1 else []
+    # Medo, Lentidão, Teia, Padrão Hipnótico: são magias de ÁREA. Pegavam só a
+    # criatura clicada, como se fossem de um alvo.
+    _zona_ctrl = ""
+    if (ctrl_effect is not None and not ctrl_effect["pool"] and not _alvos_ctrl and target_name
+            and _m_dano.get("area")):
+        _zona_ctrl, _alvos_ctrl = _alvos_em_area(char_name, hab, target_name)
+        _cap_ctrl = int(_m_dano.get("alvo_max", 1) or 1)
+        _cap_ctrl = _cap_ctrl if _cap_ctrl > 1 else 99
+        _alvos_ctrl = _alvos_ctrl[:_cap_ctrl]
 
     # ══════════════════════════════════════════════════════════════════════════
     # POOL SPELLS (Sleep, Color Spray, …)
@@ -8666,15 +9444,24 @@ def use_ability(
         # target_name passado pela UI e afetam TODOS os inimigos vivos da
         # ordem de iniciativa, ordenados por HP crescente. O target_name
         # serve apenas como hint visual no log.
+        # ordem de iniciativa, do outro lado de QUEM CONJURA — escolhia por
+        # "não é do grupo", e o Sono da bruxa inimiga dormia o goblin dela — e
+        # na zona do alvo (no Leque Cromático, na de quem conjura).
         cs = memory.campaign.get("combat_state", {})
-        raw_names = [
-            k for k in cs.get("initiative_order", [])
-            if memory.char_key(k) != caster_key
-            and not memory.campaign["characters"]
-                       .get(memory.char_key(k), {}).get("party_member")
-        ]
-        # Se ainda assim a UI passou nomes explícitos (uso narrado pela LLM),
-        # mescla — preserva intenção sem perder a natureza de área.
+        _lado_p = memory.luta_com_o_grupo(char)
+        raw_names = []
+        for k in cs.get("initiative_order", []) or []:
+            _ck = memory.campaign["characters"].get(memory.char_key(k)) or {}
+            if memory.char_key(k) != caster_key and _ck and memory.luta_com_o_grupo(_ck) != _lado_p:
+                raw_names.append(k)
+        if _zonas_ativas():
+            _z_p = (_zona_de(char_name) if origem_da_area(hab) == "self" or not target_name
+                    else _zona_de(_fichas.primeiro_nome(target_name)))
+            if not target_name and origem_da_area(hab) != "self" and raw_names:
+                _conta_z = [_zona_de(n) for n in raw_names]
+                _z_p = max(_conta_z, key=_conta_z.count)
+            raw_names = [n for n in raw_names if _zona_de(n) == _z_p]
+        # Nomes explícitos (uso narrado pela LLM) entram também.
         if target_name:
             for t in _fichas.lista_de_nomes(target_name):
                 if t not in raw_names:
@@ -8686,8 +9473,10 @@ def use_ability(
             key   = memory.char_key(raw)
             tchar = memory.campaign["characters"].get(key) \
                     or memory.campaign["characters"].get(raw)
-            if (tchar and tchar.get("sheet")
+            if (tchar and tchar.get("sheet") and tchar not in candidates
                     and not _tracos.recusa_de_tipo(hab, tchar)
+                    and not _imune_a_condicao(tchar, cond)
+                    and not _condicao_com(tchar, "untargetable")
                     and memory.char_key(tchar.get("name", "")) != caster_key
                     and (tchar.get("status") or "").lower()
                         not in ("morto", "inconsciente", "fugiu", "dormindo")):
@@ -8705,7 +9494,9 @@ def use_ability(
                 remaining -= hp
                 tconds = tchar["sheet"].setdefault("condicoes", [])
                 if not any(c["nome"].lower() == cond.lower() for c in tconds):
-                    tconds.append({"nome": cond.capitalize(), "duracao": None})
+                    # Sono: um minuto (dez rodadas). Leque Cromático: uma.
+                    tconds.append({"nome": cond.capitalize(), "duracao": 10 if cond == "Dormindo" else 1,
+                                   "por": char["name"], "magia": hab.get("nome", "")})
                 # Sleep → status "dormindo": a criatura fica incapacitada
                 # (pula a vez), mas continua VIVA — o combate NÃO acaba só
                 # por isso. Color Spray apenas cega (a criatura ainda age),
@@ -8717,7 +9508,7 @@ def use_ability(
         # Monta linha de resultado do pool
         result += f"\n   Pool: **{pool} HP**"
         if slept:
-            result += f"\n   Dormindo: {', '.join(slept)}"
+            result += f"\n   {cond}: {', '.join(slept)}"
             result += f"\n   Pool usado: {pool - remaining} HP | Restante: {remaining} HP"
         else:
             result += "\n   Nenhum alvo foi afetado — todos têm HP alto demais."
@@ -8728,6 +9519,9 @@ def use_ability(
     # nome repetido recebe mais de um dardo, e nomes a menos que dardos
     # repartem em rodízio. O dardo nunca erra; o raio rola acerto, um a um.
     # ══════════════════════════════════════════════════════════════════════════
+    elif _efeito == "cura" and _cura_em_massa(hab):
+        result += _curar_varios(char, hab, target_name, total_dano, n_dice, sides, bonus, _circ_real)
+
     elif _n_proj:
         _cfg_p = _resolucao.PROJETEIS[(_resolucao._magia_srd(hab) or {}).get("nome_srd", "")]
         _nomes_p = _fichas.lista_de_nomes(target_name)
@@ -8742,6 +9536,16 @@ def use_ability(
         _nd_p, _faces_p, _bonus_p = _parse_dice(_formula_proj)
         result += f"\n   {_n_proj} {_cfg_p['rotulo']}s de {_formula_proj}"
         rolls = []
+        _invoc = _get_feature_choice(char, "Invocações Sobrenaturais") or []
+        _rajada = (_resolucao._magia_srd(hab) or {}).get("nome_srd") == "Eldritch Blast"
+        if _rajada and "Agonizing Blast" in _invoc:
+            _bonus_p += max(0, _modifier(int(s.get("carisma", 10) or 10)))
+        _empurrados: list[str] = []
+        if not _cfg_p["ataque"]:
+            for _a_e in _alvos_p:
+                _linha_e = _reacoes.contra_misseis(char, _a_e)
+                if _linha_e:
+                    result += f"\n   {_linha_e}"
         for _i_p in range(_n_proj if _alvos_p else 0):
             _a_p = _alvos_p[_i_p % len(_alvos_p)]
             _st_p = _a_p["sheet"]
@@ -8764,16 +9568,31 @@ def use_ability(
             _r_p = [random.randint(1, _faces_p) for _ in range(_nd_p * _dobra)]
             rolls += _r_p
             _dano_p = max(0, sum(_r_p) + _bonus_p)
+            _comps_p = [(_dano_p, _tipo_p)]
+            _nota_mald = ""
+            if _cfg_p["ataque"]:
+                for _v_h, _t_h, _txt_h in _maldicao_no_acerto(char, _a_p, _dobra == 2):
+                    _comps_p.append((_v_h, _t_h))
+                    _nota_mald += f" + {_txt_h}"
+                    _dano_p += _v_h
             total_dano += _dano_p
-            _res_p = _apply_damage(_a_p, _dano_p, _tipo_p, source_name=char["name"], arma_magica=True)
+            _res_p = _apply_damage(_a_p, components=_comps_p, source_name=char["name"], arma_magica=True,
+                                   critico=_dobra == 2)
             _conta_p["certos"] += 1
             _conta_p["dano"] += _dano_p
             result += (f"\n   {_rot}: [{' + '.join(map(str, _r_p))}]"
-                       + (f" + {_bonus_p}" if _bonus_p else "") + f" = {_dano_p}"
+                       + (f" + {_bonus_p}" if _bonus_p else "") + _nota_mald + f" = {_dano_p}"
                        + _fmt_notas(_res_p["notas"]).replace("\n", " ")
                        + f" ({_res_p['hp_antes']} → {_st_p['vida_atual']}/{_st_p['vida_max']})")
             if _st_p["vida_atual"] == 0 and _res_p["hp_antes"] > 0:
                 result += _mark_at_zero_hp(_a_p, char["name"])
+                result += "".join(f"\n   {_l}" for _l in _pas_h.ao_derrubar(char, _a_p, _m_dano, _circ_real))
+            elif (_rajada and "Repelling Blast" in _invoc and _zonas_ativas()
+                    and _a_p["name"] not in _empurrados):
+                _empurrados.append(_a_p["name"])
+                _foi = _resolucao._empurrar_para_longe(_a_p, char)
+                if _foi:
+                    result += f"\n   Repelling Blast: {_a_p['name']} é empurrado para {_foi}."
         if not _alvos_p:
             result += f"\n   Nenhum alvo válido em '{target_name}'."
 
@@ -8784,6 +9603,7 @@ def use_ability(
     # ══════════════════════════════════════════════════════════════════════════
     elif _alvos_ctrl:
         _cond_m = ctrl_effect["condition"]
+        _pegos_ctrl: list[str] = []
         _save_m = salvaguarda_da_habilidade(hab)
         _conj_m = _conjuracao(s) or {}
         _cd_m = int(saving_throw_dc or _conj_m.get("cd") or (8 + int(s.get("proficiencia", 2) or 2)))
@@ -8807,11 +9627,15 @@ def use_ability(
                     result += f"\n   {_a_m['name']}: {_linha_m} — resistiu, {_cond_m} não pega."
                     continue
                 result += f"\n   {_a_m['name']}: {_linha_m}"
+                _pegos_ctrl.append(_a_m["name"])
             _conds_m = _a_m["sheet"].setdefault("condicoes", [])
             if not any((c.get("nome", "") if isinstance(c, dict) else str(c)).lower() == _cond_m.lower()
                        for c in _conds_m):
-                _conds_m.append(_condicao_de_magia(char, hab, _cond_m, s))
-            result += f"\n   {_a_m['name']}: {_cond_m.upper()}! (sem dano)"
+                _conds_m.append(_condicao_de_magia(char, hab, _cond_m, s, _circ_real))
+            result += f"\n   {_a_m['name']}: {_cond_m.upper()}! (sem dano)" + derrubar_junto(_a_m, _cond_m)
+        if not _reuso:
+            result += _sust.abrir(char, hab, _zona_ctrl, _alvos_ctrl, "", "", _cd_m)
+        result += _sust.soltar_em_vao(char, hab)
 
     # ══════════════════════════════════════════════════════════════════════════
     # DANO EM ÁREA (Bola de Fogo, Mãos Flamejantes, Sopro do Dragão…)
@@ -8831,17 +9655,33 @@ def use_ability(
                        or hab.get("cd")
                        or _conj.get("cd")
                        or (8 + int(s.get("proficiencia", 2) or 2)))
-        _tipo_area = (_norm_damage_type(hab.get("tipo_dano", "") or "")
-                      or _damage_type_from_text(hab.get("descricao", "")))
-        result += (f"\n   Área: {area_da_habilidade(hab)} "
-                   + (f"em **{_zona_area}** " if _zona_area
+        _tipo_area = _tipo_magia
+        _metade_area = _metade_se_passar(hab) or _pas_h.meio_dano_do_truque(char, _m_dano)
+        _poupados = _pas_h.esculpidos(char, _m_dano, _alvos_area, _circ_real)
+        _cond_area = (_sust.PERSISTENTES.get(_m_dano.get("nome_srd", "")) or {}).get("condicao", "")
+        result += (("\n   Vários alvos " if not area_da_habilidade(hab) else
+                    f"\n   Área: {area_da_habilidade(hab)} ")
+                   + ("" if not area_da_habilidade(hab) else f"em **{_zona_area}** " if _zona_area
                       else f"(sem zonas: até {max_alvos_da_area(hab)} criaturas escolhidas) ")
                    + f"— {len(_alvos_area)} "
                    f"{'criatura' if len(_alvos_area) == 1 else 'criaturas'}")
         for _alvo in _alvos_area:
             _dano_nele = total_dano
+            _extras_nele = list(_extras)
+            _tipo_nele, _cond_cor = _tipo_area, None
             _linha_save = ""
             _passou = True
+            if _alvo in _poupados:
+                result += f"\n   {_alvo['name']}: Esculpir Magias, a magia desvia dele."
+                continue
+            if _m_dano.get("nome_srd") == "Prismatic Spray":
+                _cor, _tipos_cor, _cond_cor = _raio_prismatico()
+                result += f"\n   {_alvo['name']}: raio {_cor}"
+                if _tipos_cor:
+                    _tipo_nele = _tipos_cor[0]
+                    _extras_nele = [(sum(random.randint(1, 6) for _ in range(10)), _t) for _t in _tipos_cor[1:]]
+                else:
+                    _dano_nele = 0
             _globo_a = _protegido_pelo_globo(char["name"], _alvo.get("name", ""),
                                              _circulo or int((_resolucao._magia_srd(hab) or {}).get("nivel", 0) or 0))
             if _globo_a:
@@ -8849,27 +9689,54 @@ def use_ability(
                 continue
             if _save_area and _cuidadosa and memory.luta_com_o_grupo(_alvo) == memory.luta_com_o_grupo(char):
                 _passou, _linha_save = True, "Magia Cuidadosa: passa"
-                _dano_nele = total_dano // 2 if _metade_se_passar(hab) else 0
+                _dano_nele = _dano_nele // 2 if _metade_area else 0
+                _extras_nele = [(v // 2 if _metade_area else 0, t_) for v, t_ in _extras_nele]
                 _linha_save = f" ({_linha_save} — {'metade' if _dano_nele else 'nada'})"
             elif _save_area:
                 _passou, _linha_save = _rolar_salvaguarda(_alvo, _save_area, _cd_area,
-                                                          desvantagem=_desv_primeira or _sub.coroa_contra(_alvo, hab))
+                                                          desvantagem=(_desv_primeira or _sub.coroa_contra(_alvo, hab)
+                                                                       or _tracos.pior_no_teste(hab, _alvo)))
                 _desv_primeira = False
                 if _passou:
-                    _dano_nele = total_dano // 2
+                    # Tentáculos Negros, Sinistro: quem passa não leva nada.
+                    _dano_nele = _dano_nele // 2 if _metade_area else 0
+                    _extras_nele = [(v // 2 if _metade_area else 0, t_) for v, t_ in _extras_nele]
+                _cheio = _dano_nele + sum(v for v, _t in _extras_nele)
+                _ev, _nota_ev = _pas_h.evasao(_alvo, _save_area, _passou, _metade_area, _cheio)
+                if _nota_ev:
+                    _dano_nele, _extras_nele = ((0, []) if _ev == 0 else
+                                                (_dano_nele // 2, [(v // 2, t_) for v, t_ in _extras_nele]))
                 _linha_save = (f" ({_linha_save} — "
-                               f"{'metade' if _passou else 'dano cheio'})")
-            _res = _apply_damage(_alvo, _dano_nele, _tipo_area,
+                               + (_nota_ev or (("metade" if _metade_area else "nenhum dano") if _passou
+                                               else "dano cheio")) + ")")
+            _res = _apply_damage(_alvo, components=[(_dano_nele, _tipo_nele)] + _extras_nele,
                                  source_name=char["name"], arma_magica=True)
+            _dano_nele += sum(v for v, _t in _extras_nele)
+            _cd_cor = _cd_area
             _st_alvo = _alvo["sheet"]
             if _save_area and not _passou and hab.get("condicao_se_falhar") and _st_alvo["vida_atual"] > 0:
                 result += "\n   " + _tracos._por_condicao(char, _alvo, hab["condicao_se_falhar"])
+            if not _passou and _st_alvo["vida_atual"] > 0:
+                if _cond_cor:
+                    _alvo["sheet"].setdefault("condicoes", []).append(
+                        {"nome": _cond_cor[0], "duracao": None, "por": char["name"], "magia": hab.get("nome", ""),
+                         "salvaguarda_fim": {"atributo": _cond_cor[1], "cd": _cd_cor}})
+                    result += f"\n   {_alvo['name']}: {_cond_cor[0].upper()}"
+                if _cond_area:
+                    result += f"\n   {_alvo['name']}" + _sust.por_condicao(
+                        _alvo, _cond_area, {"magia": hab.get("nome", ""),
+                                            "concentracao_de": memory.char_key(char["name"])}, char)
+                result += _resolucao.ao_falhar(char, hab, _alvo, _cd_area)
             result += _fmt_notas(_res["notas"])
             result += (f"\n   {_alvo['name']}: {_res['hp_antes']} → "
                        f"{_st_alvo['vida_atual']}/{_st_alvo['vida_max']}"
                        f" (-{_dano_nele}){_linha_save}")
-            if _st_alvo["vida_atual"] == 0:
+            if _st_alvo["vida_atual"] == 0 and _res["hp_antes"] > 0:
                 result += _mark_at_zero_hp(_alvo, char["name"])
+                result += "".join(f"\n   {_l}" for _l in _pas_h.ao_derrubar(char, _alvo, _m_dano, _circ_real))
+        if not _reuso or _m_dano.get("nome_srd") in ("Moonbeam", "Flaming Sphere"):
+            result += _sust.abrir(char, hab, _zona_area, _alvos_area,
+                                  dado_no_circulo_ou_base(hab, char, _circulo), _tipo_area, _cd_area)
 
     # ══════════════════════════════════════════════════════════════════════════
     # EFEITOS DE ALVO ÚNICO (cura / condição direta / dano)
@@ -8885,6 +9752,12 @@ def use_ability(
             # Raio Guia, Raio de Fogo, Infligir Ferimentos: o SRD manda
             # rolar ataque mágico contra a CA. O motor aplicava o dano
             # direto — magia de ataque nunca errava.
+            _sant_m = _santuario_contra_magia(char, target, hab)
+            if _sant_m:
+                result += f"\n   {_sant_m}"
+                memory.save_campaign()
+                return result + (_auto_advance_turn(char_name) if end_turn else "")
+            _critico = False
             _tipo_atk = _ataque_da_magia(hab)
             if (_tipo_atk and _efeito == "dano"
                     and memory.char_key(target.get("name", "")) != memory.char_key(char["name"])):
@@ -8895,6 +9768,14 @@ def use_ability(
                         "ability", char["name"], target["name"],
                         msg=f"{char['name']} usou {hab['nome']} em {target['name']} • ERROU",
                         ability=hab["nome"])
+                    if _m_dano.get("nome_srd") == "Acid Arrow" and total_dano > 1:
+                        # A flecha que erra ainda respinga: metade do dano, sem o ácido que fica.
+                        _res_f = _apply_damage(target, total_dano // 2, _tipo_magia, source_name=char["name"],
+                                               arma_magica=True)
+                        result += (f"\n   O ácido respinga: {_res_f['dano']} de dano "
+                                   f"({_res_f['hp_antes']} → {_res_f['hp_depois']}/{st['vida_max']})")
+                        if _res_f["hp_depois"] == 0 and _res_f["hp_antes"] > 0:
+                            result += _mark_at_zero_hp(target, char["name"])
                     memory.save_campaign()
                     if end_turn:
                         result += _auto_advance_turn(char_name)
@@ -8906,6 +9787,9 @@ def use_ability(
                     total_dano += sum(_extra)
                     detail = " + ".join(str(r) for r in rolls)
                     result += f"\n   Crítico: dados dobrados [{' + '.join(map(str, _extra))}] → {total_dano}"
+                for _v_h, _t_h, _txt_h in _maldicao_no_acerto(char, target, _critico):
+                    _extras.append((_v_h, _t_h))
+                    result += f"\n   {_txt_h}"
 
             # ── A MAGIA TEM TESTE E O MESTRE NÃO PEDIU ───────────────────
             # O SRD diz qual é o teste; quando o alvo é um NPC, o motor rola
@@ -8915,6 +9799,16 @@ def use_ability(
             # pausa abaixo pede o dado, e a bandeja abre sozinha.
             _save_auto = salvaguarda_da_habilidade(hab)
             _falhou_cond = False
+            _nome_m = _m_dano.get("nome_srd", "")
+            # Palavra de Poder: Atordoar não tem teste na hora; quem tem mais
+            # de 150 de vida não sente. O teste é o do fim de cada turno.
+            if _nome_m == "Power Word Stun":
+                _save_auto = ""
+                if int(st.get("vida_atual", 0) or 0) > 150:
+                    result += (f"\n   {target['name']} tem {st['vida_atual']} de vida — mais de 150, "
+                               f"a palavra não o abala.")
+                    memory.save_campaign()
+                    return result + (_auto_advance_turn(char_name) if end_turn else "")
             if (_save_auto and not saving_throw_stat
                     and (_efeito == "dano" or ctrl_effect is not None)):
                 _conj = _conjuracao(s) or {}
@@ -8925,7 +9819,9 @@ def use_ability(
                 # do jogador ficava parada: a tela não tinha como resolvê-la.)
                 _passou, _linha = _rolar_salvaguarda(
                     target, _save_auto, _cd,
-                    desvantagem=_desv_primeira or _sub.coroa_contra(target, hab),
+                    desvantagem=(_desv_primeira or _sub.coroa_contra(target, hab)
+                                 or _tracos.pior_no_teste(hab, target)),
+                    sem_cobertura=_nome_m == "Sacred Flame",
                     contra=(ctrl_effect or {}).get("condition", ""))
                 _desv_primeira = False
                 _falhou_cond = not _passou
@@ -8933,23 +9829,41 @@ def use_ability(
                 if ctrl_effect is not None:
                     if _passou:
                         result += f" — resistiu, {ctrl_effect['condition']} não pega."
+                        if not _reuso:
+                            result += _sust.abrir(char, hab, _zona_de(target["name"]), [target], "", "", _cd)
+                        result += _sust.soltar_em_vao(char, hab)
+                        _log_combat_event(
+                            "ability", char["name"], target["name"],
+                            msg=f"{char['name']} usou {hab['nome']} em {target['name']} • resistiu",
+                            ability=hab["nome"])
                         memory.save_campaign()
                         return result + (_auto_advance_turn(char_name) if end_turn else "")
                 else:
                     # Chama Sagrada, Zombaria Viciosa: quem passa não leva
                     # NADA. O motor dava metade a toda magia de teste.
-                    _metade = _metade_se_passar(hab)
-                    if _passou:
+                    _metade = _metade_se_passar(hab) or _pas_h.meio_dano_do_truque(char, _m_dano)
+                    # Enfraquecer o Intelecto fere sempre; o teste é contra a mente quebrada.
+                    _sempre = _nome_m == "Feeblemind"
+                    if _passou and not _sempre:
                         total_dano = total_dano // 2 if _metade else 0
+                        _extras = [(v // 2 if _metade else 0, t_) for v, t_ in _extras]
                     result += ((f" — passou: metade do dano ({total_dano})" if _metade
-                                else " — passou: nenhum dano")
+                                else " — passou: nenhum dano" if not _sempre else " — passou: só o dano")
                                if _passou else f" — falhou: dano cheio ({total_dano})")
-                    if _passou and not _metade:
+                    _ev, _nota_ev = _pas_h.evasao(target, _save_auto, _passou, _metade, total_dano)
+                    if _nota_ev:
+                        _extras = [] if _ev == 0 else [(v // 2, t_) for v, t_ in _extras]
+                        total_dano = _ev
+                        result += f" [{_nota_ev}]"
+                    if _passou and not _metade and not _sempre:
                         _log_combat_event(
                             "ability", char["name"], target["name"],
                             msg=(f"{char['name']} usou {hab['nome']} em {target['name']} "
                                  f"• {target['name']} passou na salvaguarda"),
                             ability=hab["nome"])
+                        if not _reuso:
+                            result += _sust.abrir(char, hab, _zona_de(target["name"]), [target],
+                                                  dado_no_circulo_ou_base(hab, char, _circulo), _tipo_magia, _cd)
                         memory.save_campaign()
                         return result + (_auto_advance_turn(char_name) if end_turn else "")
 
@@ -8961,10 +9875,9 @@ def use_ability(
                 _registrar_salvaguarda_pendente(
                     target, saving_throw_stat, saving_throw_dc, char, hab,
                     dano=0 if ctrl_effect is not None else total_dano,
-                    tipo=(_norm_damage_type(hab.get("tipo_dano", "") or "")
-                          or _damage_type_from_text(hab.get("descricao", ""))),
+                    tipo=_tipo_magia,
                     metade=_metade_se_passar(hab),
-                    condicao=(_condicao_de_magia(char, hab, ctrl_effect["condition"], s)
+                    condicao=(_condicao_de_magia(char, hab, ctrl_effect["condition"], s, _circ_real)
                               if ctrl_effect is not None else (hab.get("condicao_se_falhar") or "")))
                 memory.save_campaign()
                 if ctrl_effect is not None:
@@ -9012,18 +9925,7 @@ def use_ability(
             # O compêndio também decide: Curar Ferimentos com a descrição vazia
             # na ficha caía no ramo de dano e FERIA o aliado.
             elif _efeito == "cura" or _is_healing_ability(hab):
-                if sides and any(e.get("cura_maxima") for e in _efeitos(st)):
-                    total_dano = n_dice * sides + bonus
-                    result += f"\n   Sinal de Esperança: a cura rola o máximo ({total_dano})."
-                st["vida_atual"] = min(_hp_max_efetivo(st), st["vida_atual"] + total_dano)
-                result += f"\n   {target['name']}: {hp_antes} → {st['vida_atual']}/{st['vida_max']}"
-                if hp_antes == 0:
-                    target["status"] = "vivo"
-                    st["death_saves_sucessos"] = 0
-                    st["death_saves_falhas"]   = 0
-                    result += " Estabilizado!"
-                elif st["vida_atual"] == st["vida_max"]:
-                    result += " Vida plena!"
+                result += _curar_um(char, target, _m_dano, total_dano, n_dice, sides, bonus, _circ_real)
 
             elif ctrl_effect is not None:
                 # Condição direta (Hold Person, Charm, Web, etc.) — sem dano
@@ -9034,31 +9936,60 @@ def use_ability(
                     memory.save_campaign()
                     return result + (_auto_advance_turn(char_name) if end_turn else "")
                 if not any(c["nome"].lower() == cond.lower() for c in conds):
-                    conds.append(_condicao_de_magia(char, hab, cond, s))
+                    conds.append(_condicao_de_magia(char, hab, cond, s, _circ_real))
                 result += f"\n   {target['name']}: {cond.upper()}! (sem dano)"
                 _como_acaba = _como_a_condicao_acaba(conds[-1])
+                result += derrubar_junto(target, cond)
                 if _como_acaba:
                     result += f"\n   {_como_acaba}"
+                if not _reuso:
+                    result += _sust.abrir(char, hab, _zona_de(target["name"]), [target], "", "", _cd_magia)
 
             else:
                 # Dano direto — passa pelo pipeline de tipo/resistência.
-                _tipo_hab = (_norm_damage_type(hab.get("tipo_dano", "") or "")
-                             or _damage_type_from_text(hab.get("descricao", "")))
-                _res = _apply_damage(target, total_dano, _tipo_hab,
-                                     source_name=char["name"], arma_magica=True)
+                _res = _apply_damage(target, components=[(total_dano, _tipo_magia)] + _extras,
+                                     source_name=char["name"], arma_magica=True, critico=bool(_critico))
+                total_dano += sum(v for v, _t in _extras)
                 hp_antes = _res["hp_antes"]
+                if _nome_m == "Harm" and hp_antes > 0 and st["vida_atual"] == 0:
+                    st["vida_atual"] = 1       # Ferir não leva ninguém abaixo de 1 PV
+                    st.pop("_morte_macica", None)
+                    _res["notas"].append("Ferir não mata: fica com 1 PV")
                 result += _fmt_notas(_res["notas"])
                 result += f"\n   {target['name']}: {hp_antes} → {st['vida_atual']}/{st['vida_max']}"
                 # O poder que derruba ou agarra quem falhou (Redemoinho, Engolfar).
                 if _falhou_cond and hab.get("condicao_se_falhar") and st["vida_atual"] > 0:
                     result += "\n   " + _tracos._por_condicao(char, target, hab["condicao_se_falhar"])
+                if _nome_m == "Vampiric Touch" and _res["dano"] > 1:
+                    _antes_v = int(s.get("vida_atual", 0) or 0)
+                    s["vida_atual"] = min(_hp_max_efetivo(s), _antes_v + _res["dano"] // 2)
+                    result += (f"\n   {char['name']} drena a vida: {_antes_v} → {s['vida_atual']}/"
+                               f"{s.get('vida_max')}")
+                if _nome_m == "Feeblemind" and _falhou_cond and st["vida_atual"] > 0:
+                    _cq = _condicao_de_magia(char, hab, "Mente quebrada", s)
+                    _cq["fica"] = True         # até Restauração Maior, Cura Completa ou Desejo
+                    st.setdefault("condicoes", []).append(_cq)
+                    result += f"\n   {target['name']}: MENTE QUEBRADA — não conjura nem se comunica."
+                if not _reuso or _nome_m in ("Moonbeam", "Flaming Sphere"):
+                    _cond_u = (_sust.PERSISTENTES.get(_nome_m) or {}).get("condicao", "")
+                    if _cond_u and _falhou_cond and st["vida_atual"] > 0:
+                        result += f"\n   {target['name']}" + _sust.por_condicao(
+                            target, _cond_u, {"magia": hab.get("nome", ""),
+                                              "concentracao_de": memory.char_key(char["name"])}, char)
+                    if area_da_habilidade(hab):
+                        result += _sust.abrir(char, hab, _zona_de(target["name"]), [target],
+                                              dado_no_circulo_ou_base(hab, char, _circulo), _tipo_magia, _cd_magia)
                 if st["vida_atual"] == 0:
-                    result += _mark_at_zero_hp(target, char["name"])
+                    if hp_antes > 0 or not memory.is_party_member(target):
+                        result += _mark_at_zero_hp(target, char["name"])
+                    result += "".join(f"\n   {_l}" for _l in _pas_h.ao_derrubar(char, target, _m_dano, _circ_real))
                 else:
                     # O que a magia deixa no alvo: o Raio Guia marca (o
                     # próximo ataque tem vantagem), a Zombaria Viciosa abala.
                     from rpg import resolucao as _resolucao_r
-                    result += _resolucao_r.aplicar_rider(char, hab, target)
+                    result += _resolucao_r.aplicar_rider(char, hab, target, _circ_real)
+                    if _falhou_cond:
+                        result += _resolucao_r.ao_falhar(char, hab, target, _cd_magia)
 
     # ── Linha do log da habilidade ────────────────────────────────────────
     # Para pool spells (Sleep, Color Spray) o dado representa um POOL de HP,
@@ -9620,7 +10551,10 @@ def _proficiente_com_armadura(char: dict, nome: str) -> bool:
     tipo = _TIPO_DA_ARMADURA.get(dados["dex_bonus"], "")
     if tipo in _ARMADURAS_DA_CLASSE[_classe_com_tabela(char)]:
         return True
-    return tipo == "pesada" and _habilidade_que_diz(char, "armadura pesada")
+    # Domínio da Vida, da Guerra...: a pesada. Colégio da Coragem: a média e o escudo.
+    diz = {"pesada": ("armadura pesada", "armaduras pesadas"), "media": ("armaduras medias",),
+           "escudo": ("armaduras medias, escudo",)}.get(tipo, ())
+    return any(_habilidade_que_diz(char, t) for t in diz)
 
 
 def _armadura_sem_proficiencia(char: dict) -> str:
@@ -9799,8 +10733,10 @@ def apply_condition(char_name: str, condition: str, duration_turns: int = 0) -> 
     conds = s.setdefault("condicoes", [])
     c_low = condition.lower()
 
-    if any(c["nome"].lower() == c_low for c in conds):
+    if any(_norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c)) == _norm_txt(condition) for c in conds):
         return f"Aviso: {char['name']} já possui a condição '{condition}'."
+    if _imune_a_condicao(char, condition):
+        return f"Aviso: {char['name']} é imune a {condition.capitalize()}. Nada foi aplicado; narre que não pegou."
 
     nova = {
         "nome":    condition.capitalize(),
@@ -9846,10 +10782,11 @@ def apply_condition(char_name: str, condition: str, duration_turns: int = 0) -> 
                       else "\n   (Condição narrativa — sem efeito mecânico automático.)"
     desc_oficial   = f"\n   {srd_desc}" if srd_desc else ""
 
+    solta = "".join(f"\n   {l}" for l in _soltar_concentracao_dos_incapazes() if l)
     memory.save_campaign()
     return (
         f"{char['name']} recebeu a condição **{condition.capitalize()}**{dur_str}."
-        f"{efeito_mecanico}{efeito_str_antitoxina}{desc_oficial}"
+        f"{efeito_mecanico}{efeito_str_antitoxina}{solta}{desc_oficial}"
     )
 
 
@@ -9960,6 +10897,19 @@ def roll_death_save(char_name: str, player_roll: int = 0) -> str:
 
     if s["vida_atual"] > 0:
         return f"Aviso: {char['name']} não está inconsciente (HP: {s['vida_atual']}). Teste de Morte não aplicável."
+    if (char.get("status") or "").lower() in ("morto", "estabilizado"):
+        return f"Aviso: {char['name']} está {char['status']}: não há teste de morte a fazer."
+
+    result = _teste_de_morte(char, player_roll)
+    if s["vida_atual"] <= 0:
+        result += _auto_advance_turn(char_name)
+    memory.save_campaign()
+    return result
+
+
+def _teste_de_morte(char: dict, player_roll: int = 0) -> str:
+    """Um teste de morte: rola (ou usa o d20 do jogador), anota e resolve a terceira marca."""
+    s = char["sheet"]
 
     # Usa a rolagem do JOGADOR quando fornecida e válida (1–20). Só rola
     # internamente quando nenhum valor veio (teste de morte de NPC).
@@ -9980,6 +10930,8 @@ def roll_death_save(char_name: str, player_roll: int = 0) -> str:
         s["death_saves_sucessos"] = 0
         s["death_saves_falhas"]   = 0
         char["status"]            = "vivo"
+        _log_combat_event("stabilize", char["name"], "", d20=20, hp=1,
+                          msg=f"Teste de morte de {char['name']}: 20 natural! Volta a si com 1 PV")
         memory.save_campaign()
         return (
             f"CRÍTICO NATURAL! {char['name']} se recupera milagrosamente!{_nota_esperanca}\n"
@@ -10013,6 +10965,11 @@ def roll_death_save(char_name: str, player_roll: int = 0) -> str:
             f"   Sucessos: {s.get('death_saves_sucessos', 0)}/3 | Falhas: {falhas}/3"
         )
 
+    if max(int(s.get("death_saves_sucessos", 0) or 0), int(s.get("death_saves_falhas", 0) or 0)) < 3:
+        _log_combat_event("death_save", char["name"], "", d20=roll,
+                          msg=(f"Teste de morte de {char['name']}: {roll}, {'sucesso' if roll >= 10 else 'falha'} "
+                               f"({s.get('death_saves_sucessos', 0)} de 3 sucessos, "
+                               f"{s.get('death_saves_falhas', 0)} de 3 falhas)"))
     # Resolução final
     if s.get("death_saves_sucessos", 0) >= 3:
         s["death_saves_sucessos"] = 0
@@ -10025,16 +10982,8 @@ def roll_death_save(char_name: str, player_roll: int = 0) -> str:
                           msg=f"{char['name']} estabilizou (d20={roll}, inconsciente)",
                           d20=roll)
     elif s.get("death_saves_falhas", 0) >= 3:
-        s["death_saves_sucessos"] = 0
-        s["death_saves_falhas"]   = 0
-        char["status"]            = "morto"
-        s["morreu_hora"]          = _agora_em_horas()
+        _morrer(char, f"teste de morte: {roll}")
         result += f"\n   {char['name']} MORREU. Narre a cena de forma dramática e definitiva."
-        _log_combat_event("death", char["name"], "",
-                          msg=f"{char['name']} morreu (d20={roll})", d20=roll)
-
-    memory.save_campaign()
-    result += _auto_advance_turn(char_name)
     memory.save_campaign()
     return result
 
@@ -10829,6 +11778,8 @@ def grant_xp(char_name: str, amount: int, reason: str = "") -> str:
         hit_die = info["hit_die"]
         con_mod = _modifier(s["constituicao"])
         hp_gain = max(1, random.randint(1, hit_die) + con_mod)
+        if _tem_habilidade(char, "resistencia draconica"):
+            hp_gain += 1
         s["vida_max"]   += hp_gain
         s["vida_atual"] += hp_gain
         # Um nível é um dado de vida a mais na reserva. Sem isto, quem subia
@@ -10963,6 +11914,25 @@ _ATRIBUTO_SIGLA = {
 }
 
 
+def _escolha_inutil(sheet: dict, feature: str, meta: dict, opcao: str) -> str:
+    """
+    Por que esta opção não daria nada, ou "": dobrar uma proficiência que ele
+    não tem, ou que outra Especialização já dobra; o mesmo estilo duas vezes.
+    """
+    if meta.get("so_proficiente"):
+        if not _proficiente_na_pericia(sheet, opcao):
+            return f"só dobra perícia em que já é proficiente, e {opcao} não é uma delas"
+        if _escolhidas.dobra(sheet, opcao):
+            return f"{opcao} já tem a proficiência dobrada"
+    elif meta.get("pick_label", "").startswith("perícia") and _proficiente_na_pericia(sheet, opcao):
+        # O domínio do Conhecimento dobra: vale mesmo para quem já é proficiente.
+        if feature != "Bênção do Conhecimento":
+            return f"já é proficiente em {opcao}"
+    elif feature == "Estilo de Combate Adicional" and opcao == (sheet.get("feature_choices") or {}).get("Estilo de Combate"):
+        return f"já tem o estilo {opcao}"
+    return ""
+
+
 def _escolhas_pendentes(char: dict) -> list[dict]:
     """
     O que este personagem deve escolher. Derivado da ficha, não gravado.
@@ -10980,7 +11950,7 @@ def _escolhas_pendentes(char: dict) -> list[dict]:
         meta = _get_variants(nome)
         if not meta:
             continue
-        pick = int(meta.get("pick", 1) or 1)
+        pick = _quantas_escolhas(meta, sheet)
         atual = _get_feature_choice(char, nome)
         escolhidos = ([atual] if isinstance(atual, str) and atual
                       else list(atual or []))
@@ -10999,7 +11969,7 @@ def _escolhas_pendentes(char: dict) -> list[dict]:
             "opcoes": [
                 {"nome": k, "descricao": (v or {}).get("descricao", "")}
                 for k, v in sorted((meta.get("options") or {}).items())
-                if k not in escolhidos
+                if k not in escolhidos and not _escolha_inutil(sheet, nome, meta, k)
             ],
         })
 
@@ -11349,16 +12319,16 @@ def _ataque_da_ficha(char: dict, arma: str) -> dict:
     distancia = _arma_de_tiro(arma)
     versatil = _versatil_a_duas_maos(char, arma)
     duas_maos = _arma_de_duas_maos(arma) or bool(versatil)
-    estilo = _get_feature_choice(char, "Estilo de Combate")
+    estilo = _estilos_de(char)
     bonus_acerto, bonus_dano, notas = 0, 0, []
-    if estilo == "Arquearia" and distancia:
+    if "Arquearia" in estilo and distancia:
         bonus_acerto = 2
         notas.append("Arquearia: +2 no acerto")
-    elif (estilo == "Duelo" and not distancia and not duas_maos
+    elif ("Duelo" in estilo and not distancia and not duas_maos
           and not (s.get("equipamentos") or {}).get("arma_secundaria")):
         bonus_dano = 2
         notas.append("Duelo: +2 no dano")
-    elif estilo == "Grande Arma" and not distancia and duas_maos:
+    elif "Grande Arma" in estilo and not distancia and duas_maos:
         notas.append("Grande Arma: rola de novo 1 e 2 no dano")
     critico = _crit_threshold(char)
     if critico < 20:
@@ -11435,7 +12405,7 @@ def hero_snapshot(char_name: str = "") -> dict:
     for nome in _PERICIAS_DA_FICHA:
         atributo = SKILL_ATTR_MAP[nome]
         proficiente = _proficiente_na_pericia(s, nome)
-        bonus = _modifier(int(s.get(atributo, 10) or 10)) + (prof if proficiente else 0)
+        bonus = _modifier(int(s.get(atributo, 10) or 10)) + _bonus_de_proficiencia(s, nome)
         pericias.append({"nome": nome, "sigla": _ATRIBUTO_SIGLA[atributo],
                          "bonus": _fmt_bonus(bonus), "proficiente": proficiente,
                          "_valor": bonus})
@@ -11450,7 +12420,7 @@ def hero_snapshot(char_name: str = "") -> dict:
     condicoes = []
     for c in (s.get("condicoes") or []):
         if isinstance(c, dict) and c.get("nome"):
-            condicoes.append(_condicao_na_tela(c["nome"], c.get("duracao") or 0))
+            condicoes.append(_condicao_na_tela(c["nome"], c.get("duracao") or 0, c))
         elif isinstance(c, str) and c:
             condicoes.append(_condicao_na_tela(c, 0))
 
@@ -11870,6 +12840,8 @@ def _usar_na_mochila(char: str, item_nome: str, alvo_nome: str = "") -> str:
         if memory.char_key(alvo_nome) not in {memory.char_key(n) for n in uso["alvos"]}:
             return f"Aviso: {alvo_nome} não pode receber {slot_inv['nome']} agora."
         recv = memory.campaign["characters"].get(memory.char_key(alvo_nome))
+        if sem_cura(recv):
+            return f"Aviso: {recv['name']} está sob {sem_cura(recv)}: a cura não pega agora. Nada foi gasto."
         st = recv["sheet"]
         n_d, sides, bonus = ficha["dado"]
         rolls = [random.randint(1, sides) for _ in range(n_d)]
@@ -12405,10 +13377,9 @@ def haggle(char_name: str, shop_name: str = "") -> str:
                 f"O lojista não vai baixar o preço de novo agora.")
 
     sheet = char["sheet"] or {}
-    prof = int(sheet.get("proficiencia", _proficiency_bonus(int(sheet.get("nivel", 1) or 1))) or 2)
     mod = _modifier(int(sheet.get("carisma", 10) or 10))
     proficiente = _proficiente_na_pericia(sheet, "persuasão")
-    bonus = mod + (prof if proficiente else 0)
+    bonus = mod + _bonus_de_proficiencia(sheet, "persuasão")
 
     dono = _dono_da_loja(loja)
     ajuste_cd = 0
@@ -12443,7 +13414,7 @@ def haggle(char_name: str, shop_name: str = "") -> str:
                              "visita": _norm_txt(memory.campaign.get("current_location", "") or "")}
     memory.save_campaign()
 
-    prof_tag = f" +{prof}(prof)" if proficiente else ""
+    prof_tag = f" +{bonus - mod}(prof)" if proficiente else ""
     nota_cd = ""
     if dono and ajuste_cd:
         rotulo = ""
@@ -13409,6 +14380,8 @@ def advance_time(hours: int, reason: str = "") -> str:
     r     = _relogio()
     antes = _hora_legivel()
     _inicio_h = _agora_em_horas()
+    if not (memory.campaign.get("combat_state") or {}).get("is_active"):
+        dar_prazo_as_magias()
     if r.get("_antes_minutos"):
         antes = r.pop("_antes_minutos")
     total = hora_do_relogio(r) + h
@@ -13423,6 +14396,10 @@ def advance_time(hours: int, reason: str = "") -> str:
     acabaram = encantos.expirar()
     # Animar Mortos dura 24 horas: o morto-vivo some quando o relógio chega lá.
     acabaram += criaturas.limpar()
+    # Depois de `limpar`: a Polimorfia Verdadeira que completa a hora fica
+    # permanente, e só então a concentração acaba.
+    if not (memory.campaign.get("combat_state") or {}).get("is_active"):
+        acabaram += expirar_magias_fora_da_luta()
     # Resistência Lendária é "por dia": o dia que vira devolve os usos.
     if total >= 24:
         for _ch_rl in (memory.campaign.get("characters") or {}).values():
@@ -13527,6 +14504,7 @@ def _hp_max_efetivo(sheet: dict) -> int:
     real da ficha e não teria como voltar quando a exaustão baixasse.
     """
     bruto = int(sheet.get("vida_max", 0) or 0)
+    bruto += sum(int(e.get("vida_max_bonus", 0) or 0) for e in _efeitos(sheet))     # Auxílio
     return max(1, bruto // 2) if _exaustao(sheet) >= 4 else bruto
 
 
@@ -13801,6 +14779,8 @@ def short_rest(char_name: str, hit_dice: int = -1) -> str:
     # hora do descanso curto que os devolve no SRD, e sem isto o contador que
     # o motor passou a cobrar seria uma via de mão única.
     _usos_voltaram = restaurar_usos(char, "curto")
+    from rpg import passivas as _pas_dc
+    _nota_recuperacao = _pas_dc.recuperacao_no_descanso_curto(char)
     (char.get("sheet") or {}).pop("assinatura_usada", None)
     if _tem_habilidade(char, "restauracao de feiticaria"):
         _s_rf = char["sheet"]
@@ -13810,6 +14790,8 @@ def short_rest(char_name: str, hit_dice: int = -1) -> str:
     memory.save_campaign()
 
     linhas = [f"{char['name']} faz um descanso curto (1 hora — agora {_hora_legivel()})."]
+    if _nota_recuperacao:
+        linhas.append(f"   {_nota_recuperacao}")
     if g["rolagens"]:
         linhas.append(f"   Rola {_linha_de_rolagem(g)}")
     elif quantos > 0 and restantes == 0:
@@ -13992,13 +14974,15 @@ def long_rest(char_name: str) -> str:
     # O filtro antigo removia justamente as persistentes: doença e maldição
     # sumiam numa noite de sono, ao contrário do que o comentário acima diz.
     s["condicoes"] = [c for c in conds_antes
-                      if isinstance(c, dict)
+                      if isinstance(c, dict) and c.get("ate_descanso") != "longo"
                       and ((c.get("nome") or "").lower() in persistentes
                            or c.get("duracao") is None)]
 
     removidas = len(conds_antes) - len(s["condicoes"])
     cond_msg  = f"\n   {removidas} condição(ões) temporária(s) removida(s)." if removidas else ""
 
+    s["efeitos"] = [e for e in s.get("efeitos") or [] if not (isinstance(e, dict) and e.get("ate") == "descanso longo")]
+    _paz = _escolhidas.ao_acordar(char)
     comida = _comer_no_descanso(char)
     memory.save_campaign()
     return (
@@ -14010,6 +14994,7 @@ def long_rest(char_name: str) -> str:
         f"{cond_msg}"
         + (f"\n   {temp_perdidos} PV temporários expiraram." if temp_perdidos else "")
         + (f"\n   {conc_msg}" if conc_msg else "")
+        + (f"\n   {_paz}" if _paz else "")
     )
 
 
@@ -14420,8 +15405,13 @@ def _combatente_para_a_luta(name: str) -> tuple[dict, bool]:
 
 
 def _rolar_iniciativa(name: str, char: dict) -> dict:
+    from rpg import passivas
     dex_mod = _modifier(char["sheet"]["destreza"])
     roll    = random.randint(1, 20)
+    vantagem = passivas.vantagem_na_iniciativa(char)
+    if vantagem:
+        roll = max(roll, random.randint(1, 20))
+    voltou  = passivas.ao_rolar_iniciativa(char)
     total   = roll + dex_mod
     sign    = "+" if dex_mod >= 0 else ""
     return {
@@ -14429,7 +15419,9 @@ def _rolar_iniciativa(name: str, char: dict) -> dict:
         "initiative": total,
         "roll":       roll,
         "mod":        dex_mod,
-        "log":        f"d20={roll} {sign}{dex_mod} = **{total}**",
+        "log":        (f"d20={roll} {sign}{dex_mod} = **{total}**"
+                       + (f" (vantagem: {vantagem})" if vantagem else "")
+                       + (f" — {'; '.join(voltou)}" if voltou else "")),
     }
 
 
@@ -14675,6 +15667,65 @@ def roll_initiative(characters_names: str, allies: str = "", surprised: str = ""
     return "\n".join(lines)
 
 
+def _turno_do_tempo_parado(cs: dict, idx: int) -> str:
+    """Parar o Tempo: o próximo turno é do mesmo conjurador. '' quando o tempo corre."""
+    tp = cs.get("tempo_parado") or {}
+    ordem = cs.get("initiative_order") or []
+    if not tp and 0 <= idx < len(ordem) and int(cs.get("round", 1) or 1) == 1:
+        _lad = memory.campaign.get("characters", {}).get(memory.char_key(ordem[idx])) or {}
+        if (_tem_habilidade(_lad, "reflexos do ladrao") and not _impedido_de_agir(_lad)
+                and int((_lad.get("sheet") or {}).get("vida_atual", 0) or 0) > 0
+                and memory.char_key(ordem[idx]) not in (cs.get("reflexos_usados") or [])
+                and (_lad.get("status") or "").lower() not in OUT_OF_COMBAT_STATUSES):
+            cs.setdefault("reflexos_usados", []).append(memory.char_key(ordem[idx]))
+            cs["current_turn_index"] = idx
+            cs["turn_resolved"] = False
+            cs["turn_token"] = cs.get("turn_token", 0) + 1
+            _reset_turn_economy(cs)
+            return f"Reflexos do Ladrão: **{ordem[idx]}** joga mais um turno nesta primeira rodada."
+    if not tp or not (0 <= idx < len(ordem)) or tp.get("de") != memory.char_key(ordem[idx]):
+        return ""
+    ch = memory.campaign.get("characters", {}).get(tp["de"]) or {}
+    if int(tp.get("restam", 0) or 0) <= 0 or (ch.get("status") or "").lower() in OUT_OF_COMBAT_STATUSES:
+        cs.pop("tempo_parado", None)
+        return ""
+    tp["restam"] = int(tp["restam"]) - 1
+    cs["current_turn_index"] = idx
+    cs["turn_resolved"] = False
+    cs["turn_token"] = cs.get("turn_token", 0) + 1
+    _reset_turn_economy(cs)
+    return (f"O tempo segue parado: outro turno de **{ordem[idx]}** "
+            + (f"(depois deste, mais {tp['restam']})." if tp["restam"] else "(o último)."))
+
+
+def _turno_a_mais(cs: dict, atual: str) -> dict:
+    """{curto, texto} quando o turno de agora, ou o próximo, é um a mais do mesmo personagem; {} no resto."""
+    chave = memory.char_key(atual or "")
+    tp = cs.get("tempo_parado") or {}
+    if tp.get("de") == chave:
+        n = int(tp.get("restam", 0) or 0)
+        return {"curto": f"Turno +{n}" if n else "Último turno",
+                "texto": "Tempo parado: " + (f"mais {n} turno{'s' if n > 1 else ''} depois deste" if n else "último turno")
+                         + ". Afetar outra criatura encerra a magia"}
+    ch = memory.campaign.get("characters", {}).get(chave) or {}
+    if int(cs.get("round", 1) or 1) == 1 and _tem_habilidade(ch, "reflexos do ladrao"):
+        ja = chave in (cs.get("reflexos_usados") or [])
+        return {"curto": "Turno extra" if ja else "Turno +1",
+                "texto": "Reflexos do Ladrão: " + ("este é o segundo turno" if ja else "você joga outro turno depois deste")}
+    return {}
+
+
+def _quebrar_tempo_parado(actor: str, target: str) -> str:
+    """Afetar outra criatura faz o tempo voltar a correr."""
+    cs = memory.campaign.get("combat_state") or {}
+    tp = cs.get("tempo_parado")
+    if not tp or not actor or not target or memory.char_key(actor) != tp.get("de") \
+            or memory.char_key(target) == tp.get("de"):
+        return ""
+    cs.pop("tempo_parado", None)
+    return f" • o tempo volta a correr ({actor} afetou {target})"
+
+
 def next_turn() -> str:
     """
     Avança para o próximo turno na ordem de iniciativa.
@@ -14740,6 +15791,10 @@ def next_turn() -> str:
     skipped   = []
     # O turno do atual termina aqui: as condições dele descontam um turno.
     fim_msgs  = _fim_do_turno(order[idx], cs.get("turn_token", 0)) if 0 <= idx < len(order) else []
+    _parado = _turno_do_tempo_parado(cs, idx)
+    if _parado:
+        memory.save_campaign()
+        return "\n".join([_parado] + fim_msgs + list(cs.pop("_lendarias_msg", None) or []))
 
     for _ in range(len(order) + 1):
         idx += 1
@@ -14750,6 +15805,7 @@ def next_turn() -> str:
 
         current_name = order[idx]
         char         = memory.campaign["characters"].get(memory.char_key(current_name))
+        fim_msgs     = list(fim_msgs) + _vez_de_quem_nao_age(char, current_name)
         status       = (char.get("status", "") if char else "").lower()
 
         if status in OUT_OF_COMBAT:
@@ -14837,9 +15893,9 @@ def end_combat() -> str:
             # continua (rpg/encantos.py).
             _sh["condicoes"] = [c for c in _sh["condicoes"]
                                 if not (isinstance(c, dict)
-                                        and ((c.get("nome") or "").lower() == "queimando"
+                                        and ((c.get("nome") or "").lower() in ("queimando", "caído", "caido")
                                              or _turnos_restantes(c) > 0
-                                             or (c.get("magia") and not c.get("encanto"))))]
+                                             or (c.get("magia") and not c.get("encanto") and not c.get("fica"))))]
     # A poção de Força do Gigante que acabou com a luta devolve a Força.
     for _ch_a in memory.campaign.get("characters", {}).values():
         if memory.is_party_member(_ch_a) and (_ch_a.get("sheet") or {}).get("equipamentos") is not None:
@@ -15057,6 +16113,7 @@ def resolve_saving_throw(
             else:
                 s.setdefault("condicoes", []).append(dict(condicao))
                 result += f"\n   {char['name']}: **{str(condicao.get('nome', '')).upper()}**"
+                result += derrubar_junto(char, str(condicao.get("nome", "")))
                 _acaba = _como_a_condicao_acaba(condicao)
                 if _acaba:
                     result += f"\n   {_acaba}"
@@ -15228,6 +16285,7 @@ def _apply_class_features(char: dict, sheet: dict, new_level: int) -> list[str]:
             "dado":       desc_data.get("dado", ""),
         })
         existing.add(feat_name.lower())
+        _escolhidas.ao_ganhar(char, sheet, feat_name)
         added.append(feat_name)
 
     # Sub-features de arquétipos: para cada feature de arquétipo já escolhida,
@@ -15350,7 +16408,10 @@ def _magias_da_ficha(char: dict) -> list[dict]:
 
 def _contagem_de_magias(char: dict) -> tuple[int, int]:
     """(truques, magias de nível 1+) que o personagem conhece."""
-    niveis = [_nivel_da_magia(h) for h in _magias_da_ficha(char)]
+    from rpg import compendio
+    # A que vem de característica ("Truque Bônus (…)", invocação) não ocupa vaga.
+    niveis = [_nivel_da_magia(h) for h in _magias_da_ficha(char)
+              if compendio.desembrulhar(h.get("nome", "")) == h.get("nome", "")]
     return sum(1 for n in niveis if n == 0), sum(1 for n in niveis if n > 0)
 
 
@@ -15769,6 +16830,8 @@ def conjurar_fora_de_combate(ator: str, habilidade: str, alvo: str = "", modo: s
     if _minutos:
         msg += "\n   " + avancar_minutos(_minutos, f"conjurar {habilidade}"
                                          + (" como ritual" if ritual else "")).split("\n")[0]
+    # A duração corre depois de conjurada, não durante a conjuração.
+    dar_prazo_as_magias()
     memory.save_campaign()
     em = f" em {alvo}" if alvo and memory.char_key(alvo) != memory.char_key(ator) else ""
     para_o_mestre = (f"[MAGIA FORA DE COMBATE, resolvida na tela] {ator} conjurou "
@@ -16271,9 +17334,8 @@ def set_feature_choice(char_name: str, feature_name: str, choice: str) -> str:
         )
 
     options = meta.get("options", {}) or {}
-    pick    = int(meta.get("pick", 1) or 1)
-
     sheet  = char.setdefault("sheet", {})
+    pick   = _quantas_escolhas(meta, sheet)
     fc     = sheet.setdefault("feature_choices", {})
     cur    = fc.get(feature_name)
 
@@ -16290,6 +17352,7 @@ def set_feature_choice(char_name: str, feature_name: str, choice: str) -> str:
         if target in cur_list:
             cur_list.remove(target)
             fc[feature_name] = cur_list
+            _escolhidas.invocacoes_na_ficha(char)
             memory.save_campaign()
             return f"Removido {target!r} de {feature_name}."
         return f"Nota: {target!r} não estava marcado em {feature_name}."
@@ -16302,6 +17365,11 @@ def set_feature_choice(char_name: str, feature_name: str, choice: str) -> str:
             f"   Opções disponíveis: {opts_str}."
         )
 
+    _atual = [cur] if isinstance(cur, str) else list(cur or [])
+    _inutil = "" if choice in _atual else _escolha_inutil(sheet, feature_name, meta, choice)
+    if _inutil:
+        return f"Erro: {feature_name}: {_inutil}. Escolha outra."
+
     if pick == 1:
         fc[feature_name] = choice
         # Se for um arquétipo, concede as sub-features do nível atual.
@@ -16310,7 +17378,7 @@ def set_feature_choice(char_name: str, feature_name: str, choice: str) -> str:
             archetype_granted = _apply_archetype_features(char, feature_name)
         # Recalcula CA: Estilo de Combate (Defesa) ou sub-feature de
         # arquétipo que mexe na CA (Resistência Dracônica).
-        if feature_name == "Estilo de Combate" or archetype_granted:
+        if feature_name.startswith("Estilo de Combate") or archetype_granted:
             _recalculate_ca(char)
         memory.save_campaign()
         desc = options[choice].get("descricao", "")
@@ -16338,6 +17406,7 @@ def set_feature_choice(char_name: str, feature_name: str, choice: str) -> str:
         )
     cur_list.append(choice)
     fc[feature_name] = cur_list
+    _escolhidas.invocacoes_na_ficha(char)
     memory.save_campaign()
     desc = options[choice].get("descricao", "")
     return (
@@ -16503,6 +17572,28 @@ def _parse_multiattack(actions: list) -> int:
     return 1
 
 
+def _atributo_do_golpe(monster: dict, desc: str) -> str:
+    """
+    Com que atributo o monstro ataca, lido do bloco: o "+5 to hit" menos a
+    proficiência é o modificador. Sem isto, as garras do tigre-dentes-de-sabre
+    e as da pantera (DES) usavam FOR, e o acerto não era o do bloco. '' quando
+    nenhum atributo bate, e aí vale a regra da arma.
+    """
+    m = re.search(r"([+-]\d+)\s+to hit", desc or "")
+    if not m or monster.get("strength") is None or monster.get("dexterity") is None:
+        return ""
+    cr = _cr_str_to_float(monster.get("challenge_rating", 0))
+    prof = 6 if cr >= 17 else 5 if cr >= 13 else 4 if cr >= 9 else 3 if cr >= 5 else 2
+    alvo = int(m.group(1)) - prof
+    ordem = ["dexterity", "strength"] if "ranged" in desc and "melee" not in desc else ["strength", "dexterity"]
+    if "spell attack" in desc:
+        ordem = ["intelligence", "wisdom", "charisma"]
+    for a in ordem:
+        if _modifier(int(monster.get(a, 10) or 10)) == alvo:
+            return _ATTR_MAP[a]
+    return ""
+
+
 def _extract_monster_attacks(monster: dict) -> dict:
     """
     Extrai os ataques REAIS do bloco de ações do Open5e.
@@ -16551,8 +17642,10 @@ def _extract_monster_attacks(monster: dict) -> dict:
         tipo = _norm_damage_type(action.get("damage_type") or "") \
                or _damage_type_from_text(desc)
         from rpg import tracos as _tracos_m
+        atributo = _atributo_do_golpe(monster, desc)
         ataques.append({"nome": aname.lower(), "dado": dado, "tipo": tipo,
                         "ranged": bool(is_ranged and not is_melee),
+                        **({"atributo": atributo} if atributo else {}),
                         **_tracos_m.efeitos_do_texto(desc)})
 
     def _primeiro(*testes):
@@ -17354,6 +18447,53 @@ def responder_reacao(usar: bool) -> str:
     return decisao + saida
 
 
+def _confusao_do_jogador(ch: dict) -> list[str]:
+    """
+    O mesmo d10 da Confusão para quem o jogador controla, no começo do turno.
+    Só o inimigo sorteava: o herói Confuso jogava como se nada houvesse. O
+    que sai do dado acontece e a ação do turno se perde; sobra encerrar.
+    """
+    nome, eco = ch.get("name", ""), memory.campaign["combat_state"]["turn_economy"]
+    if _condicao_do_nome(ch, "confuso") is None or _impedido_de_agir(ch):
+        return []
+    d10 = random.randint(1, 10)
+    if d10 >= 9:
+        return [f"{nome} está Confuso (d10={d10}): neste turno age normalmente."]
+    eco["perdeu_a_vez"] = f"Confuso (d10={d10})"
+    if d10 == 1:
+        zonas, aqui = _zonas(), _zona_de(nome)
+        i = zonas.index(aqui) if aqui in zonas else -1
+        vizinhas = [zonas[j] for j in (i - 1, i + 1) if i >= 0 and 0 <= j < len(zonas)]
+        if vizinhas:
+            return [f"{nome} está Confuso (d10=1): vaga sem rumo. {move_combatant(nome, random.choice(vizinhas))}"]
+    elif d10 >= 7:
+        arma = _melee_weapon_of(ch)
+        perto = _ao_alcance_do_confuso(ch, nome, arma)
+        if perto:
+            alvo = random.choice(perto)
+            return [f"{nome} está Confuso (d10={d10}): ataca quem estiver perto, {alvo}.",
+                    attack_roll(nome, alvo, arma, 6, end_turn=False, _skip_turn_check=True)]
+    return [f"{nome} está Confuso (d10={d10}): não faz nada neste turno."]
+
+
+def _condicao_do_nome(ch: dict, nome: str) -> dict | str | None:
+    return next((c for c in _get_conditions(ch)
+                 if _norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c)) == nome), None)
+
+
+def _ao_alcance_do_confuso(quem: dict, nome: str, arma: str) -> list[str]:
+    perto = []
+    for nm in (memory.campaign.get("combat_state") or {}).get("initiative_order") or []:
+        ch = memory.campaign["characters"].get(memory.char_key(nm))
+        if (not ch or ch is quem
+                or (ch.get("status") or "").lower() in OUT_OF_COMBAT_STATUSES
+                or int((ch.get("sheet") or {}).get("vida_atual", 0) or 0) <= 0):
+            continue
+        if not _checar_alcance(nome, ch.get("name", nm), arma)[0]:
+            perto.append(ch.get("name", nm))
+    return perto
+
+
 def _turno_confuso(npc: dict, npc_name: str) -> str:
     """
     Confusão (SRD), um d10 no começo do turno:
@@ -17380,18 +18520,8 @@ def _turno_confuso(npc: dict, npc_name: str) -> str:
     elif d10 <= 6:
         msg = f"{npc_name} está Confuso (d10={d10}): não faz nada neste turno."
     else:
-        cs = memory.campaign.get("combat_state") or {}
         arma = _melee_weapon_of(npc)
-        perto = []
-        for nm in cs.get("initiative_order") or []:
-            ch = memory.campaign["characters"].get(memory.char_key(nm))
-            if (not ch or ch is npc
-                    or (ch.get("status") or "").lower() in OUT_OF_COMBAT_STATUSES
-                    or int((ch.get("sheet") or {}).get("vida_atual", 0) or 0) <= 0):
-                continue
-            if _checar_alcance(npc_name, ch.get("name", nm), arma)[0]:
-                continue
-            perto.append(ch.get("name", nm))
+        perto = _ao_alcance_do_confuso(npc, npc_name, arma)
         if perto:
             alvo = random.choice(perto)
             golpe = attack_roll(npc_name, alvo, arma, 6, end_turn=True, _skip_turn_check=True)
@@ -17448,6 +18578,13 @@ def _executar_turno_npc(npc_name: str = "") -> str:
         memory.save_campaign()
         return f"{npc_name} está **{preso}** e não age neste turno." + _auto_advance_turn(npc_name)
 
+    # Derrubado: gasta o movimento para se levantar. Antes ficava Caído a luta
+    # inteira. Preso no lugar, luta do chão mesmo.
+    from rpg import manobras as _mb_n
+    _levantou = ""
+    if _mb_n.esta_caido(npc) and not _condicao_com(npc, "no_movement"):
+        _levantou = _mb_n.levantar(npc_name)
+
     # Familiar: não ataca (SRD). Ajuda contra o inimigo da zona dele, ou se esquiva.
     if (npc.get("sheet") or {}).get("nao_ataca"):
         from rpg import manobras as _manobras
@@ -17460,6 +18597,7 @@ def _executar_turno_npc(npc_name: str = "") -> str:
             _txt_f = _manobras.ajudar(npc_name, _inimigos_aqui[0])
         else:
             dar_efeito_de_combate(npc, {"nome": "Esquiva", "desvantagem_contra_mim": True,
+                                        "vantagem_save_atributos": ["destreza"],
                                         "ate_turno_de": memory.char_key(npc_name)})
             _txt_f = f"{npc_name} se esquiva e fica por perto."
         memory.save_campaign()
@@ -17485,7 +18623,7 @@ def _executar_turno_npc(npc_name: str = "") -> str:
 
     # O que voltou a estar disponível neste turno. _inicio_de_turno já rolou os
     # d6 quando o ponteiro chegou aqui; isto só traz o aviso para a narração.
-    avisos_recarga = list(_preparados)
+    avisos_recarga = ([_levantou] if _levantou else []) + list(_preparados)
     for _nome_rec, _cfg in (npc_sheet.get("recargas") or {}).items():
         if _cfg.get("pronto") and _cfg.get("ultimo_d6"):
             avisos_recarga.append(
@@ -17622,7 +18760,7 @@ def _executar_turno_npc(npc_name: str = "") -> str:
     #    um arqueiro com inimigo colado ficava atirando com desvantagem para
     #    sempre, que nenhum arqueiro faria.
     aviso_recuo = ""
-    if strategy == "atirador":
+    if strategy == "atirador" and not _levantou:
         aviso_recuo = _npc_recuar_para_atirar(npc, npc_name)
 
     _RANGED_PT = ("arco", "besta", "dardo", "funda")
@@ -17658,7 +18796,9 @@ def _executar_turno_npc(npc_name: str = "") -> str:
         if golpes_de_tiro:
             repertorio = golpes_de_tiro
         else:
-            aproximacao, pode_atacar = _npc_aproximar(npc_name, alvo_nome)
+            aproximacao, pode_atacar = (("", False) if _levantou else _npc_aproximar(npc_name, alvo_nome))
+            if _levantou:
+                partes.append(f"{npc_name} gastou o movimento para se levantar e não alcança {alvo_nome}.")
             if aproximacao:
                 partes.append(aproximacao)
             # Chegou na zona de quem preparou "o primeiro que chegar".
@@ -17746,7 +18886,10 @@ def _slot_da_habilidade(name: str, hab: dict | None = None, char: dict | None = 
     diz o próprio slot (rpg/resolucao.py); o resto segue _ability_action_type.
     """
     if hab is not None:
-        from rpg import resolucao
+        from rpg import resolucao, sustentadas
+        repetir = sustentadas.slot(char, hab)
+        if repetir:
+            return repetir                 # a Esfera Flamejante já no campo: ação bônus
         slot = resolucao.como_resolve(hab, char).get("slot")
         if slot == "livre":
             return None
@@ -17795,9 +18938,24 @@ def _anotar_magia_do_turno(eco: dict, slot: str | None, magia: tuple[str, int] |
         eco["magia_acao"] = magia[0]
 
 
+def _fera_nao_conjura(char: dict, hab: dict) -> str:
+    """O nome da fera, quando a Forma Selvagem impede esta magia. O druida da Lua cura; o do 18º nível conjura tudo."""
+    from rpg import criaturas, passivas, resolucao
+    fera = criaturas.em_forma_selvagem(char)
+    magia = resolucao._magia_srd(hab) if fera else None
+    if not magia or passivas.tem(char, "forma selvagem do druida de besta"):
+        return ""
+    if magia.get("nome_srd") == "Cure Wounds" and _tem_habilidade(char, "magias lunares"):
+        return ""
+    return fera["forma"]
+
+
 def _trava_de_magia(ch: dict, hab: dict, slot: str) -> str:
     """A mesma regra, para o botão da tela: só na vez de quem conjura."""
     cs = memory.campaign.get("combat_state") or {}
+    fera = _fera_nao_conjura(ch, hab)
+    if fera:
+        return f"na forma de {fera} não se conjura: volte à forma normal"
     if not cs.get("is_active") or memory.char_key(_combat_current_actor() or "") != memory.char_key(ch.get("name", "")):
         return ""
     return _segunda_magia_do_turno(cs.get("turn_economy") or {}, slot, _magia_conjurada(hab, ch))
@@ -17881,6 +19039,42 @@ _HABILIDADE_NA_PROPRIA_ZONA = (
 )
 
 
+def _zonas_da_habilidade(char: dict, hab: dict | None, nome: str) -> int | None:
+    """A quantas zonas a habilidade chega; None quando nada diz o limite."""
+    from rpg import resolucao
+    zonas = resolucao.zonas_de_alcance(hab or {"nome": nome}, char)
+    return 0 if zonas is None and _habilidade_nasce_no_conjurador(hab, nome) else zonas
+
+
+def _fora_do_alcance(char: dict, hab: dict, nome: str, alvos: str) -> str:
+    """A recusa quando algum alvo marcado está longe demais, ou ""."""
+    # Depois da luta as zonas ficam guardadas, mas o grupo já está junto.
+    em_luta = (memory.campaign.get("combat_state") or {}).get("is_active")
+    limite = _zonas_da_habilidade(char, hab, nome) if alvos and em_luta and _zonas_ativas() else None
+    if limite is None:
+        return ""
+    from rpg import resolucao
+    nomes = _fichas.lista_de_nomes(alvos)
+    # O segundo alvo fica perto do primeiro: colado (Respingo Ácido) ou a 9 m (Relâmpago em Cadeia).
+    salto = {"Acid Splash": 0, "Chain Lightning": 1}.get((resolucao._magia_srd(hab) or {}).get("nome_srd", ""))
+    for n in nomes[1:] if salto is not None else []:
+        if (_distancia(nomes[0], n) or 0) > salto:
+            return (f"Erro: FORA DE ALCANCE: {hab['nome']} salta de {nomes[0]} para quem está "
+                    f"{'na mesma zona' if not salto else 'até a zona vizinha'}; {n} está em "
+                    f"**{_zona_de(n)}**. Nada foi gasto.")
+    for n in nomes:
+        if (_distancia(char["name"], n) or 0) <= limite:
+            continue
+        if limite:
+            onde = f"alcança {limite} zona{'s' if limite > 1 else ''}"
+        else:
+            onde = (f"{_habilidade_nasce_no_conjurador(hab, nome) or 'é de perto'} e só pega "
+                    f"quem está em **{_zona_de(char['name'])}**")
+        return (f"Erro: FORA DE ALCANCE: {hab['nome']} {onde}; {n} está em **{_zona_de(n)}**, a "
+                f"{_distancia(char['name'], n)}. Mova-se até lá ou escolha outro alvo. Nada foi gasto.")
+    return ""
+
+
 def _habilidade_nasce_no_conjurador(hab: dict | None, nome: str) -> str:
     """
     Devolve o motivo (texto curto) quando a habilidade só alcança a própria
@@ -17955,7 +19149,8 @@ def _ability_target_mode(name: str, hab: dict | None = None) -> str:
 
     # 3. Área — o motor distribui o dano pela zona (ver _alvos_em_area).
     if hab is not None and area_da_habilidade(hab) and _zonas_ativas():
-        return "area_self" if origem_da_area(hab) == "self" else "area"
+        from rpg import resolucao
+        return "area_self" if origem_da_area(hab) == "self" and not resolucao.area_que_se_aponta(hab) else "area"
 
     # 4. Fonte primária: campo `alcance` (do Open5e via learn_spell/wizard).
     alcance = ((hab or {}).get("alcance") or "").strip().lower()
@@ -17995,9 +19190,12 @@ def _reset_turn_economy(cs: dict) -> None:
     _i = cs.get("current_turn_index", 0)
     if isinstance(_i, int) and 0 <= _i < len(_ordem):
         _quem = memory.campaign.get("characters", {}).get(memory.char_key(_ordem[_i]))
-        _extra = sum(int(e.get("movimento_por_turno", 0) or 0) for e in _efeitos_de(_quem))
+        _extra = (sum(int(e.get("movimento_por_turno", 0) or 0) for e in _efeitos_de(_quem))
+                  + _escolhidas.zonas_do_totem(_quem))
         if _extra:
             cs["turn_economy"]["movimento_extra"] = _extra
+        if any(e.get("acao_veloz") for e in _efeitos_de(_quem)):
+            cs["turn_economy"]["acao_veloz"] = True
 
 
 def _inicio_de_turno(cs: dict) -> None:
@@ -18009,6 +19207,8 @@ def _inicio_de_turno(cs: dict) -> None:
     ch = memory.campaign.get("characters", {}).get(memory.char_key(order[idx]))
     if not ch:
         return
+    # A Reação volta no começo do próprio turno, não na virada da rodada.
+    (ch.get("sheet") or {}).pop("reacao_rodada", None)
     # A Esquiva, o Ataque Imprudente e o Raio Guia duram "até o seu próximo
     # turno": acabam aqui, quando ele começa. O Etéreo do Piscar também.
     _expirar_efeitos(memory.char_key(order[idx]), "inicio")
@@ -18020,7 +19220,15 @@ def _inicio_de_turno(cs: dict) -> None:
     # Ações de covil: na virada de rodada (contagem 20), antes de quem começa.
     _covil = _acoes_de_covil(cs, idx) if cs.get("is_active") else []
     cs["_lendarias_msg"] = _covil + _gastar_lendarias_dos_chefes(order[idx])
+    from rpg import passivas as _pas_i
+    cs["_lendarias_msg"] += (_soltar_concentracao_dos_incapazes() if cs.get("is_active") else []) \
+        + _pas_i.no_inicio_do_turno(ch)
+    from rpg import sustentadas as _sust_i
+    if cs.get("is_active"):
+        cs["_lendarias_msg"] += _sust_i.sofrer(ch)
     queimou = _queimar_no_inicio_do_turno(ch)
+    if cs.get("is_active") and memory.is_party_member(ch) and not _is_out_of_combat(ch.get("name", "")):
+        queimou = list(queimou or []) + _confusao_do_jogador(ch)
     if queimou:
         cs["_lendarias_msg"] = list(cs.get("_lendarias_msg") or []) + queimou
 
@@ -18382,20 +19590,6 @@ def _lancar_item_proprio(ator: dict, alvo: dict, nome: str, ficha: dict, tag: st
     return linha, dano, hp
 
 
-_PROFANOS = ("undead", "morto-vivo", "morto vivo", "mortos-vivos", "fiend", "infernal",
-             "demon", "demonio", "devil", "diabo", "zombie", "zumbi", "skeleton",
-             "esqueleto", "ghoul", "carnical", "vampir", "wight", "wraith", "espectro",
-             "specter", "ghost", "fantasma", "lich", "mummy", "mumia", "imp", "diabrete")
-
-
-def _e_profano(ch: dict) -> bool:
-    """Morto-vivo ou infernal: o que a Água Benta fere."""
-    s = ch.get("sheet") or {}
-    texto = _norm_txt(" ".join(str(x or "") for x in (
-        s.get("tipo"), s.get("raca"), ch.get("description"), ch.get("name"))))
-    return any(_norm_txt(p) in texto for p in _PROFANOS)
-
-
 _FALHA_AUTOMATICA_EM_DES = ("paralisado", "atordoado", "inconsciente", "petrificado")
 
 
@@ -18548,6 +19742,8 @@ def _efeitos(sheet: dict) -> list[dict]:
             agora = _agora_em_horas() if agora is None else agora
             if int(e["ate_hora"]) <= agora:
                 continue
+        elif e.get("ate_min") is not None and int(e["ate_min"]) <= minutos_do_mundo():
+            continue
         if e.get("concentracao_de") and not _concentracao_segue(e):
             continue
         ativos.append(e)
@@ -18681,7 +19877,16 @@ def _ca_efetiva(char: dict) -> int:
     """CA da ficha com os efeitos (Escudo da Fé +2, Pele de Árvore no mínimo 16)."""
     s = (char or {}).get("sheet") or {}
     ca = int(s.get("ca", 10) or 10)
+    if char and _condicao_com(char, "lento"):
+        ca -= 2
     minima = 0
+    eq = s.get("equipamentos") or {}
+    if not eq.get("armadura") and any(e.get("armadura_arcana") for e in _efeitos(s)):
+        # Armadura Arcana: a CA BASE vira 13 + DES. Como "CA mínima" ela não
+        # somava com o escudo nem com o Escudo da Fé.
+        escudo = eq.get("escudo") or ""
+        ca = max(ca, 13 + _modifier(int(s.get("destreza", 10) or 10))
+                 + ((2 + int(_itens.separar_bonus(escudo)[1] or 0)) if escudo else 0))
     for e in _efeitos(s):
         ca += int(e.get("ca", 0) or 0)
         minima = max(minima, int(e.get("ca_minima", 0) or 0))
@@ -18740,7 +19945,7 @@ def _mods_de_ataque(atacante: dict, alvo: dict, corpo_for: bool, com_arma: bool 
             r["notas"].append(f"{nome} em {alvo.get('name', '')}: vantagem")
             if e.get("usos") is not None:
                 r["gastar"].append((st, e))
-        if e.get("desvantagem_contra_mim"):
+        if e.get("desvantagem_contra_mim") and not (nome == "Esquiva" and _impedido_de_agir(alvo)):
             r["desvantagem"] = True
             r["notas"].append(f"{nome} em {alvo.get('name', '')}: desvantagem")
         if e.get("desvantagem_de_extraplanares"):
@@ -18817,9 +20022,16 @@ def _efeitos_no_teste(char: dict, atributo: str, pericia: str = "") -> tuple[int
         if extra:
             bonus += int(extra)
             notas.append(f"{e.get('nome', 'efeito')}: {int(extra):+d}")
+    from rpg import passivas
+    if passivas.gastar_mares(char):
+        vantagem = True
+        notas.append("Marés do Caos: vantagem")
     if _norm_txt(pericia) == "atletismo" and _tem_habilidade(char, "atleta notavel"):
         vantagem = True
         notas.append("Atleta Notável: vantagem")
+    if pericia and _escolhidas.vantagem_do_totem(char, pericia):
+        vantagem = True
+        notas.append("Aspecto do Totem: vantagem")
     return bonus, vantagem, notas
 
 
@@ -18924,6 +20136,7 @@ def _artes_marciais_no_golpe(atacante: dict, arma: str, habilidade) -> tuple[str
 # preparado antes e vale no próximo acerto com arma. O custo (mana, ki) só é
 # cobrado quando o golpe acerta — quem erra não perde nada.
 def _e_profano(ch: dict) -> bool:
+    """Morto-vivo ou infernal: o que a Água Benta fere."""
     from rpg import resolucao
     return resolucao._e_do_tipo(ch, resolucao._MORTOS_VIVOS + resolucao._INFERNAIS)
 
@@ -18962,13 +20175,20 @@ def _golpes_armados(atacante: dict, alvo: dict, a_distancia: bool, habilidade,
                 continue
             _gastar_uso(atacante, "Dados de Superioridade")
             custo.append("1 Dado de Superioridade")
+        if e.get("golpe_uso"):
+            if (usos_restantes(atacante, e["golpe_uso"]) or 0) < 1:
+                linhas.append(f"{nome}: já usado — não sai.")
+                continue
+            _gastar_uso(atacante, e["golpe_uso"])
+            custo.append("o uso do descanso")
         if e.get("golpe_dado"):
             n, faces, bonus = _parse_dice(str(e["golpe_dado"]))
             extra = ""
             if e.get("golpe_contra_profanos") and _e_profano(alvo):
                 n += 1
                 extra = " (+1d8: morto-vivo ou infernal)"
-            rolls = [random.randint(1, faces) for _ in range(n * (2 if critico else 1))]
+            _dobra = critico and not e.get("golpe_sem_critico")
+            rolls = [random.randint(1, faces) for _ in range(n * (2 if _dobra else 1))]
             valor = sum(rolls) + bonus
             comps.append((valor, tipo_arma if e.get("golpe_tipo_da_arma") else e.get("golpe_tipo", "")))
             linhas.append(f"{nome}: {len(rolls)}d{faces} [{' + '.join(map(str, rolls))}] = {valor}"
@@ -19037,6 +20257,177 @@ def _ataque_da_magia(hab: dict) -> str:
     return ""
 
 
+_DOIS_TIPOS_DE_DANO = {"Flame Strike", "Ice Storm", "Meteor Swarm"}
+
+
+def _tipo_de_dano_da_habilidade(hab: dict) -> str:
+    """
+    O tipo do dano: o da ficha, o do compêndio, ou o que o texto diz. Sem o
+    compêndio, a Bola de Fogo de descrição vazia não tinha tipo, e o diabo
+    imune a fogo queimava.
+    """
+    from rpg import resolucao
+    return (_norm_damage_type(hab.get("tipo_dano", "") or "")
+            or _norm_damage_type((resolucao._magia_srd(hab) or {}).get("tipo_dano", "") or "")
+            or _damage_type_from_text(hab.get("descricao", "")))
+
+
+def dado_no_circulo_ou_base(hab: dict, char: dict, circulo: int) -> str:
+    from rpg import resolucao
+    formula = dado_efetivo(hab, char)
+    return resolucao.dado_no_circulo(hab, formula, circulo) if circulo else formula
+
+
+# Spray Prismático (SRD): um d8 por criatura diz a cor do raio que a pega.
+_CORES = {1: ("vermelho", "fire"), 2: ("laranja", "acid"), 3: ("amarelo", "lightning"),
+          4: ("verde", "poison"), 5: ("azul", "cold")}
+
+
+def _raio_prismatico() -> tuple[str, list[str], tuple[str, str] | None]:
+    """(cor, tipos de dano, (condição, atributo da salvaguarda) ou None)."""
+    d8 = random.randint(1, 8)
+    if d8 <= 5:
+        return _CORES[d8][0], [_CORES[d8][1]], None
+    if d8 == 6:
+        return "índigo", [], ("Contido", "constituicao")
+    if d8 == 7:
+        return "violeta", [], ("Cego", "sabedoria")
+    a, b = random.randint(1, 5), random.randint(1, 5)
+    return f"{_CORES[a][0]} e {_CORES[b][0]}", [_CORES[a][1], _CORES[b][1]], None
+
+
+def _maldicao_no_acerto(char: dict, alvo: dict, critico: bool) -> list[tuple[int, str, str]]:
+    """Maldição (Hex): +1d6 necrótico em todo ATAQUE que acerta o amaldiçoado, com magia também."""
+    from rpg import resolucao
+    saida = []
+    for e in _efeitos_de(char):
+        if (e.get("contra") == memory.char_key(alvo.get("name", "")) and e.get("dano_dado")
+                and (resolucao._magia_srd({"nome": e.get("magia", "")}) or {}).get("nome_srd") == "Hex"):
+            n, faces, b = _parse_dice(e["dano_dado"])
+            v = sum(random.randint(1, faces) for _ in range(n * (2 if critico else 1))) + b
+            saida.append((v, e.get("dano_tipo", "necrotic"), f"{e.get('nome')}: +{v} necrótico"))
+    return saida
+
+
+def _santuario_contra_magia(char: dict, alvo: dict, hab: dict) -> str:
+    """
+    Santuário (SRD): quem mira magia nociva no protegido faz SAB ou perde a
+    magia; e o protegido que conjura contra um inimigo perde a proteção.
+    """
+    if memory.luta_com_o_grupo(char) == memory.luta_com_o_grupo(alvo):
+        return ""
+    s = char.get("sheet") or {}
+    if any(e.get("santuario") for e in _efeitos_de(char)):
+        s["efeitos"] = [e for e in s.get("efeitos") or [] if not (isinstance(e, dict) and e.get("santuario"))]
+    sant = next((e for e in _efeitos_de(alvo) if e.get("santuario")), None)
+    if not sant or efeito_do_dado(hab) == "cura":
+        return ""
+    passou, linha = _rolar_salvaguarda(char, "sabedoria", int(sant["santuario"]))
+    if passou:
+        return ""
+    msg = f"o Santuário de {alvo['name']} detém {char['name']} ({linha}): a magia se perde."
+    _log_combat_event("ability", char["name"], alvo["name"], msg=msg, ability=hab.get("nome", ""))
+    return msg
+
+
+def _cura_em_massa(hab: dict) -> dict | None:
+    """Oração de Cura, Palavra Curativa em Massa, Curar Ferimentos em Massa, Cura Completa em Massa."""
+    from rpg import resolucao
+    m = resolucao._magia_srd(hab) or {}
+    return m if m.get("nome_srd") in ("Prayer of Healing", "Mass Healing Word", "Mass Cure Wounds",
+                                      "Mass Heal") else None
+
+
+def sem_cura(alvo: dict | None) -> str:
+    """O que impede `alvo` de recuperar vida agora (Toque Arrepiante); '' quando nada impede."""
+    return next((e.get("nome", "efeito") for e in _efeitos_de(alvo) if e.get("sem_cura")), "")
+
+
+def _curar_um(char: dict, alvo: dict, m: dict, total: int, n_dice: int, sides: int, bonus: int,
+              circulo: int) -> str:
+    """Cura `alvo` pelo que a magia rolou, com o que as características somam."""
+    from rpg import passivas
+    st = alvo["sheet"]
+    texto = ""
+    antes = int(st.get("vida_atual", 0) or 0)
+    _nega = sem_cura(alvo)
+    if _nega:
+        return f"\n   {alvo['name']}: {_nega} — a cura não pega."
+    if sides and any(e.get("cura_maxima") for e in _efeitos(st)):
+        total = n_dice * sides + bonus
+        texto += f"\n   Sinal de Esperança: a cura rola o máximo ({total})."
+    total, notas = passivas.na_cura(char, m, n_dice, sides, bonus, total, circulo)
+    texto += "".join(f"\n   {n}" for n in notas)
+    st["vida_atual"] = max(antes, min(_hp_max_efetivo(st), antes + total))
+    texto += f"\n   {alvo['name']}: {antes} → {st['vida_atual']}/{st['vida_max']}"
+    if antes == 0 and st["vida_atual"] > 0:
+        # Quem levanta volta ao lado em que estava: o inimigo curado virava "vivo".
+        alvo["status"] = "vivo" if memory.lado_no_combate(alvo) != "inimigo" else "inimigo"
+        st["death_saves_sucessos"] = st["death_saves_falhas"] = 0
+        texto += " Estabilizado!"
+    elif st["vida_atual"] == st["vida_max"]:
+        texto += " Vida plena!"
+    if m.get("nome_srd") in ("Heal", "Mass Heal"):
+        fora = [c for c in st.get("condicoes") or []
+                if _norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c)) in ("cego", "surdo", "doente")]
+        if fora:
+            st["condicoes"] = [c for c in st["condicoes"] if not any(c is f for f in fora)]
+            texto += f"\n   {alvo['name']} se livra de " + ", ".join(
+                c.get("nome", "") if isinstance(c, dict) else str(c) for c in fora) + "."
+    depois = passivas.depois_da_cura(char, m, alvo)
+    if depois:
+        texto += f"\n   {depois}"
+    return texto
+
+
+def _curar_varios(char: dict, hab: dict, alvos: str, total: int, n_dice: int, sides: int, bonus: int,
+                  circulo: int) -> str:
+    """
+    A cura em massa: os escolhidos primeiro, e as vagas que sobram vão para os
+    aliados mais feridos ao alcance. Curava só o primeiro nome.
+    """
+    from rpg import resolucao, tracos
+    m = _cura_em_massa(hab) or {}
+    chars = memory.campaign["characters"]
+    vagas = 6 if m["nome_srd"] != "Mass Heal" else 99
+
+    def _serve(c):
+        return (c and c.get("sheet") and (c.get("status") or "").lower() not in ("morto", "fugiu")
+                and int(c["sheet"].get("vida_atual", 0) or 0) < _hp_max_efetivo(c["sheet"])
+                and not tracos.recusa_de_tipo(hab, c))
+
+    escolhidos = []
+    for n in _fichas.lista_de_nomes(alvos):
+        c = chars.get(memory.char_key(n))
+        if _serve(c) and c not in escolhidos:
+            escolhidos.append(c)
+    if _em_combate():
+        nomes = (memory.campaign.get("combat_state") or {}).get("initiative_order") or []
+    else:
+        nomes = [c.get("name", "") for c in chars.values() if isinstance(c, dict) and memory.is_party_member(c)]
+    outros = [chars.get(memory.char_key(n)) for n in nomes]
+    outros = [c for c in outros if _serve(c) and c not in escolhidos
+              and memory.luta_com_o_grupo(c) == memory.luta_com_o_grupo(char) and resolucao._perto(char, c, 1)]
+    outros.sort(key=lambda c: int(c["sheet"].get("vida_atual", 0) or 0) / max(1, int(c["sheet"].get("vida_max", 1) or 1)))
+    escolhidos = (escolhidos + outros)[:vagas]
+    if not escolhidos:
+        return "\n   Ninguém ferido ao alcance."
+    texto = f"\n   {len(escolhidos)} {'criatura' if len(escolhidos) == 1 else 'criaturas'}"
+    if m["nome_srd"] == "Mass Heal":
+        resto = total                              # 700 pontos repartidos
+        for c in escolhidos:
+            falta = _hp_max_efetivo(c["sheet"]) - int(c["sheet"].get("vida_atual", 0) or 0)
+            dar = min(resto, falta)
+            if dar <= 0:
+                break
+            resto -= dar
+            texto += _curar_um(char, c, m, dar, 0, 0, dar, circulo)
+        return texto + f"\n   Restam {resto} pontos de cura."
+    for c in escolhidos:
+        texto += _curar_um(char, c, m, total, n_dice, sides, bonus, circulo)
+    return texto
+
+
 def _metade_se_passar(hab: dict) -> bool:
     """Quem passa no teste leva metade? Truques de teste: nada."""
     from rpg import resolucao
@@ -19046,6 +20437,22 @@ def _metade_se_passar(hab: dict) -> bool:
     if "metade" in (hab or {}):                  # o poder do monstro diz
         return bool(hab["metade"])
     return True
+
+
+def _imagem_no_lugar(alvo: dict) -> str:
+    """Reflexos: o ataque mágico pode acertar uma cópia (6+ com três, 8+ com duas, 11+ com uma)."""
+    st = alvo.get("sheet") or {}
+    e = next((x for x in _efeitos(st) if int(x.get("imagens", 0) or 0) > 0), None)
+    if not e:
+        return ""
+    n = int(e["imagens"])
+    d20 = random.randint(1, 20)
+    if d20 < {3: 6, 2: 8}.get(n, 11):
+        return ""
+    e["imagens"] = n - 1
+    if e["imagens"] <= 0:
+        st["efeitos"] = [x for x in st.get("efeitos") or [] if x is not e]
+    return f"Reflexos (d20={d20}): acerta uma cópia de {alvo.get('name')}, que some (restam {n - 1})."
 
 
 def _rolar_ataque_magico(char: dict, alvo: dict, hab: dict) -> tuple[bool, bool, str]:
@@ -19058,18 +20465,29 @@ def _rolar_ataque_magico(char: dict, alvo: dict, hab: dict) -> tuple[bool, bool,
     else:
         # Monstro ou classe sem conjuração na tabela: o melhor dos três.
         mod = max(_modifier(int(s.get(a, 10) or 10)) for a in ("inteligencia", "sabedoria", "carisma"))
-    vantagem = ((_has_condition_effect(char, "attack_advantage") and not (_invisivel(char) and _ve_invisivel(alvo)))
-                or _has_condition_effect(alvo, "defense_disadvantage"))
+    # As mesmas condições do ataque com arma: caído de longe, exaustão, inimigo
+    # colado em quem atira.
+    de_perto = _ataque_da_magia(hab) == "corpo"
+    vantagem, desvantagem, _notas_c = _vantagens_de_condicao(char, alvo, de_perto)
+    if _exaustao(s) >= 3:
+        desvantagem = True
+        _notas_c.append("exaustão → desvantagem")
+    if not de_perto and _inimigos_na_zona(char.get("name", "")):
+        desvantagem = True
+        _notas_c.append("inimigo colado em quem conjura → desvantagem")
     _cob_n, _cob_b = _cobertura_contra(char, alvo, True)
-    desvantagem = (_has_condition_effect(char, "attack_disadvantage")
-                   or (_invisivel(alvo) and not _ve_invisivel(char)))
     mods = _mods_de_ataque(char, alvo, False, com_arma=False)
     vantagem = vantagem or mods["vantagem"]
     desvantagem = desvantagem or mods["desvantagem"]
-    _cego_por = _zona_obscurecida(char.get("name", "")) or _zona_obscurecida(alvo.get("name", ""))
+    from rpg import resolucao as _res_m, tracos as _tr_m
+    if (_res_m._magia_srd(hab) or {}).get("nome_srd") == "Shocking Grasp" and _tr_m.veste_metal(alvo):
+        vantagem = True
+        _notas_c.append(f"{alvo.get('name')} veste metal → vantagem")
+    mods["notas"] = _notas_c + mods["notas"]
+    _cego_por, _va_area, _de_area = _sem_ver_pela_area(char, alvo)
     if _cego_por:
-        vantagem = desvantagem = True
-        mods["notas"].append(f"{_cego_por}: vantagem e desvantagem se anulam")
+        vantagem, desvantagem = vantagem or _va_area, desvantagem or _de_area
+        mods["notas"].append(_nota_da_area(_cego_por, char, alvo, _va_area, _de_area))
     else:
         if not _ve_no_escuro(char, alvo):
             desvantagem = True
@@ -19077,6 +20495,9 @@ def _rolar_ataque_magico(char: dict, alvo: dict, hab: dict) -> tuple[bool, bool,
         if not _ve_no_escuro(alvo, char):
             vantagem = True
             mods["notas"].append(f"no escuro, {alvo.get('name')} não vê {char.get('name')} — vantagem")
+    if vantagem and _elusivo(alvo):
+        vantagem = False
+        mods["notas"].append(f"{alvo.get('name')} é Elusivo: sem vantagem contra ele")
     d20, log = _roll_d20_with_adv(vantagem, desvantagem)
     # Pergaminho: o ataque é o do pergaminho (+5 a +11 pelo círculo).
     _do_item = _item_conjurando(s)
@@ -19090,11 +20511,26 @@ def _rolar_ataque_magico(char: dict, alvo: dict, hab: dict) -> tuple[bool, bool,
         _gastar_efeito(sh, e)
     critico = d20 == 20
     acertou = critico or (d20 != 1 and total >= ca)
+    if acertou and de_perto and _indefeso(alvo):
+        critico = True
+    # Escudo Arcano e Eu Ilusório também valem contra o raio.
+    _linhas_r: list[str] = []
+    if acertou and _em_combate():
+        from rpg import reacoes
+        _erra_r, _linhas_r = reacoes.ao_ser_atingido(char, alvo, total, ca, critico)
+        if _erra_r:
+            acertou = critico = False
+    if acertou and not critico:
+        _copia = _imagem_no_lugar(alvo)
+        if _copia:
+            acertou = False
+            _linhas_r.append(_copia)
     efeitos = f" {mods['bonus']:+d}(efeitos)" if mods["bonus"] else ""
     notas = f" [{'; '.join(mods['notas'])}]" if mods["notas"] else ""
     veredito = "CRÍTICO" if critico else ("ACERTO" if acertou else "ERROU")
     return acertou, critico, (f"\n   Ataque mágico: {log} {prof + mod:+d}{efeitos} = **{total}** "
-                              f"vs CA {ca}{notas} — {veredito}")
+                              f"vs CA {ca}{notas} — {veredito}"
+                              + "".join(f"\n   {x}" for x in _linhas_r))
 
 
 # ── Ataque Extra ───────────────────────────────────────────────────────────
@@ -19103,6 +20539,8 @@ def _rolar_ataque_magico(char: dict, alvo: dict, hab: dict) -> tuple[bool, bool,
 # não tinha isso: a ficha dizia "Ataque Extra" e o turno acabava no 1º golpe.
 def _numero_de_ataques(char: dict) -> int:
     s = (char or {}).get("sheet") or {}
+    if char and _condicao_com(char, "lento"):
+        return 1                      # Lentidão: um ataque por turno
     nomes = {_norm_txt(h.get("nome", "")) for h in ((char or {}).get("habilidades") or [])
              if isinstance(h, dict)}
     classe = _norm_txt(s.get("classe", ""))
@@ -19112,6 +20550,10 @@ def _numero_de_ataques(char: dict) -> int:
         n = 2
     if nomes & {"ataque extra adicional"}:
         n = 3
+    # Talento de Combate (bardo da Coragem 6) e Thirsting Blade (Pacto da Lâmina).
+    if ("talento de combate" in nomes
+            or "Thirsting Blade" in (_get_feature_choice(char, "Invocações Sobrenaturais") or [])):
+        n = max(n, 2)
     if classe == "guerreiro":
         n = max(n, 4 if nivel >= 20 else 3 if nivel >= 11 else 2 if nivel >= 5 else 1)
     elif classe in ("barbaro", "paladino", "patrulheiro", "monge") and nivel >= 5:
@@ -19221,6 +20663,8 @@ def _cartao_de_habilidade(h: dict, ch: dict, r: dict) -> dict:
     """O cartão de uma habilidade na tela tática (r: habilidade.resolver)."""
     from rpg import resolucao as _resolucao_snap, subclasses as _sub_snap
     slot = _slot_da_habilidade(h.get("nome", ""), h, ch) or "livre"
+    from rpg import sustentadas as _sust_snap
+    _de_graca = _sust_snap.de_graca(ch, h)
     if slot == "acao" and _sub_snap.conjuracao_rapida(ch, h):
         slot = "bonus"                     # Metamagia Acelerada armada: o botão diz o que vai custar
     return {
@@ -19228,7 +20672,9 @@ def _cartao_de_habilidade(h: dict, ch: dict, r: dict) -> dict:
         # tela mostra é `nome_exibido`, o nome oficial em português.
         "nome":         h.get("nome", ""),
         "nome_exibido": r["nome"],
-        "custo_mana":   int(h.get("custo_mana", 0) or 0),
+        "custo_mana":   0 if _de_graca else int(h.get("custo_mana", 0) or 0),
+        # A magia já está no ar: usar de novo não gasta mana (o botão diz).
+        "em_curso":     _de_graca,
         "dado":         r["dado"],
         "descricao":    r["descricao"],
         "resumo":       r["resumo"],
@@ -19239,6 +20685,8 @@ def _cartao_de_habilidade(h: dict, ch: dict, r: dict) -> dict:
         "area":         r["area"],
         "alvos":        r["alvos"],
         "alcance":      r["alcance"],
+        # Quem está perto o bastante (por zona), para a tela travar o resto.
+        "alcance_zonas": _zonas_da_habilidade(ch, h, h.get("nome", "")) if _zonas_ativas() else None,
         "concentracao": r["concentracao"],
         "reacao":       r["acao"] == "reacao",
         # "acao" | "bonus" | "livre" (Guiar Ataque, Ataque Imprudente).
@@ -19249,7 +20697,9 @@ def _cartao_de_habilidade(h: dict, ch: dict, r: dict) -> dict:
         # narrativa (o Mestre decide). O cartão mostra o texto.
         "resolucao":    r["resolucao"],
         "resolucao_texto": r["resolucao_texto"],
-        "modos":        r["modos"],
+        # Já paga, a magia não pergunta mais o círculo; a escolha (segurar ou afastar) continua.
+        "modos":        ([m for m in r["modos"] if not re.search(r"(^|@)c\d+$", m.get("id", ""))]
+                         if _de_graca else r["modos"]),
         "alvo_modo":    r["alvo_modo"],
         "exige_ataque": r["exige_ataque"],
         # Modo de alvo: "self" | "pool" | "single". A UI usa para decidir
@@ -19259,7 +20709,7 @@ def _cartao_de_habilidade(h: dict, ch: dict, r: dict) -> dict:
         # sem zonas, pelo tamanho da área (Bola de Fogo: 4).
         "alvos_por_modo": _resolucao_snap.alvos_por_modo(h, ch),
         # Mísseis Mágicos, Raio Ardente: cada toque no alvo é um dardo.
-        "projeteis": bool(_resolucao_snap.projeteis(h)),
+        "projeteis": bool(_resolucao_snap.projeteis(h, 0, ch)),
         "projetil": _resolucao_snap.nome_do_projetil(h),
         "max_alvos": (max_alvos_da_area(h) if r["area"] and not _zonas_ativas() else 1),
         # Usos por descanso (Surto de Ação, Fúria…). None quando a
@@ -19385,8 +20835,7 @@ def _ler_pergaminho(char: dict, m: dict) -> tuple[str, str]:
     cd = 10 + nivel
     attr = _atributo_de_conjuracao(s)
     bonus = _modifier(int(s.get(attr, 10) or 10))
-    if _proficiente_na_pericia(s, "arcanismo") or _proficiente_na_pericia(s, "arcana"):
-        bonus += int(s.get("proficiencia", 2) or 2)
+    bonus += max(_bonus_de_proficiencia(s, "arcanismo"), _bonus_de_proficiencia(s, "arcana"))
     d20 = random.randint(1, 20)
     total = d20 + bonus
     linha = f"teste de Arcanismo para ler acima do círculo: {d20}{bonus:+d} = {total} vs CD {cd}"
@@ -19677,7 +21126,8 @@ def _combatant_snapshot(name: str) -> dict | None:
                 **entry,
                 "kind": kind,
                 "efeito": ficha["efeito"],
-                "tipo_acao": ficha["slot"],
+                "tipo_acao": _escolhidas.slot_do_item(
+                    ch, ficha["slot"], (memory.campaign.get("combat_state") or {}).get("turn_economy")),
                 "dice": ficha.get("rotulo", ""),
                 "usavel": kind != "desconhecido",
                 "motivo": ficha.get("motivo", ""),
@@ -19724,7 +21174,8 @@ def _combatant_snapshot(name: str) -> dict | None:
                        for k, v in (s.get("recargas") or {}).items()
                        if isinstance(v, dict)},
         "hp":         int(s.get("vida_atual", 0) or 0),
-        "hp_max":     int(s.get("vida_max", 0) or 0),
+        "hp_max":     (int(s.get("vida_max", 0) or 0)
+                       + sum(int(e.get("vida_max_bonus", 0) or 0) for e in _efeitos(s))),
         # Onda 2 — a tela precisa mostrar por que um golpe deu metade do dano.
         "hp_temp":    _temp_hp(s),
         "concentracao": (s.get("concentracao") or {}).get("magia", ""),
@@ -19743,12 +21194,23 @@ def _combatant_snapshot(name: str) -> dict | None:
         "arma":       (s.get("equipamentos", {}) or {}).get("arma_principal") or "",
         "armas":      _combatant_weapons(ch),
         "condicoes":  conds,
+        # O que cada condição faz, para a tela dizer sem abrir o livro.
+        "condicoes_texto": {n: _resolucao_snap.texto_da_condicao(n) for n in conds
+                            if _resolucao_snap.texto_da_condicao(n)},
+        # Quem dorme do seu lado e dá para sacudir (Manobras: Acordar).
+        "pode_acordar": _mb_s.quem_dorme_perto(ch) if memory.is_party_member(ch) else [],
+        "caido":      _mb_s.esta_caido(ch),
         # Turnos restantes de cada condição com duração (nome → turnos).
         "condicoes_turnos": {(c.get("nome") or ""): _turnos_restantes(c)
                              for c in (s.get("condicoes") or [])
                              if _turnos_restantes(c) > 0},
         # Efeitos de item que duram o combate (resistência, antitoxina).
         "efeitos":    [e.get("nome", "") for e in _efeitos(s)],
+        # Caído do grupo: as marcas do teste de morte, que o motor rola na vez dele.
+        "morte":      ({"sucessos": int(s.get("death_saves_sucessos", 0) or 0),
+                        "falhas": int(s.get("death_saves_falhas", 0) or 0)}
+                       if memory.is_party_member(ch) and (ch.get("status") or "").lower() == "inconsciente"
+                       and int(s.get("vida_atual", 0) or 0) <= 0 else None),
         # Paralisado, Atordoado, Banido…: a tela mostra por que ele não age.
         "impedido":   _impedido_de_agir(ch),
         # Enfeitiçado por quem, até quando (rpg/encantos.py).
@@ -19781,6 +21243,8 @@ def combat_snapshot() -> dict:
         snap = _combatant_snapshot(nm)
         if snap:
             snap["is_current"] = (order.index(nm) == idx) if nm in order else False
+            if snap["is_current"] and cs.get("is_active"):
+                snap["impedido"] = snap["impedido"] or (cs.get("turn_economy") or {}).get("perdeu_a_vez", "")
             combatants.append(snap)
     current = order[idx] if order else ""
     resultado = cs.get("result")
@@ -19818,6 +21282,7 @@ def combat_snapshot() -> dict:
                              {"acao_usada": False, "bonus_usada": False,
                               "movimento_usado": False}),
         "alcance":     _alcance_do_turno(current) if cs.get("is_active") else {},
+        "turno_extra": _turno_a_mais(cs, current) if cs.get("is_active") else {},
         **quadro,
     }
 
@@ -19885,10 +21350,32 @@ def combat_action(action: str, actor: str = "", target: str = "",
                                "kw": {"action": action, "actor": actor, "target": target, "weapon": weapon,
                                       "ability": ability, "item": item}}, [], None)
 
+    veloz = {"usada": False}
+
+    def _devolver_acao(eco: dict) -> None:
+        """A recusa devolve o que foi gasto: a Ação, ou a ação da Velocidade."""
+        if veloz["usada"]:
+            eco["acao_veloz"], veloz["usada"] = True, False
+        else:
+            eco["acao_usada"] = False
+
     # Helper local: tenta marcar slot ("acao"|"bonus") na economia do turno.
     # Retorna mensagem de erro (string) ou None se ok.
     def _use_slot(eco: dict, slot: str) -> str | None:
         key = slot + "_usada"
+        # Lentidão (SRD): ação OU ação bônus no turno, não as duas.
+        outra = "bonus_usada" if slot == "acao" else "acao_usada"
+        _lento = memory.campaign["characters"].get(memory.char_key(actor)) or {}
+        if eco.get(outra) and not eco.get(key) and _condicao_com(_lento, "lento"):
+            return (f"Erro: {actor} está sob Lentidão: neste turno, ação ou ação bônus, não as duas. "
+                    f"Encerre o turno.")
+        if (eco.get(key) and slot == "acao" and eco.get("acao_veloz")
+                and a in ("attack", "move", "hide", "item")):
+            # Velocidade: a ação a mais só serve para um ataque, a Disparada,
+            # esconder-se ou usar um objeto.
+            eco["acao_veloz"] = False
+            veloz["usada"] = True
+            return None
         if eco.get(key):
             rotulo = "Ação" if slot == "acao" else "Ação Bônus"
             return (f"Erro: {actor} já usou sua {rotulo} neste turno. "
@@ -19949,7 +21436,8 @@ def combat_action(action: str, actor: str = "", target: str = "",
             return {"ok": False, "message": v, "snapshot": combat_snapshot()}
         # Paralisado, Atordoado, Banido: o personagem do jogador também não age.
         ch_ator = memory.campaign["characters"].get(memory.char_key(actor)) or {}
-        preso = _impedido_de_agir(ch_ator) if ch_ator else ""
+        preso = (_impedido_de_agir(ch_ator) if ch_ator else "") \
+            or (cs.get("turn_economy") or {}).get("perdeu_a_vez", "")
         if preso and a not in ("pass", "end_turn"):
             return {"ok": False,
                     "message": f"Erro: {actor} está {preso} e não pode agir neste turno. Encerre o turno.",
@@ -19974,13 +21462,13 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 err = _use_slot(eco, "acao")
                 if err:
                     return {"ok": False, "message": err, "snapshot": combat_snapshot()}
-                eco["ataques_restantes"] = _numero_de_ataques(ch_atk) - 1
+                eco["ataques_restantes"] = 0 if veloz["usada"] else _numero_de_ataques(ch_atk) - 1
 
             def _devolver_ataque():
                 if golpe_extra:
                     eco["ataques_restantes"] = int(eco.get("ataques_restantes", 0) or 0) + 1
                 else:
-                    eco["acao_usada"] = False
+                    _devolver_acao(eco)
                     eco["ataques_restantes"] = 0
 
             if not weapon:
@@ -20021,7 +21509,7 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 return {"ok": False, "message": err, "snapshot": combat_snapshot()}
             msg = _conjurar_do_item(actor, _item_i, _magia_i, target, modo=(weapon or "").strip())
             if msg.lstrip().startswith(("Erro:", "Aviso:")):
-                eco["acao_usada"] = False
+                _devolver_acao(eco)
                 return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
             _anotar_magia_do_turno(eco, "acao", _conj_i)
 
@@ -20044,7 +21532,13 @@ def combat_action(action: str, actor: str = "", target: str = "",
                                     if isinstance(h, dict)
                                     and (h.get("nome") or "").lower() == en_alt.lower()), None)
             if hab_pre is not None:
-                custo_pre = int(hab_pre.get("custo_mana", 0) or 0)
+                from rpg import resolucao as _res_custo
+                from rpg import subclasses as _sub_custo
+                custo_pre = (0 if (_res_custo.reuso_gratis(ch_pre, hab_pre)
+                                   or _sub_custo.custo_de_graca(
+                                       ch_pre, hab_pre, _res_custo.circulo_do_modo(hab_pre, weapon or ""),
+                                       gastar=False))
+                             else int(hab_pre.get("custo_mana", 0) or 0))
                 sheet_pre = ch_pre.get("sheet") or {}
                 mp_atual  = int(sheet_pre.get("mana_atual", 0) or 0)
                 if custo_pre > mp_atual:
@@ -20095,7 +21589,9 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 from rpg import resolucao as _res_mod
                 narrar = _res_mod.como_resolve(hab_pre, ch_pre)["tipo"] == "narrativa"
             if msg.startswith(("Erro:", "Aviso:")):
-                if slot:
+                if slot == "acao":
+                    _devolver_acao(eco)
+                elif slot:
                     eco[slot + "_usada"] = False
                 return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
             _anotar_magia_do_turno(eco, slot, _conj)
@@ -20195,7 +21691,10 @@ def combat_action(action: str, actor: str = "", target: str = "",
                                         f"O item não foi gasto."),
                             "snapshot": combat_snapshot()}
 
-            slot = ficha["slot"]
+            if ficha["efeito"] == "cura" and sem_cura(recv):
+                return {"ok": False, "message": f"Aviso: {recv['name']} está sob {sem_cura(recv)}: a cura não pega "
+                                                f"agora. Nada foi gasto.", "snapshot": combat_snapshot()}
+            slot = _escolhidas.slot_do_item(ch, ficha["slot"], eco)
             err = _use_slot(eco, slot)
             if err:
                 return {"ok": False, "message": err, "snapshot": combat_snapshot()}
@@ -20336,20 +21835,31 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 if err:
                     return {"ok": False, "message": err, "snapshot": combat_snapshot()}
             alcance_mv = livres + (1 if dash else 0)
+            # Caído: levantar-se gasta um movimento, e só o que sobra anda.
+            from rpg import manobras as _mb_c
+            _de_pe_mv = _mb_c.esta_caido(ch_ator)
+            if _de_pe_mv and passos + 1 > alcance_mv:
+                if dash:
+                    _devolver_acao(eco)
+                return {"ok": False,
+                        "message": (f"Erro: {actor} está Caído: levantar-se gasta o movimento deste turno. "
+                                    f"Use Levantar (Manobras), ou a Disparada para levantar e andar."),
+                        "snapshot": combat_snapshot()}
             if passos > alcance_mv:
                 if dash:
-                    eco["acao_usada"] = False
+                    _devolver_acao(eco)
                 return {"ok": False,
                         "message": (f"Erro: **{destino_mv or destino}** está a {passos} zonas; "
                                     f"o movimento que resta neste turno alcança {alcance_mv}."),
                         "snapshot": combat_snapshot()}
-            msg = move_combatant(actor, destino, dash=passos > 1,
-                                 sem_oportunidade=bool(eco.get("desengajado")))
+            _nota_pe = _mb_c.levantar(actor) + " " if _de_pe_mv else ""
+            msg = _nota_pe + move_combatant(actor, destino, dash=passos > 1,
+                                            sem_oportunidade=bool(eco.get("desengajado")))
             # Só marca o movimento como gasto se ele realmente aconteceu —
             # uma recusa (zona inexistente, longe demais) não pode queimar o
             # turno do jogador.
             if not msg.startswith(("Erro:", "Aviso:")):
-                gastar = max(1, passos) - (1 if dash else 0)
+                gastar = max(1, passos) + (1 if _de_pe_mv else 0) - (1 if dash else 0)
                 if gastar > 0 and not eco.get("movimento_usado"):
                     eco["movimento_usado"] = True
                     gastar -= 1
@@ -20363,7 +21873,7 @@ def combat_action(action: str, actor: str = "", target: str = "",
                     if linha_mv:
                         linha_mv["msg"] += " • Disparada: gastou a Ação"
             elif dash:
-                eco["acao_usada"] = False
+                _devolver_acao(eco)
 
         elif a == "defend":
             err = _use_slot(eco, "acao")  # Dodge = Ação
@@ -20374,11 +21884,12 @@ def combat_action(action: str, actor: str = "", target: str = "",
             ch_def = memory.campaign["characters"].get(memory.char_key(actor))
             if ch_def:
                 dar_efeito_de_combate(ch_def, {"nome": "Esquiva", "desvantagem_contra_mim": True,
+                                               "vantagem_save_atributos": ["destreza"],
                                                "ate_turno_de": memory.char_key(actor)})
             _log_combat_event("defend", actor, "",
                               msg=f"{actor} defendeu-se (Esquivar — Ação)")
             msg = (f"{actor} esquiva-se (Dodge): ataques contra {actor} têm desvantagem "
-                   f"até o próximo turno.")
+                   f"até o próximo turno, e as salvaguardas de Destreza, vantagem.")
 
         elif a == "offhand":
             # Duas armas: depois do Atacar com arma leve, a ação bônus ataca
@@ -20416,6 +21927,20 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
             eco["movimento_usado"] = True
 
+        elif a == "stand":
+            # Levantar-se: gasta o movimento, não a Ação.
+            if eco.get("movimento_usado") and int(eco.get("movimento_extra", 0) or 0) <= 0:
+                return {"ok": False, "message": f"Erro: {actor} já usou o movimento neste turno.",
+                        "snapshot": combat_snapshot()}
+            from rpg import manobras as _mb_l
+            msg = _mb_l.levantar(actor)
+            if msg.startswith("Erro:"):
+                return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
+            if eco.get("movimento_usado"):
+                eco["movimento_extra"] = max(0, int(eco.get("movimento_extra", 0) or 0) - 1)
+            else:
+                eco["movimento_usado"] = True
+
         elif a == "light":
             # Acender ou apagar a tocha: interação com objeto, não gasta a Ação.
             _ch_l = memory.campaign["characters"].get(memory.char_key(actor)) or {}
@@ -20451,7 +21976,7 @@ def combat_action(action: str, actor: str = "", target: str = "",
                                 if _s_nl["nao_letal"] else f"{actor}: golpes voltam a ser letais."),
                     "snapshot": combat_snapshot()}
 
-        elif a in ("help", "hide", "grapple", "escape", "shove", "ready", "surrender"):
+        elif a in ("help", "hide", "grapple", "escape", "shove", "ready", "surrender", "wake"):
             # Ajudar, Esconder-se, Agarrar, Escapar, Empurrar, Preparar: todas
             # gastam a Ação (rpg/manobras.py).
             from rpg import manobras as _manobras
@@ -20479,12 +22004,14 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 msg = _manobras.escapar(actor)
             elif a == "shove":
                 msg = _manobras.empurrar(actor, alvo_m, (weapon or "").strip())
+            elif a == "wake":
+                msg = _manobras.acordar(actor, alvo_m)
             elif a == "surrender":
                 msg = _manobras.pedir_rendicao(actor, alvo_m, (weapon or "").strip())
             else:
                 msg = _manobras.preparar(actor, alvo_m, (weapon or "").strip())
             if msg.startswith(("Erro:", "Aviso:")):
-                eco["acao_usada"] = False
+                _devolver_acao(eco)
                 return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
             _anotar_magia_do_turno(eco, "acao", _conj_p)
             _log_combat_event(a, actor, alvo_m, msg=msg.split("\n")[0])
@@ -20531,10 +22058,17 @@ def combat_action(action: str, actor: str = "", target: str = "",
         # antes de poder usá-lo.
         if force_end or (eco_now.get("acao_usada") and eco_now.get("bonus_usada")
                          and not eco_now.get("ataques_restantes")
+                         and not eco_now.get("acao_veloz")
                          and not _pode_usar_surto(actor, eco_now)):
             msg += _auto_advance_turn(actor)
         if narrar:
             return {"ok": True, "message": msg, "narrar": True, "snapshot": combat_snapshot()}
+
+    # Quem ficou incapacitado neste golpe solta a concentração agora, e não só
+    # na virada do turno.
+    if (memory.campaign.get("combat_state") or {}).get("is_active"):
+        for _l_c in _soltar_concentracao_dos_incapazes():
+            msg += f"\n   {_l_c}"
 
     # FIM AUTOMÁTICO: na tela tática, se um lado foi todo derrotado/fugiu,
     # encerra o combate (o motor só encerrava se TODOS estavam fora).

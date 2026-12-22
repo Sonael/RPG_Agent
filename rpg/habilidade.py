@@ -25,7 +25,7 @@ primeiro. Tela e motor deixam de discordar por construção.
 
 from __future__ import annotations
 
-from rpg import compendio
+from rpg import compendio, escolhidas
 
 TIPO_DANO_PT = {
     "acid": "ácido", "bludgeoning": "concussão", "cold": "frio", "fire": "fogo",
@@ -50,6 +50,9 @@ def chave_canonica(hab: dict) -> str:
     quando ela é do SRD, senão o nome desembrulhado e normalizado.
     """
     nome = (hab or {}).get("nome", "")
+    # A Armadura Arcana à vontade da invocação não é cópia da que custa mana.
+    if any(str(nome).startswith(f"{inv} (") for inv in escolhidas.INVOCACOES_A_VONTADE):
+        return "invocacao:" + compendio.norm(nome)
     srd = (compendio.magia((hab or {}).get("nome_srd") or "")
            or compendio.magia(nome))
     if srd:

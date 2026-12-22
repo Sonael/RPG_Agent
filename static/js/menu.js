@@ -3677,6 +3677,7 @@ async function loadFeatureVariants() {
     const r = await authFetch(`${API}/api/dnd/feature_variants`);
     const data = await r.json();
     window._FEATURE_VARIANTS = data.variants || {};
+    window._PERICIAS_DA_CLASSE = data.pericias_da_classe || {};
   } catch { window._FEATURE_VARIANTS = {}; }
   return window._FEATURE_VARIANTS;
 }
@@ -3697,7 +3698,10 @@ function edRenderVariantPicker(i, j, ctxKey) {
 
   const sheet  = ch.sheet || (ch.sheet = {});
   const fc     = sheet.feature_choices || (sheet.feature_choices = {});
-  const pick   = parseInt(meta.pick, 10) || 1;
+  // As Invocações crescem com o nível (2, e 3 no 5º… 8 no 18º).
+  const nivelPick = parseInt(sheet.nivel, 10) || 1;
+  const pick   = Math.max(parseInt(meta.pick, 10) || 1, ...Object.entries(meta.pick_at_level || {})
+    .filter(([n]) => Number(n) <= nivelPick).map(([, q]) => Number(q)));
   const cur    = fc[h.nome];
   const label  = escHtml(meta.pick_label || 'opção');
 
@@ -3709,15 +3713,22 @@ function edRenderVariantPicker(i, j, ctxKey) {
       ${desc ? Oficina.nota(desc) : ''}</div>`;
   }
 
+  // Especialização dobra o que ele já sabe: a perícia sem proficiência fica
+  // travada (o motor também não a conta).
+  const daClasse = (window._PERICIAS_DA_CLASSE || {})[String(sheet.classe || '').toLowerCase().trim()] || [];
+  const sabe = key => daClasse.includes(key.toLowerCase())
+    || Object.entries(fc).some(([f, v]) => !(variants[f] || {}).so_proficiente && [].concat(v || []).includes(key));
+
   // Várias escolhas (Metamagia, Invocações): caixas, até o limite.
   const curArr = Array.isArray(cur) ? cur.slice() : [];
   const cheio = curArr.length >= pick;
   return `<div class="of-variante"><span class="cwc-label">Escolha ${pick}: ${label} (${curArr.length}/${pick})</span>
     <div class="of-variante-opcoes">${entries.map(([key, val]) => {
       const marcada = curArr.includes(key);
-      return `<label class="of-caixa"><input type="checkbox" ${marcada ? 'checked' : ''} ${!marcada && cheio ? 'disabled' : ''}
+      const semBase = !!meta.so_proficiente && !sabe(key);
+      return `<label class="of-caixa"><input type="checkbox" ${marcada ? 'checked' : ''} ${!marcada && (cheio || semBase) ? 'disabled' : ''}
         onchange="onFeatureChoiceMultiToggle('${ctxKey}',${i},${j},'${key.replace(/'/g,"\\'")}',this.checked)">
-        <span><b>${escHtml(key)}</b><small>${escHtml(val.descricao || '')}</small></span></label>`;
+        <span><b>${escHtml(key)}</b><small>${semBase ? 'sem proficiência nesta perícia: não há o que dobrar' : escHtml(val.descricao || '')}</small></span></label>`;
     }).join('')}</div></div>`;
 }
 

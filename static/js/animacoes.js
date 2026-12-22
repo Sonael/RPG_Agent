@@ -1066,7 +1066,7 @@ const Anim = (() => {
     const CENA = {
       attack_hit: golpe, attack_crit: golpe, attack_miss: golpe, attack_fumble: golpe,
       ability: magia, item_attack: magia, item_buff: reforco, temp_hp: reforco, defend: defesa, cover: defesa, stabilize: reforco,
-      condition: marca, burning: queima, legendary: marcaDoAutor, reaction: marcaDoAutor, surrender: marcaDoAutor, flee: foge,
+      death_save: marcaDoAutor, condition: marca, burning: queima, legendary: marcaDoAutor, reaction: marcaDoAutor, surrender: marcaDoAutor, flee: foge,
     };
     const lista = (eventos || []).filter(e => CENA[e.type] && (P(e.actor) || P(e.target))).slice(-7);
     const passo = lista.length > 3 ? 430 : 620;

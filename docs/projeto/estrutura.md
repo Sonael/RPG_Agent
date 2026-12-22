@@ -41,6 +41,14 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── grupo.py           Visão geral do grupo: descanso, carga e nível lado a lado
 │   ├── diario.py          O diário como livro: capítulos com eventos, personagens e missões
 │   ├── tools_dnd.py       Motor D&D 5e + combate (~7900 linhas, 38 tools)
+│   ├── resolucao.py       Como cada magia e habilidade se resolve: efeito, alcance, modo, recusa
+│   ├── subclasses.py      Ações de arquétipo e metamagia
+│   ├── passivas.py        O que vale sozinho: resistências, dano a mais, começo do turno
+│   ├── escolhidas.py      O que o jogador marca no nível: totem, técnica, especialização, invocações
+│   ├── reacoes.py         Reações que o motor usa sozinho
+│   ├── sustentadas.py     Magias que voltam a agir sem mana, e áreas que ficam no chão
+│   ├── criaturas.py       Formas de fera, polimorfia e invocações
+│   ├── tracos.py          Em que tipo de criatura a magia pega
 │   ├── memory.py          Estado por sessão, proxy, persistência
 │   ├── database.py        Camada Supabase
 │   ├── auth.py            Supabase Auth + @require_auth
@@ -56,6 +64,11 @@ o nome do pacote. Também não há variável de ambiente nova.
 ├── tests/                 Suíte pytest
 │   ├── conftest.py        Isolamento + fábrica criar_ficha + ponte legada
 │   ├── test_docs.py       Links da documentação e tamanho do README
+│   ├── test_docs_das_habilidades.py  Toda magia, habilidade e condição tem linha no documento
+│   ├── test_revisao_do_combate.py    A revisão regra por regra: ataque, magia, condição, alcance
+│   ├── test_sustentadas.py           Magias sustentadas e áreas
+│   ├── test_consequencias_das_magias.py  O que a magia deixa depois
+│   ├── test_escolhas_de_classe.py    Totem, técnica do caçador, especialização
 │   ├── test_legacy_dnd.py     Portão: um caso por check do tests.py
 │   ├── test_fuzz_invariants.py  Portão: roda o fuzzer na suíte
 │   ├── test_monster_attacks.py  Dado de dano de monstro + Multiattack

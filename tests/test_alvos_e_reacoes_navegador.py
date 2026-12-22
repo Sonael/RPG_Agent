@@ -378,3 +378,64 @@ def test_encerrar_a_luta_pelo_menu(tela):
     pg.wait_for_selector("#cbt-end-overlay:not(.hidden)", timeout=8000)
     assert "Luta encerrada" in pg.inner_text("#cbt-end-overlay .cbt-result-title")
     assert not erros, erros[:3]
+
+
+# ---------------------------------------------------------------------------
+# O que as habilidades e as condições mudam na tela
+# ---------------------------------------------------------------------------
+
+def _com_velocidade(cap):
+    estado = copy.deepcopy(cap.COMBATE_MAGIAS)
+    h = estado["characters"]["helena"]
+    h["habilidades"].append({"nome": "Reflexos do Ladrão", "dado": "", "custo_mana": 0, "descricao": ""})
+    h["sheet"]["condicoes"] = [{"nome": "Caído", "duracao": None}]
+    h["sheet"]["efeitos"] = [{"nome": "Velocidade", "acao_veloz": True, "ca": 2}]
+    estado["combat_state"].update({"round": 1, "turn_economy": {
+        "acao_usada": True, "bonus_usada": True, "movimento_usado": False, "acao_veloz": True}})
+    estado["characters"]["stelar"] = {"status": "inconsciente", "sheet": {
+        "vida_atual": 0, "death_saves_falhas": 1, "death_saves_sucessos": 2}}
+    return estado
+
+
+def test_a_regua_mostra_a_acao_veloz_o_turno_extra_e_o_teste_de_morte(tela):
+    abrir, cap = tela
+    pg, erros = abrir(_com_velocidade(cap), "O que fará Helena")
+    regua = pg.inner_text("#cbt-prompt")
+    assert "Ação veloz" in regua and "Turno +1" in regua
+    marcas = pg.locator(".cbt-card[data-nome='Stelar'] .cbt-morte i.feita")
+    assert marcas.count() == 3
+    # Com a Ação gasta, a da Velocidade ainda ataca; habilidade, não.
+    assert pg.locator("#cbt-buttons button:has-text('Atacar')").is_enabled()
+    assert pg.locator("#cbt-buttons button:has-text('Habilidade')").is_disabled()
+    assert not erros, erros[:3]
+
+
+def test_levantar_se_age_num_toque_e_some_da_lista(tela):
+    abrir, cap = tela
+    pg, erros = abrir(_com_velocidade(cap), "O que fará Helena")
+    pg.click("#cbt-buttons button:has-text('Manobras')")
+    # A Ação já foi: só o que usa o movimento, o bônus ou a Velocidade.
+    assert pg.locator("#cbt-targets [data-manobra='grapple']").count() == 0
+    pg.click("#cbt-targets [data-manobra='stand']")
+    pg.wait_for_function("() => ![...document.querySelectorAll('.cbt-card')]"
+                         ".find(e => e.dataset.nome === 'Helena').textContent.includes('Caído')", timeout=8000)
+    pg.click("#cbt-buttons button:has-text('Manobras')")
+    assert pg.locator("#cbt-targets [data-manobra='stand']").count() == 0
+    assert not erros, erros[:3]
+
+
+def test_a_magia_trava_quem_esta_longe_demais(tela):
+    """Alcance em zonas: a Coluna de Chamas (18 m) chega a duas; o toque, só à própria."""
+    abrir, cap = tela
+    estado = copy.deepcopy(cap.COMBATE_MAGIAS)
+    cs = estado["combat_state"]
+    cs["zonas"] = ["Portão", "Pátio", "Escada", "Sacada"]
+    cs["posicoes"] = {k: "Portão" for k in cs["posicoes"]}
+    cs["posicoes"].update({"cultista": "Escada", "acolito": "Sacada", "acólito": "Sacada"})
+    pg, erros = abrir(estado, "O que fará Helena")
+    _escolher(pg, "Coluna de Chamas")
+    longe = pg.locator("#cbt-targets button", has_text="Acólito").first
+    assert longe.is_disabled() and "fora de alcance" in longe.inner_text()
+    assert "longe demais" in longe.get_attribute("title")
+    assert pg.locator("#cbt-targets button", has_text="Cultista").first.is_enabled()
+    assert erros == []

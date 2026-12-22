@@ -1313,6 +1313,28 @@ body.combat-on { overflow: hidden; }
 .cbt-def-vul { background: #f6e2df; border-color: #cb8f86; color: #7a2f24; }
 
 .cbt-conds { display: flex; gap: var(--esp-1); flex-wrap: wrap; }
+/* O que cada condição faz, no balão do combatente. */
+.cbt-cond-textos { list-style: none; margin: 0; padding: 0; flex-basis: 100%; font-size: 0.72rem; line-height: 1.35; }
+.cbt-cond-textos li + li { margin-top: 2px; }
+/* Teste de morte: três marcas de cada lado. A forma também muda (redonda no
+   sucesso, quadrada na falha), para não depender só da cor. */
+.cbt-morte {
+  display: flex; align-items: center; justify-content: center; gap: 6px; padding: 1px 8px;
+  border: 1px solid var(--tb-linha, var(--cbt-gold)); border-radius: 10px; background: var(--tb-papel, #fff);
+  color: var(--tb-tinta, var(--cbt-dark)); font-size: 11px; font-weight: 700; line-height: 17px; white-space: nowrap;
+}
+.cbt-morte-marcas { display: inline-flex; align-items: center; gap: 3px; }
+.cbt-morte-marcas i { width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; }
+.cbt-morte-falha i { border-radius: 1px; }
+.cbt-morte-sucesso { color: #2f6b38; }
+.cbt-morte-falha { color: #a3261c; }
+.cbt-morte-marcas i.feita { background: currentColor; }
+.cbt-morte-marcas small { font-weight: 400; font-size: 10px; }
+/* Parar o Tempo, Reflexos do Ladrão: o turno seguinte ainda é seu. */
+body.game-page .cbt-slot.cbt-turno-extra { font-weight: 700; color: var(--tb-roxo, #5a4a7a); }
+/* Caído com teste de morte: o cartão esmaece, as marcas não. */
+.cbt-card.cbt-out:has(.cbt-morte) { opacity: 1; filter: none; }
+.cbt-card.cbt-out:has(.cbt-morte) > :not(.cbt-morte) { opacity: .55; filter: grayscale(.8); }
 .cbt-cond {
   font-size: 0.62rem; padding: 1px var(--esp-2);
   background: var(--cbt-realce, #f0e6d2); border: 1px solid var(--cbt-gold);

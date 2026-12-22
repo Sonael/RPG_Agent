@@ -285,15 +285,13 @@ def test_confirmar_queima_o_aliado_porque_a_regra_manda(celular):
 
 def test_magia_que_so_fere_hostis_nao_pede_confirmacao(celular):
     """
-    O caso da partida: a Radiância só fere criaturas hostis. Mirada em
-    Victoria, pega a Sacada inteira — onde está Stelar — e ele é poupado,
-    sem confirmação nenhuma no caminho.
+    O caso da partida: a Radiância só fere criaturas hostis. Ela sai da
+    clériga e pega a zona dela e a vizinha — onde está Natasha — sem pedir
+    alvo nem confirmação, e a aliada é poupada.
     """
     pg, erros = celular()
-    stelar = _vida(pg, "Stelar")
+    natasha, lobo = _vida(pg, "Natasha"), _vida(pg, "Lobo Sombrio")
     _escolher(pg, "Canalizar Divindade (Radiância do Amanhecer)")
-    pg.wait_for_selector(".cbt-card.cbt-alvejavel[data-nome='Victoria']")
-    pg.locator(".cbt-card[data-nome='Victoria']").click()
     pg.wait_for_function(
         "() => document.querySelector('#cbt-buttons button') &&"
         " [...document.querySelectorAll('#cbt-buttons button')]"
@@ -303,7 +301,7 @@ def test_magia_que_so_fere_hostis_nao_pede_confirmacao(celular):
     # O botão desliga já no clique; o diário só muda com a resposta do motor.
     pg.wait_for_function("() => document.getElementById('cbt-log').textContent.includes('Radiância')",
                          timeout=8000)
-    assert _vida(pg, "Stelar") == stelar
+    assert _vida(pg, "Natasha") == natasha and _vida(pg, "Lobo Sombrio") < lobo
     assert not erros, erros[:3]
 
 

@@ -106,7 +106,7 @@ def test_estado_exaustao_condicoes_defesas(grupo):
     assert p["vida"]["teto"] == 15 and p["vida"]["temp"] == 5
     assert p["testes_de_morte"] == {"sucessos": 0, "falhas": 1}
     assert [(c["nome"], c["duracao"]) for c in p["condicoes"]] == [("envenenado", 3), ("caído", 0)]
-    assert "testes com desvantagem" in p["condicoes"][0]["faz"] and p["condicoes"][1]["prazo"] == "até ser curada"
+    assert "testes com desvantagem" in p["condicoes"][0]["faz"] and p["condicoes"][1]["prazo"] == "até se levantar"
     assert p["defesas"]["resistencias"] == ["fogo"]
     assert p["concentracao"] == "Bênção"
 

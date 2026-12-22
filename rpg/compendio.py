@@ -41,6 +41,54 @@ DADOS = Path(__file__).resolve().parent / "dados"
 # Vieram de DEFAULT_SPELLS_BY_CLASS e das fichas reais; sem eles a ficha antiga
 # não casa com o compêndio e cai na leitura de texto, que é o que causava erro.
 APELIDOS_DE_MAGIA = {
+    # As outras traduções em uso (livros em português, mesas, o próprio
+    # modelo). Uma ficha com "Guardiões Espirituais" não casava com nada: a
+    # magia virava um traço que "vale sozinho", e o motor recusava o uso.
+    "rajada de veneno": "Poison Spray", "spray venenoso": "Poison Spray", "borrifada venenosa": "Poison Spray",
+    "produzir chama": "Produce Flame", "produzir chamas": "Produce Flame", "ataque certeiro": "True Strike",
+    "explosao mistica": "Eldritch Blast", "explosao sobrenatural": "Eldritch Blast", "rajada sobrenatural": "Eldritch Blast",
+    "estabilizar": "Spare the Dying", "poupar moribundo": "Spare the Dying", "toque necrotico": "Chill Touch",
+    "toque gelido": "Chill Touch", "escarnio vicioso": "Vicious Mockery", "zombaria cruel": "Vicious Mockery",
+    "borrifo acido": "Acid Splash", "jato acido": "Acid Splash", "raio congelante": "Ray of Frost",
+    "dardo de fogo": "Fire Bolt", "rajada de fogo": "Fire Bolt", "mao magica": "Mage Hand", "mao do mago": "Mage Hand",
+    "onda de trovao": "Thunderwave", "onda trovejante": "Thunderwave", "fogo feerico": "Faerie Fire",
+    "emaranhar": "Entangle", "enredar": "Entangle", "rajada de cores": "Color Spray", "borrifo de cor": "Color Spray",
+    "graxa": "Grease", "queda de pena": "Feather Fall", "retirada acelerada": "Expeditious Retreat",
+    "riso histerico de tasha": "Hideous Laughter", "gargalhada histerica": "Hideous Laughter",
+    "bons frutos": "Goodberry", "frutos bons": "Goodberry", "raio guiador": "Guiding Bolt", "dardo guia": "Guiding Bolt",
+    "causar ferimentos": "Inflict Wounds", "represalia infernal": "Hellish Rebuke",
+    "nevoa obscurecente": "Fog Cloud", "protecao contra o mal e o bem": "Protection from Evil and Good",
+    "armadura do mago": "Mage Armor", "armadura magica": "Mage Armor", "encantar pessoa": "Charm Person",
+    "missil magico": "Magic Missile", "dardos magicos": "Magic Missile", "palavra de cura": "Healing Word",
+    "abencoar": "Bless", "ordem": "Command", "adormecer": "Sleep", "marca do predador": "Hunter's Mark",
+    "estilhacar": "Shatter", "passo da nevoa": "Misty Step", "passo enevoado": "Misty Step",
+    "reflexos": "Mirror Image", "imagens espelhadas": "Mirror Image", "crescimento de espinhos": "Spike Growth",
+    "aquecer metal": "Heat Metal", "paralisar pessoa": "Hold Person", "segurar pessoa": "Hold Person",
+    "turvar": "Blur", "ampliar/reduzir": "Enlarge/Reduce", "passar sem deixar rastro": "Pass without Trace",
+    "passar sem rastro": "Pass without Trace", "casca de arvore": "Barkskin", "restauracao inferior": "Lesser Restoration",
+    "prece de cura": "Prayer of Healing", "convocar relampagos": "Call Lightning", "invocar relampagos": "Call Lightning",
+    "chamar relampago": "Call Lightning", "chamar relampagos": "Call Lightning",
+    "guardioes espirituais": "Spirit Guardians", "guardiaes espirituais": "Spirit Guardians",
+    "aceleracao": "Haste", "acelerar": "Haste", "contrafeitico": "Counterspell", "contra-feitico": "Counterspell",
+    "contramagia": "Counterspell", "raio eletrico": "Lightning Bolt", "raio relampejante": "Lightning Bolt",
+    "nuvem fetida": "Stinking Cloud", "nevasca": "Sleet Storm", "tempestade de neve": "Sleet Storm",
+    "lancar maldicao": "Bestow Curse", "farol de esperanca": "Beacon of Hope", "voar": "Fly",
+    "malogro": "Blight", "definhar": "Blight", "banir": "Banishment", "polimorfia": "Polymorph",
+    "polimorfismo": "Polymorph", "invisibilidade superior": "Greater Invisibility",
+    "invisibilidade aprimorada": "Greater Invisibility", "parede de fogo": "Wall of Fire",
+    "assassino fantasmal": "Phantasmal Killer", "pele rochosa": "Stoneskin", "liberdade de movimento": "Freedom of Movement",
+    "tentaculos negros de evard": "Black Tentacles", "golpe flamejante": "Flame Strike", "cone de gelo": "Cone of Cold",
+    "nuvem mortal": "Cloudkill", "nevoa mortifera": "Cloudkill", "paralisar monstro": "Hold Monster",
+    "segurar monstro": "Hold Monster", "restauracao superior": "Greater Restoration", "telecinese": "Telekinesis",
+    "mao de bigby": "Arcane Hand", "dissipar o mal e o bem": "Dispel Evil and Good", "desintegracao": "Disintegrate",
+    "corrente de relampagos": "Chain Lightning", "relampago em corrente": "Chain Lightning",
+    "ataque visual": "Eyebite", "tempestade incandescente": "Fire Storm", "enxame de meteoros": "Meteor Swarm",
+    "palavra de poder atordoar": "Power Word Stun", "palavra de poder matar": "Power Word Kill",
+    "flecha acida de melf": "Acid Arrow", "danca irresistivel de otto": "Irresistible Dance",
+    "esfera resiliente de otiluke": "Resilient Sphere", "esfera congelante de otiluke": "Freezing Sphere",
+    "curar ferimentos em massa": "Mass Cure Wounds", "palavra curativa em massa": "Mass Healing Word",
+    "protecao contra elementos": "Protection from Energy", "globo de invulnerabilidade menor": "Globe of Invulnerability",
+
     "guia divino": "Guiding Bolt",
     "insulto cruel": "Vicious Mockery",
     "golpe mistico": "Eldritch Blast",
@@ -52,7 +100,8 @@ APELIDOS_DE_MAGIA = {
 # característica de subclasse. A ficha da Selene tinha as duas, e a tela
 # mostrava duas vezes.
 _EMBRULHO = re.compile(
-    r"^\s*(?:truque\s+b[oô]nus|magia\s+b[oô]nus|bonus\s+cantrip|truque\s+adicional)"
+    r"^\s*(?:truque\s+b[oô]nus|magia\s+b[oô]nus|bonus\s+cantrip|truque\s+adicional|armor of shadows"
+    r"|eldritch sight|fiendish vigor|mask of many faces|misty visions|beast speech)"
     r"\s*\((?P<dentro>.+)\)\s*$", re.IGNORECASE)
 
 

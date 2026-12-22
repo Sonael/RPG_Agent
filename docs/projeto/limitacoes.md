@@ -33,6 +33,16 @@ Documentadas honestamente, coisas que sei que poderiam estar melhores:
   (`rpg/superioridade.py`), reações (`rpg/reacoes.py`) e as ações de classe e
   de arquétipo (`rpg/resolucao.py`, `rpg/subclasses.py`). As outras aparecem no
   cartão com o selo "o Mestre decide".
+- **Zonas no lugar de metros.** Uma zona tem uns 9 metros, e o que é menor que
+  isso some: os 3 metros a menos do Raio de Gelo, a luz de 6 metros. O tamanho da
+  criatura também não existe no combate, e por isso o Matador de Gigantes não
+  entrou nas técnicas do caçador.
+- **Magias simplificadas.** Bola de Fogo Controlável explode na hora; da Tempestade
+  da Vingança só sai o primeiro efeito; Rogar Maldição tem um modo só; Comando
+  custa o turno do alvo, qualquer que seja a palavra; Esquentar Metal não confere
+  se o alvo usa metal; o Granizo não testa a concentração de quem está dentro.
+- **Mente Dividida e Pedra Transmutadora** não têm regra no motor: a concentração
+  é uma só.
 - **Tokens em `localStorage`**, o XSS está mitigado (sanitização DOMPurify),
   mas a migração do refresh token para cookie `httpOnly` é um item pendente
   de endurecimento.

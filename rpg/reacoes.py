@@ -66,6 +66,11 @@ REACOES: dict[str, dict] = {
         "texto": "Reação: quando um ataque à distância com arma acerta você, o motor reduz o dano em "
                  "1d10 + DES + nível de monge sozinho.",
     },
+    "colera temporal": {
+        "nome": "Cólera Temporal", "nomes": ("colera temporal", "wrath of the storm"),
+        "texto": "Reação: quando uma criatura na sua zona acerta você, ela leva 2d8 de trovão "
+                 "(usos = mod. de SAB por descanso longo).",
+    },
     "retaliacao": {
         "nome": "Retaliação", "nomes": ("retaliacao", "retaliation"),
         "texto": "Reação: quando uma criatura na sua zona fere você, o motor faz um ataque corpo a corpo "
@@ -92,6 +97,10 @@ REACOES: dict[str, dict] = {
     # Subclasses (rpg/subclasses.py).
     "golpe magico": {"nome": "Golpe Mágico", "nomes": ("golpe magico",),
                      "texto": "Reação: depois de acertar com arma, o motor conjura o seu melhor truque de dano no alvo."},
+    "palavras cortantes": {"nome": "Palavras Cortantes",
+                           "nomes": ("palavras cortantes", "especializacao cortes", "cutting words"),
+                           "texto": "Reação: quando um ataque acertaria alguém do grupo por pouco, o motor gasta uma "
+                                    "Inspiração de Bardo e tira o dado do ataque."},
     "marca da vinganca": {"nome": "Marca da Vingança", "nomes": ("marca da vinganca", "soul of vengeance"),
                           "texto": "Reação: quando um inimigo ataca um aliado na sua zona, o motor ataca o inimigo."},
     "oportunista": {"nome": "Oportunista", "nomes": ("oportunista", "opportunist"),
@@ -207,7 +216,7 @@ def habilidade_da_reacao(char: dict, chave: str) -> dict | None:
         return None
     if cfg.get("estilo"):
         eq = ((char or {}).get("sheet") or {}).get("equipamentos") or {}
-        if td._get_feature_choice(char, "Estilo de Combate") == cfg["estilo"] and eq.get("escudo"):
+        if td._has_combat_style(char, cfg["estilo"]) and eq.get("escudo"):
             return {"nome": cfg["nome"]}
         return None
     for h in (char or {}).get("habilidades") or []:
@@ -336,6 +345,23 @@ def antes_do_ataque(atacante: dict, alvo: dict, ja_tem_desvantagem: bool) -> tup
                f"{alvo['name']} tem desvantagem.")
         _registrar(guarda, "Proteção", atacante.get("name", ""), msg)
         return True, [msg]
+    # Bandeira de Aviso Aprimorada: o clérigo da Luz cobre também o aliado perto.
+    for nm in cs.get("initiative_order") or []:
+        luz = memory.campaign["characters"].get(memory.char_key(nm))
+        if (not luz or luz is alvo or memory.luta_com_o_grupo(luz) != memory.luta_com_o_grupo(alvo)
+                or not td._tem_habilidade(luz, "bandeira de aviso aprimorada")
+                or td._distancia(luz.get("name", ""), alvo.get("name", "")) not in (None, 0, 1)
+                or not _pode_reagir(luz, "bandeira de aviso")
+                or (td.usos_restantes(luz, "Bandeira de Aviso") or 0) <= 0
+                or not _confirmar(luz, "bandeira de aviso",
+                                  f"{atacante['name']} vai atacar {alvo['name']}. {luz['name']} usa Bandeira de "
+                                  f"Aviso (desvantagem no ataque, gasta um uso)?")):
+            continue
+        td._gastar_uso(luz, "Bandeira de Aviso")
+        msg = (f"{luz['name']} usa Bandeira de Aviso: o ataque de {atacante['name']} contra {alvo['name']} "
+               f"tem desvantagem.")
+        _registrar(luz, "Bandeira de Aviso", atacante.get("name", ""), msg)
+        return True, [msg]
     hab = _pode_reagir(alvo, "bandeira de aviso")
     if not hab or (td.usos_restantes(alvo, "Bandeira de Aviso") or 0) <= 0:
         return False, []
@@ -346,6 +372,28 @@ def antes_do_ataque(atacante: dict, alvo: dict, ja_tem_desvantagem: bool) -> tup
     msg = f"{alvo['name']} usa Bandeira de Aviso: o ataque de {atacante['name']} tem desvantagem."
     _registrar(alvo, "Bandeira de Aviso", atacante.get("name", ""), msg)
     return True, [msg]
+
+
+def contra_misseis(atacante: dict, alvo: dict) -> str:
+    # Escudo Arcano contra Mísseis Mágicos: nenhum dardo fere (SRD). O dardo não
+    # rola acerto, e a reação nunca vinha.
+    from rpg import tools_dnd as td
+    if memory.luta_com_o_grupo(atacante) == memory.luta_com_o_grupo(alvo):
+        return ""
+    if any(td._norm_txt(e.get("nome", "")) == "escudo arcano" for e in td._efeitos_de(alvo)):
+        return ""
+    hab = _pode_reagir(alvo, "escudo arcano")
+    if not (hab and int(alvo["sheet"].get("mana_atual", 0) or 0) >= _custo_de_mana(hab)
+            and _confirmar(alvo, "escudo arcano",
+                           f"{atacante['name']} lança Mísseis Mágicos em {alvo['name']}. Conjurar Escudo Arcano "
+                           f"({_custo_de_mana(hab)} mana)? Nenhum dardo o fere.")
+            and _pagar_mana(alvo, hab)):
+        return ""
+    td.dar_efeito_de_combate(alvo, {"nome": "Escudo Arcano", "ca": 5,
+                                    "ate_turno_de": memory.char_key(alvo.get("name", ""))})
+    msg = f"{alvo['name']} conjura Escudo Arcano ({_custo_de_mana(hab)} mana): os dardos se desfazem nele."
+    _registrar(alvo, "Escudo Arcano", atacante.get("name", ""), msg)
+    return msg
 
 
 def ao_ser_atingido(atacante: dict, alvo: dict, total: int, ca: int, critico: bool) -> tuple[bool, list[str]]:
@@ -377,7 +425,46 @@ def ao_ser_atingido(atacante: dict, alvo: dict, total: int, ca: int, critico: bo
         msg = f"{alvo['name']} usa Eu Ilusório: uma cópia ilusória recebe o golpe e o ataque erra."
         _registrar(alvo, "Eu Ilusório", atacante.get("name", ""), msg)
         return True, [msg]
-    return False, []
+    if critico:
+        return False, []
+    # Inspiração de Combate (bardo da Coragem): o dado que o aliado guarda vai para a CA.
+    insp = next((e for e in td._efeitos_de(alvo) if e.get("ca_dado")), None)
+    linhas = []
+    if insp:
+        faces = td._parse_dice(insp["ca_dado"])[1]
+        if (total < ca + faces and td._reaction_available(alvo)):
+            valor = random.randint(1, faces)
+            td._gastar_efeito(alvo["sheet"], insp)
+            msg = (f"{alvo['name']} gasta a Inspiração na defesa: 1d{faces} = {valor}, CA {ca} → {ca + valor} — "
+                   + ("o ataque erra." if total < ca + valor else "não basta."))
+            _registrar(alvo, "Inspiração de Combate", atacante.get("name", ""), msg)
+            if total < ca + valor:
+                return True, [msg]
+            linhas.append(msg)
+    # Palavras Cortantes (bardo do Saber): tira o dado do ataque contra o grupo.
+    cs = memory.campaign.get("combat_state") or {}
+    for nm in cs.get("initiative_order") or []:
+        b = memory.campaign["characters"].get(memory.char_key(nm))
+        if (not b or memory.luta_com_o_grupo(b) != memory.luta_com_o_grupo(alvo)
+                or not _pode_reagir(b, "palavras cortantes")
+                or (td.usos_restantes(b, "Inspiração de Bardo") or 0) <= 0
+                or td._distancia(b.get("name", ""), atacante.get("name", "")) not in (None, 0, 1)):
+            continue
+        n = int(b["sheet"].get("nivel", 1) or 1)
+        faces = 12 if n >= 15 else 10 if n >= 10 else 8 if n >= 5 else 6
+        if total - faces >= ca:
+            continue
+        if not _confirmar(b, "palavras cortantes",
+                          f"{atacante['name']} acerta {alvo['name']} ({total} contra CA {ca}). {b['name']} usa "
+                          f"Palavras Cortantes (-1d{faces} no ataque, gasta uma Inspiração)?"):
+            continue
+        valor = random.randint(1, faces)
+        td._gastar_uso(b, "Inspiração de Bardo")
+        msg = (f"{b['name']} usa Palavras Cortantes: 1d{faces} = {valor}, ataque {total} → {total - valor} — "
+               + ("erra." if total - valor < ca else "ainda acerta."))
+        _registrar(b, "Palavras Cortantes", atacante.get("name", ""), msg)
+        return total - valor < ca, linhas + [msg]
+    return False, linhas
 
 
 def reduzir_dano(atacante: dict, alvo: dict, componentes: list, a_distancia: bool,
@@ -502,6 +589,20 @@ def depois_do_dano(atacante: dict, alvo: dict, dano: int) -> list[str]:
         if res["hp_depois"] == 0 and res["hp_antes"] > 0:
             linhas.append(td._mark_at_zero_hp(atacante, alvo["name"]).strip())
         return linhas
+    if (_pode_reagir(alvo, "colera temporal") and (td.usos_restantes(alvo, "Cólera Temporal") or 0) > 0
+            and not td._distancia(alvo.get("name", ""), atacante.get("name", ""))
+            and _confirmar(alvo, "colera temporal", f"{atacante['name']} feriu {alvo['name']} ({dano}). Usar "
+                                                    f"Cólera Temporal (2d8 de trovão)?")):
+        td._gastar_uso(alvo, "Cólera Temporal")
+        rolls = [random.randint(1, 8) for _ in range(2)]
+        res = td._apply_damage(atacante, sum(rolls), "thunder", source_name=alvo["name"], arma_magica=True)
+        msg = (f"{alvo['name']} responde com Cólera Temporal: 2d8 [{' + '.join(map(str, rolls))}] — {atacante['name']} "
+               f"leva {res['dano']} de trovão ({res['hp_antes']} → {res['hp_depois']}).")
+        _registrar(alvo, "Cólera Temporal", atacante.get("name", ""), msg)
+        linhas.append(msg + td._fmt_notas(res["notas"]).replace("\n", " "))
+        if res["hp_depois"] == 0 and res["hp_antes"] > 0:
+            linhas.append(td._mark_at_zero_hp(atacante, alvo["name"]).strip())
+        return linhas
     hab = _pode_reagir(alvo, "retaliacao")
     if (hab and not td._distancia(alvo.get("name", ""), atacante.get("name", ""))
             and _confirmar(alvo, "retaliacao", f"{atacante['name']} feriu {alvo['name']} ({dano}). "
@@ -574,6 +675,8 @@ def depois_do_ataque(atacante: dict, alvo: dict, acertou: bool, a_distancia: boo
                 and _confirmar(c, "marca da vinganca", f"{atacante['name']} atacou {alvo['name']}. {c['name']} "
                                                        f"ataca {atacante['name']} (Marca da Vingança)?")):
             linhas.append(_atacar_de_reacao(c, atacante, "Marca da Vingança"))
+            if td._tem_habilidade(c, "alma de vinganca") and vivo(atacante):
+                linhas.append(_atacar_de_reacao(c, atacante, "Alma de Vingança"))
         # Oportunista: um aliado acertou o inimigo na zona do monge.
         elif (acertou and memory.luta_com_o_grupo(c) == lado_atk and vivo(alvo)
               and not td._distancia(c["name"], alvo["name"]) and _pode_reagir(c, "oportunista")
@@ -748,6 +851,8 @@ def contramagica(conjurador: dict, hab: dict) -> str:
         attr = td._atributo_de_conjuracao(s) or "inteligencia"
         d20 = random.randint(1, 20)
         total = d20 + td._modifier(int(s.get(attr, 10) or 10))
+        if td._tem_habilidade(ch, "quebra de magia aprimorada"):
+            total += int(s.get("proficiencia", 2) or 2)
         cd = 10 + nivel
         passou = total >= cd
         msg = (f"{ch['name']} conjura Contramágica ({_custo_de_mana(cm)} mana) contra "

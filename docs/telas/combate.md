@@ -59,6 +59,18 @@ diário da luta mostra o que aconteceu com cada alvo, e não só a soma: "Vaca
 Necrótica: 2 raios, 1 acertou, 10 de dano, HP 45→35/45 • Boi Sombrio: 1 raio, errou"
 (`_o_que_mudou`, que vale para toda habilidade que mexe na vida de alguém).
 
+**A pastilha do turno muda com a habilidade.** Depois do Surto de Ação ela diz "2
+Ações". A Velocidade põe mais uma, "Ação veloz", que só ataca, corre, desengaja ou
+esconde. Quem ganhou outro turno (Parar o Tempo, Reflexos do Ladrão) vê "Turno +1".
+O herói caído mostra as marcas do teste contra a morte.
+
+**Alvo longe demais fica apagado.** Na escolha do alvo, quem está fora do alcance em
+zonas não acende, e o motivo aparece ao passar o mouse. Magia de vários alvos abre a
+marcação, um toque por alvo.
+
+**Levantar-se e Acordar** só aparecem quando servem: você está Caído, ou há um aliado
+dormindo na sua zona.
+
 **A recusa fica escrita.** Quando o motor recusa uma ação, a razão fica no painel
 até a próxima, além do aviso que some. Expulsar Mortos-Vivos sem ninguém para
 expulsar já aparece travado, com o motivo no cartão.

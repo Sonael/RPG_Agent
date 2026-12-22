@@ -119,6 +119,29 @@ ACOES_DE_CLASSE: dict[str, dict] = {
     "rajada de golpes": {
         "slot": "bonus", "alvo": "inimigo", "exige_ataque": True, "uso": "ki",
         "texto": "Ação bônus, depois de usar a ação Atacar, 1 ponto de ki: dois golpes desarmados.",
+        "modos_dinamicos": True, "modo_opcional": True,
+    },
+    "ataque multiplo": {
+        "slot": "acao", "alvo": "inimigo",
+        "texto": "Ação: um ataque contra cada inimigo na zona do alvo (Saraivada, com arma de tiro) ou na sua zona "
+                 "(Ataque Giratório, corpo a corpo).",
+    },
+    "companheiro animal": {
+        "slot": "acao", "alvo": "nenhum", "modos_dinamicos": True,
+        "texto": "Fora da luta: chama uma fera (ND até 1/4) que segue você e luta do seu lado, com pelo menos 4 PV por "
+                 "nível seu. Chamar outra dispensa a que está com você.",
+    },
+    "artes sombrias": {
+        "slot": "acao", "alvo": "nenhum", "modos_dinamicos": True, "uso": "ki", "custo_uso": 2,
+        "texto": "Ação, 2 ki: conjura Escuridão, Silêncio, Passos sem Pegadas ou Visão no Escuro.",
+    },
+    "sentido divino": {
+        "slot": "acao", "alvo": "nenhum",
+        "texto": "Ação: o motor diz quem em cena é celestial, infernal ou morto-vivo. Usos = 1 + CAR por descanso longo.",
+    },
+    "consciencia primitiva": {
+        "slot": "acao", "alvo": "nenhum",
+        "texto": "Ação: o motor diz quem em cena é aberração, celestial, infernal, dragão, elemental, feérico ou morto-vivo.",
     },
     "defesa paciente": {
         "slot": "bonus", "alvo": "si", "uso": "ki",
@@ -129,8 +152,9 @@ ACOES_DE_CLASSE: dict[str, dict] = {
         "texto": "Ação bônus, 1 ponto de ki: disparar (mais uma zona) ou desengajar (sem ataque de oportunidade).",
     },
     "cura pelas maos": {
-        "slot": "acao", "alvo": "aliado", "pool": True,
-        "texto": "Toque: cura o que falta na vida do alvo, tirando da reserva de 5 × nível de paladino (volta no descanso longo).",
+        "slot": "acao", "alvo": "aliado", "pool": True, "modos_dinamicos": True, "modo_opcional": True,
+        "texto": "Toque: cura quanto você escolher, tirando da reserva de 5 × nível de paladino (volta no descanso "
+                 "longo), ou gasta 5 pontos para tirar um veneno ou doença.",
     },
     # ── Paladino ────────────────────────────────────────────────────────────
     "destruicao divina": {
@@ -278,6 +302,21 @@ ACOES_DE_CLASSE: dict[str, dict] = {
                                  "Uma vez por descanso curto."},
     "mestrado do grande antigo": {"slot": "acao", "alvo": "inimigo",
                                   "texto": "Ação: SAB ou o alvo ataca um aliado dele. Uma vez por descanso longo."},
+    "radiancia do amanhecer": {"slot": "acao", "alvo": "nenhum", "uso": "canalizar divindade",
+                               "texto": "Ação: inimigos na sua zona e nas vizinhas fazem CON; 2d10 + nível radiante, "
+                                        "metade se passar."},
+    "trovao destrutivo": {"slot": "acao", "alvo": "nenhum", "uso": "canalizar divindade",
+                          "texto": "Ação: inimigos na sua zona e nas vizinhas fazem CON; 2d6 + nível de trovão, metade "
+                                   "se passar."},
+    "campeao da natureza": {"slot": "acao", "alvo": "si",
+                            "texto": "Ação: até o fim do combate, vantagem nas salvaguardas contra magia, 10 PV por turno "
+                                     "e +1d10 radiante nos ataques. Uma vez por descanso longo."},
+    "hurl through hell": {"slot": "livre", "alvo": "si", "gasta_no_acerto": True,
+                          "texto": "Sem gastar ação: no próximo acerto com arma neste turno, 10d10 psíquico, e o alvo "
+                                   "perde o turno. Uma vez por descanso longo, gasta só se acertar."},
+    "mares do caos": {"slot": "livre", "alvo": "si",
+                      "texto": "Sem gastar ação: vantagem no próximo ataque, teste ou salvaguarda. Uma vez por "
+                               "descanso longo."},
     "manobras de combate": {
         "slot": "livre", "alvo": "si", "modos_dinamicos": True, "uso": "dados de superioridade",
         "gasta_no_acerto": True,
@@ -360,6 +399,9 @@ def acao_de_classe(nome: str, classe: str = "") -> tuple[str, dict] | tuple[None
     """(chave, ficha) da ação de classe com este nome, ou (None, None)."""
     for parte in _partes_do_nome(nome):
         chave = APELIDOS_DE_ACAO.get(parte, parte)
+        # "Ataque Múltiplo" também é o traço de monstro que diz quantos golpes ele dá.
+        if chave == "ataque multiplo" and norm(classe) != "patrulheiro":
+            continue
         if chave in ACOES_DE_CLASSE:
             return chave, ACOES_DE_CLASSE[chave]
     # O recurso sozinho: "Canalizar Divindade" é, para o clérigo, Expulsar
@@ -399,22 +441,37 @@ EFEITOS_DE_MAGIA: dict[str, dict] = {
              "texto": "ataques contra você com desvantagem"},
     "Faerie Fire": {"alvos": "area", "save": "destreza", "efeito": {"vantagem_contra_mim": True},
                     "texto": "quem estiver na zona do alvo e falhar em DES: ataques contra ele com vantagem (aliados inclusive)"},
-    "Haste": {"alvos": "aliado", "efeito": {"ca": 2},
-              "texto": "+2 de CA num aliado (a ação extra o Mestre arbitra)"},
+    "Haste": {"alvos": "aliado",
+              "efeito": {"ca": 2, "vantagem_save_atributos": ["destreza"], "movimento_por_turno": 1,
+                         "acao_veloz": True, "letargia": True},
+              "texto": "+2 de CA, vantagem nas salvaguardas de DES, mais uma zona de movimento e uma ação a mais "
+                       "por turno (só um ataque, Disparada, Esconder-se ou usar item). Quando acaba, o aliado "
+                       "perde um turno"},
     "Barkskin": {"alvos": "aliado", "efeito": {"ca_minima": 16}, "texto": "CA mínima 16 num aliado"},
-    "Mage Armor": {"alvos": "aliado", "armadura_arcana": True,
-                   "texto": "CA 13 + DES num aliado sem armadura"},
+    "Mage Armor": {"alvos": "aliado", "efeito": {"armadura_arcana": True}, "horas": 8, "sem_armadura": True,
+                   "texto": "por 8 horas, a CA de um aliado sem armadura parte de 13 + DES (soma com escudo e "
+                            "Escudo da Fé)"},
     "Stoneskin": {"alvos": "aliado", "efeito": {"resistencias": ["bludgeoning", "piercing", "slashing"]},
                   "texto": "resistência a dano contundente, cortante e perfurante num aliado"},
     "False Life": {"alvos": "si", "pv_temp": "1d4+4", "texto": "1d4+4 PV temporários"},
     "Heroism": {"alvos": "aliado", "pv_temp": "mod", "tira": ["amedrontado"],
-                "texto": "PV temporários iguais ao seu modificador e fim do medo num aliado"},
-    "Aid": {"alvos": "aliados", "max": 3, "pv_temp": "5",
-            "texto": "+5 de vida (temporária) em até 3 aliados"},
-    "Invisibility": {"alvos": "aliado", "condicao": "Invisível",
-                     "texto": "um aliado fica Invisível (vantagem nos ataques dele)"},
+                "efeito": {"imune_condicoes": ["amedrontado"], "pv_temp_por_turno": "<mod>"},
+                "texto": "um aliado não fica Amedrontado e, no começo de cada turno, ganha PV temporários "
+                         "iguais ao seu modificador"},
+    "Aid": {"alvos": "aliados", "max": 3, "efeito": {"vida_max_bonus": 5}, "horas": 8, "auxilio": True,
+            "texto": "+5 de vida máxima e atual em até 3 aliados, por 8 horas (+5 por círculo acima do 2º)"},
+    "Invisibility": {"alvos": "aliado", "condicao": "Invisível", "some_ao_atacar": True, "mais_um_por_circulo": True,
+                     "texto": "um aliado fica Invisível (vantagem nos ataques dele, desvantagem contra ele) até "
+                              "atacar ou conjurar"},
     "Greater Invisibility": {"alvos": "aliado", "condicao": "Invisível",
-                             "texto": "um aliado fica Invisível (vantagem nos ataques dele)"},
+                             "texto": "um aliado fica Invisível (vantagem nos ataques dele, desvantagem contra "
+                                      "ele), e continua mesmo atacando e conjurando"},
+    "Mind Blank": {"alvos": "aliado", "horas": 24, "tira": ["enfeiticado"],
+                   "efeito": {"imune_condicoes": ["enfeiticado"], "imunidades": ["psychic"]},
+                   "texto": "por 24 horas, imune a dano psíquico e a Enfeitiçado; ninguém lê a mente dele"},
+    "Spike Growth": {"alvos": "nenhum", "zona": "espinhos", "dado_da_zona": "2d4",
+                     "texto": "o chão da zona escolhida vira espinhos enquanto durar a concentração: quem entrar "
+                              "nela ou sair dela leva 2d4 perfurante"},
     # ── Lote 3: magias de combate que eram narrativas ───────────────────────
     "Shillelagh": {"alvos": "si", "efeito": {"arma_conjuracao": True},
                    "texto": "a clava ou o bordão usa o seu atributo de conjuração no ataque e no dano, com dado d8"},
@@ -500,6 +557,9 @@ EFEITOS_DE_MAGIA: dict[str, dict] = {
                        "texto": "transforma uma criatura em outra de ND até o nível (ou ND) dela — fera, "
                                 "elemental, morto-vivo — ou num objeto, que sai da luta. Inimigo faz SAB. "
                                 "Com uma hora de concentração, fica permanente"},
+    "Shapechange": {"alvos": "si", "transformar": True, "completa": True,
+                    "texto": "você vira uma criatura de ND até o seu nível, menos morto-vivo e constructo, e mantém "
+                             "a sua mente. Quando a vida da forma chega a 0, você volta com o dano que sobrou"},
     "Conjure Elemental": {"alvos": "si", "fora_de_combate": "1 minuto",
                           "invocar": {"concentracao": True, "persistente": False, "acompanha": True,
                                       "hostil_ao_perder": True, "horas": 1},
@@ -534,10 +594,10 @@ EFEITOS_DE_MAGIA: dict[str, dict] = {
                                  "de perícia e sociais)"},
     "Pass without Trace": {"alvos": "aliados", "max": 8, "efeito": {"bonus_pericia": {"furtividade": 10}},
                            "texto": "+10 nos testes de Furtividade do grupo"},
-    "See Invisibility": {"alvos": "si", "horas": 1, "efeito": {"ver_invisivel": True},
+    "See Invisibility": {"alvos": "si", "horas": 1, "efeito": {"ver_invisivel": True, "ve_no_escuro_magico": True},
                          "texto": "você vê quem está Invisível: atacar não tem desvantagem, e ele não tem "
                                   "vantagem contra você"},
-    "True Seeing": {"alvos": "aliado", "horas": 1, "efeito": {"ver_invisivel": True},
+    "True Seeing": {"alvos": "aliado", "horas": 1, "efeito": {"ver_invisivel": True, "ve_no_escuro_magico": True},
                     "texto": "o aliado vê quem está Invisível (e o que é ilusão, o Mestre narra)"},
     "Light": {"alvos": "si", "zona": "luz", "zona_do_conjurador": True, "sem_concentracao": True,
               "texto": "luz clara em torno de você (a zona onde estiver): quem não tem visão no escuro "
@@ -615,6 +675,16 @@ EFEITOS_DE_MAGIA: dict[str, dict] = {
                               "afastar": "Afastar: o alvo vai para a zona vizinha e fica Contido"},
                     "texto": "disputa do seu atributo de conjuração contra a FOR do alvo; nos turnos seguintes, "
                              "usar de novo não gasta mana"},
+    "Dispel Evil and Good": {"alvos": "si", "efeito": {"desvantagem_de_extraplanares": True},
+                             "tira": ["enfeiticado", "amedrontado"],
+                             "texto": "aberrações, celestiais, elementais, fadas, infernais e mortos-vivos atacam "
+                                      "você com desvantagem, e você se livra de Enfeitiçado e Amedrontado (mandar um "
+                                      "deles de volta ao plano dele, o Mestre narra)"},
+    "Contact Other Plane": {"alvos": "si", "contato": True, "fora_de_combate": "1 minuto",
+                            "texto": "você faz INT CD 15: se passar, cinco perguntas ao Mestre; se falhar, 6d6 "
+                                     "psíquico e Mente quebrada até um descanso longo"},
+    "Time Stop": {"alvos": "si", "parar_o_tempo": True,
+                  "texto": "1d4+1 turnos seguidos só seus; acaba antes se você afetar outra criatura"},
     "Holy Aura": {"alvos": "aliados", "max": 8,
                   "efeito": {"vantagem_save_atributos": ["forca", "destreza", "constituicao", "inteligencia", "sabedoria", "carisma"], "desvantagem_contra_mim": True},
                   "texto": "você e até 7 aliados: vantagem em todas as salvaguardas, e ataques contra vocês têm "
@@ -718,7 +788,49 @@ RIDERS_DE_MAGIA: dict[str, dict] = {
                         "ate_fim_turno_de": "<alvo>",
                         "texto": "o próximo ataque do alvo tem desvantagem"},
     "Shocking Grasp": {"sem_reacao": True, "texto": "o alvo perde a reação"},
+    "Chill Touch": {"nome": "Toque Arrepiante", "sem_cura": True, "ate_turno_de": "<conjurador>",
+                    "texto": "até o seu próximo turno, o alvo não recupera vida"},
+    "Acid Arrow": {"nome": "Flecha Ácida", "dano_no_fim": "2d4", "tipo_no_fim": "acid",
+                   "ate_fim_turno_de": "<alvo>",
+                   "texto": "o ácido fere de novo (2d4) no fim do próximo turno do alvo; errar ainda respinga metade"},
 }
+
+# O que a falha na salvaguarda traz ALÉM do dano (o motor só dava o dano).
+AO_FALHAR: dict[str, dict] = {
+    "Thunderwave": {"empurra": True, "texto": "quem falha é empurrado para a zona vizinha"},
+    "Sunbeam": {"condicao": "Cego", "ate_turno_de_quem_conjura": True,
+                "texto": "quem falha fica Cego até o seu próximo turno"},
+    "Sunburst": {"condicao": "Cego", "repete": True, "texto": "quem falha fica Cego e repete CON no fim do turno"},
+    "Earthquake": {"condicao": "Caído", "texto": "quem falha vai ao chão"},
+    "Storm of Vengeance": {"condicao": "Surdo", "turnos": 50, "texto": "quem falha fica Surdo por 5 minutos"},
+}
+
+
+def ao_falhar(char: dict, hab: dict, alvo: dict, cd: int) -> str:
+    """A consequência da falha numa magia de dano (Onda Trovejante empurra, Explosão Solar cega)."""
+    from rpg import tools_dnd as td
+    m = _magia_srd(hab) or {}
+    cfg = AO_FALHAR.get(m.get("nome_srd", ""))
+    if not cfg or int((alvo.get("sheet") or {}).get("vida_atual", 0) or 0) <= 0:
+        return ""
+    if cfg.get("empurra"):
+        destino = _empurrar_para_longe(alvo, char) if td._zonas_ativas() else ""
+        return f"\n   {alvo['name']} é empurrado" + (f" para {destino}." if destino else " (o Mestre narra).")
+    nome = cfg["condicao"]
+    if td._imune_a_condicao(alvo, nome):
+        return f"\n   {alvo['name']} é imune a {nome}."
+    conds = alvo["sheet"].setdefault("condicoes", [])
+    if any(norm(c.get("nome", "") if isinstance(c, dict) else str(c)) == norm(nome) for c in conds):
+        return ""
+    c = {"nome": nome, "duracao": cfg.get("turnos"), "por": char.get("name", ""), "magia": hab.get("nome", "")}
+    if cfg.get("ate_turno_de_quem_conjura"):
+        c["ate_turno_de"] = memory.char_key(char.get("name", ""))
+    if cfg.get("repete"):
+        c["salvaguarda_fim"] = {"atributo": m.get("salvaguarda") or "constituicao", "cd": int(cd or 10)}
+    if nome == "Caído":
+        c.pop("magia", None)
+    conds.append(c)
+    return f"\n   {alvo['name']}: {nome.upper()}."
 
 
 # O que cada condição faz no motor, em uma linha (o cartão mostra). Condição
@@ -737,11 +849,51 @@ TEXTO_DA_CONDICAO = {
     "imobilizado": "não sai da zona, ataca com desvantagem e ataques contra ele têm vantagem",
     "agarrado": "não sai da zona",
     "aprisionado": "não sai da zona",
-    "lentidão": "ataca com desvantagem",
+    "lentidão": "-2 de CA e nas salvaguardas de DES, sem reação, um ataque só, e ação ou ação bônus (não as duas)",
+    "dormindo": "não age; ataques contra ele têm vantagem e crítico de perto; acorda ao se ferir ou com um aliado "
+                "gastando a ação",
+    "adoentado": "ataca e faz testes com desvantagem",
+    "enjoado": "perde a ação do turno, mas ainda pode andar",
+    "gargalhando": "cai no chão rindo: não age nem se levanta; repete a salvaguarda no fim do turno e ao se ferir",
+    "sob comando": "obedece à ordem de uma palavra: vai ao chão e perde o próximo turno",
+    "levitando": "flutua: não sai do lugar, e o corpo a corpo não alcança (nem ele alcança)",
+    "mente quebrada": "não conjura nem se comunica, e faz testes com desvantagem",
+    "surdo": "não ouve: falha no que depende de ouvir (o Mestre decide)",
     "banido": "some da luta: não age e ninguém o alcança",
     "confuso": "o d10 decide o turno: não faz nada, vaga ou ataca quem estiver perto",
     "amaldiçoado": "ataca com desvantagem quem o amaldiçoou",
 }
+
+# As que nenhuma magia do ramo comum aplica (têm caminho próprio), mas que a
+# tela também precisa explicar.
+_TEXTO_DAS_OUTRAS = {
+    "enfeitiçado": "não ataca quem o enfeitiçou e o trata como amigo",
+    "dominado": "obedece a quem o dominou e não ataca o lado dele",
+    "invisível": "ataca com vantagem, e quem o ataca tem desvantagem",
+    "escondido": "o próximo ataque sai com vantagem, e o revela",
+    "surpreso": "não age, não anda nem reage no primeiro turno",
+    "assustado": "ataca e faz testes com desvantagem",
+    "exausto": "ataca e faz testes com desvantagem",
+    "silenciado": "não conjura magia com componente verbal",
+    "etéreo": "está em outro plano: ninguém o alcança",
+    "dançando": "não sai do lugar, ataca com desvantagem e ataques contra ele têm vantagem",
+    "na esfera": "preso numa esfera de força: não age, e ninguém o alcança",
+    "no labirinto": "sumiu num labirinto: não age, e ninguém o alcança; INT CD 20 no fim do turno para sair",
+    "forma gasosa": "virou névoa: resiste a golpes, mas não ataca nem conjura",
+    "enfraquecido": "causa metade do dano com armas de Força",
+    "letárgico": "um turno sem agir nem andar, o preço da Velocidade que acabou",
+    "transformado": "tem outra forma: usa a vida, a CA e os ataques dela",
+    "em transe": "não age",
+    "objeto": "virou um objeto: está fora da luta",
+    "queimando": "leva dano de fogo no começo de cada turno, até apagar as chamas",
+}
+
+
+def texto_da_condicao(nome: str) -> str:
+    """O que a condição faz, em uma linha ('' quando só o Mestre sabe)."""
+    alvo = norm(str(nome or ""))
+    return next((v for d in (TEXTO_DA_CONDICAO, _TEXTO_DAS_OUTRAS) for k, v in d.items() if norm(k) == alvo), "")
+
 
 # Aplicam "Enfeitiçado" no compêndio, mas o efeito é uma ordem, um transe ou
 # uma calma que só o Mestre sabe narrar. O motor rola o teste; o Mestre narra.
@@ -835,7 +987,17 @@ PASSIVAS_NO_MOTOR = {
                          "(1d8 no 9º nível, 1d10 no 13º, 1d12 no 17º)",
     "song of rest": "no descanso curto, quem gasta dado de vida perto do bardo recupera 1d6 a mais",
     "combat wild shape": "a Forma Selvagem vira ação bônus e aceita feras de ND 1 já no 2º nível",
+    "fonte de inspiracao": "a Inspiração de Bardo volta também no descanso curto",
+    "talento de combate": "o motor libera dois ataques na mesma ação Atacar",
+    "movimento rapido": "3 m a mais de deslocamento sem armadura pesada",
+    "movimento sem armadura": "o deslocamento cresce com o nível, sem armadura nem escudo",
+    "resistencia draconica": "CA 13 + DES sem armadura, e 1 PV a mais por nível",
 }
+# As que ganham vida em rpg/passivas.py: o texto mora lá, junto da regra.
+from rpg import passivas as _passivas_txt  # noqa: E402
+PASSIVAS_NO_MOTOR.update({k: v for k, v in _passivas_txt.TEXTOS.items() if k not in PASSIVAS_NO_MOTOR})
+from rpg import escolhidas as _escolhidas_txt  # noqa: E402
+PASSIVAS_NO_MOTOR.update({k: v for k, v in _escolhidas_txt.TEXTOS.items() if k not in PASSIVAS_NO_MOTOR})
 
 # Ativas que o motor já resolvia por caminho próprio (não passam por aqui).
 MOTOR_PROPRIO = {"segunda folego", "segundo folego", "second wind", "surto de acao", "action surge"}
@@ -867,14 +1029,16 @@ def tipo_de_caracteristica(nome: str, descricao: str = "", classe: str = "") -> 
         if parte in MOTOR_PROPRIO:
             return "motor", ""
     c = compendio.caracteristica(nome, classe, exato=True)
-    if c and c.get("tipo") == "passiva":
-        return "passiva", "Passiva: vale sozinha, sem gastar ação."
+    # Queda Lenta: reação a uma queda, que o motor não tem. Como "ativa", o
+    # botão gastava a Ação do monge numa luta sem ninguém caindo.
+    if (c and c.get("tipo") == "passiva") or "queda lenta" in _partes_do_nome(nome):
+        return "passiva", _escolhidas_txt.texto_sem_regra(nome)
     texto = norm(descricao or _descricao_de_jogo(nome))
     if c and c.get("tipo") in ("acao", "bonus", "reacao", "livre"):
         return "narrativa", _TEXTO_NARRATIVA
     if texto and _ATIVA_RE.search(texto):
         return "narrativa", _TEXTO_NARRATIVA
-    return "passiva", "Passiva: vale sozinha, sem gastar ação."
+    return "passiva", _escolhidas_txt.texto_sem_regra(nome)
 
 
 _TEXTO_NARRATIVA = ("Sem regra no motor: gasta o que custa e o Mestre decide o efeito "
@@ -920,9 +1084,13 @@ def como_resolve(hab: dict, char: dict | None = None) -> dict:
 
     # "Mente Vazia" é a característica do monge e também o nome em português
     # de Mind Blank. Sem custo de mana e sem marca de magia do SRD, é a
-    # característica.
+    # característica — a não ser na ficha de quem não é monge: o Mestre grava a
+    # magia do mago sem custo, e ela era recusada como traço.
+    classe_dele = norm(((char or {}).get("sheet") or {}).get("classe", ""))
     if not int(hab.get("custo_mana", 0) or 0) and not hab.get("nome_srd"):
         for parte in _partes_do_nome(nome):
+            if parte == "mente vazia" and classe_dele and "monge" not in classe_dele and "monk" not in classe_dele:
+                continue
             if parte in PASSIVAS_NO_MOTOR:
                 saida.update(tipo="passiva", texto="Passiva: " + PASSIVAS_NO_MOTOR[parte] + ".")
                 return saida
@@ -967,7 +1135,7 @@ def como_resolve(hab: dict, char: dict | None = None) -> dict:
                                       .replace("na zona escolhida", "na área (centrada na criatura que você escolher)")
                                       .replace("na zona", "na área").replace("da zona", "da área"))
             if ef.get("transformar"):
-                modos = _modos_da_polimorfia(bool(ef.get("verdadeira")))
+                modos = _modos_da_polimorfia(ef)
             if m["nome_srd"] == "Find Familiar" and char:
                 from rpg import criaturas
                 if criaturas._corrente(char):
@@ -993,7 +1161,7 @@ def como_resolve(hab: dict, char: dict | None = None) -> dict:
             return saida
         efeito = m.get("efeito")
         if efeito in ("dano", "cura", "pool") and (m.get("dado") or efeito == "pool"):
-            rider = RIDERS_DE_MAGIA.get(m["nome_srd"])
+            rider = RIDERS_DE_MAGIA.get(m["nome_srd"]) or AO_FALHAR.get(m["nome_srd"])
             if rider:
                 saida["texto"] = "Além do dano: " + rider["texto"] + "."
             modos = circulos_da_magia(hab, char)
@@ -1007,8 +1175,8 @@ def como_resolve(hab: dict, char: dict | None = None) -> dict:
             saida["texto"] = (f"O motor aplica: {nome_cond.capitalize()} — {texto_cond}"
                               + (", enquanto durar a concentração" if m.get("concentracao") else "")
                               + ".")
-            if m.get("alvos_por_espaco"):
-                modos = circulos_da_magia(hab, char)
+            modos = _modos_de_condicao(hab, m, char)
+            if modos:
                 saida.update(modos=list(modos), modos_texto=modos)
             return saida
         saida.update(tipo="narrativa", texto=_TEXTO_NARRATIVA
@@ -1023,7 +1191,7 @@ def como_resolve(hab: dict, char: dict | None = None) -> dict:
         if parte in MOTOR_PROPRIO:
             return saida
     if td._e_traco_passivo(nome):
-        saida.update(tipo="passiva", texto="Passiva: vale sozinha, sem gastar ação.")
+        saida.update(tipo="passiva", texto=_escolhidas_txt.texto_sem_regra(nome))
         return saida
     # Habilidade com dado de dano ou cura, ou com condição conhecida: o motor
     # resolve pelo caminho de sempre — inclusive a magia que o mestre inventou.
@@ -1033,7 +1201,7 @@ def como_resolve(hab: dict, char: dict | None = None) -> dict:
     if td._get_control_effect(hab):
         return saida
     if td._ability_is_passive(hab):
-        saida.update(tipo="passiva", texto="Passiva: vale sozinha, sem gastar ação.")
+        saida.update(tipo="passiva", texto=_escolhidas_txt.texto_sem_regra(nome))
         return saida
     # Pelo texto, só vira passiva o que não custa nada: com dado, mana ou
     # recarga (o Sopro do dragão) é algo que se USA, mesmo com descrição curta.
@@ -1112,6 +1280,47 @@ def _e_do_tipo(ch: dict, palavras) -> bool:
     return any(re.search(rf"\b{re.escape(p)}", texto) for p in palavras)
 
 
+# Uma zona vale 9 m: é o que se anda num turno. O que não é do SRD mira assim.
+_ZONAS_DA_CLASSE = {
+    "cura pelas maos": 0, "toque purificador": 0, "bencao do trapaceiro": 0, "voto de inimizade": 0,
+    "tornado de folhas": 0, "inspiracao de bardo": 2, "presenca intimidadora": 1, "ler pensamentos": 2,
+    "apenas para mim": 2, "mestrado do grande antigo": 2, "conjuracao elemental": 1,
+}
+
+
+def zonas_de_alcance(hab: dict, char: dict | None = None) -> int | None:
+    """
+    A quantas zonas a habilidade chega: 0 é a própria (toque, cone curto), None é sem limite conhecido.
+    O alcance só valia para arma; o Toque Chocante pegava o arqueiro a três zonas.
+    """
+    m = _magia_srd(hab)
+    if not m:
+        chave, _ = acao_de_classe(hab.get("nome", ""), (((char or {}).get("sheet") or {}).get("classe", "")))
+        return _ZONAS_DA_CLASSE.get(chave)
+    from rpg import subclasses
+    longe = 2 if char and subclasses.metamagia_armada(char, "distante") else 1
+    if m.get("origem") == "si" or norm(m.get("alcance", "")) == "pessoal":
+        if m["nome_srd"] == "Eyebite":
+            return 2                       # o olhar vai a 18 m, e a tabela só diz "pessoal"
+        if m["nome_srd"] == "Produce Flame":
+            return longe                   # a chama arremessada: 9 m
+        area = m.get("area") or {}
+        if area:
+            return int(float(area["tamanho_m"]) * longe // 9)
+        return 0 if m.get("ataque") == "corpo" else None
+    if norm(m.get("alcance", "")) == "toque":
+        return longe - 1
+    metros = m.get("alcance_m")
+    return int(float(metros) * longe // 9) if metros else None
+
+
+def area_que_se_aponta(hab: dict) -> bool:
+    """O Relâmpago (30 m) e o Cone de Frio (18 m) saem de você e escolhem a zona; as Mãos Flamejantes não chegam lá."""
+    m = _magia_srd(hab) or {}
+    return ((m.get("area") or {}).get("forma") in ("cone", "linha") and m.get("origem") == "si"
+            and bool(zonas_de_alcance(hab)))
+
+
 def sem_quem_expulsar(char: dict, hab: dict) -> str:
     """Por que Expulsar Mortos-Vivos (ou o Profano) não pega ninguém agora, em
     poucas palavras, ou "". Vai na trava do cartão: o botão aceitava o toque, a
@@ -1129,17 +1338,53 @@ def sem_quem_expulsar(char: dict, hab: dict) -> str:
     return ""
 
 
+# O que só faz sentido com a luta em curso. Fora dela o uso do descanso ia
+# embora e nada ficava: a Fúria acendia numa sala vazia e apagava sozinha.
+SO_NA_LUTA = frozenset((
+    "sacerdote de guerra", "guiar ataque", "furia", "ataque imprudente", "rajada de golpes", "defesa paciente",
+    "passo do vento", "artes marciais", "ataque atordoante", "golpe de sorte", "arma sagrada", "voto de inimizade",
+    "destruicao divina", "frenesi", "disparo magico", "avatar sagrado", "anjo vingador", "coroa da luz",
+    "conjuracao veloz", "manobras de combate", "contra encanto", "expulsar mortos vivos", "expulsar o profano",
+    "radiancia do amanhecer", "trovao destrutivo", "campeao da natureza", "hurl through hell",
+    "mestrado do grande antigo", "invocar duplicacao", "palma vibrante", "ataque multiplo",
+))
+
+
+def so_na_luta(hab: dict, classe: str = "") -> str:
+    """Por que esta característica não sai agora, ou "" (há combate, ou ela vale fora dele)."""
+    if (memory.campaign.get("combat_state") or {}).get("is_active"):
+        return ""
+    chave, _ = acao_de_classe((hab or {}).get("nome", ""), classe)
+    if chave in SO_NA_LUTA:
+        return "só vale durante o combate"
+    return ""
+
+
 def validar(char: dict, hab: dict, alvo: str, modo: str) -> str:
     """Recusa ANTES de gastar qualquer coisa. '' quando pode."""
     classe = (char.get("sheet") or {}).get("classe", "")
     chave, acao = acao_de_classe(hab.get("nome", ""), classe)
     if acao:
+        fora = so_na_luta(hab, classe)
+        if fora:
+            return f"Aviso: {hab['nome']} {fora}. Nada foi gasto."
+        if chave == "companheiro animal" and (memory.campaign.get("combat_state") or {}).get("is_active"):
+            return "Aviso: chamar uma fera leva horas; não dá no meio da luta. Nada foi gasto."
+        if chave == "furia":
+            from rpg import itens
+            veste = itens.armadura(((char.get("sheet") or {}).get("equipamentos") or {}).get("armadura") or "") or {}
+            if norm(veste.get("tipo", "")) in ("pesada", "heavy"):
+                return (f"Aviso: de armadura pesada ({veste.get('nome', 'armadura')}) a Fúria não dá nada. "
+                        f"Nada foi gasto.")
         if acao.get("modos") and modo not in acao["modos"]:
             return (f"Aviso: {hab['nome']} pede uma escolha: "
                     + ", ".join(acao["modos"]) + ". Nada foi gasto.")
         if acao.get("modos_dinamicos"):
             modos = modos_de(chave, char)
-            if modo not in modos and not (chave == "destruicao divina" and not modo):
+            if modo not in modos and not ((chave == "destruicao divina" or acao.get("modo_opcional")) and not modo):
+                from rpg import tools_dnd as td
+                if not modos and chave == "teletransporte pequeno" and not td._zonas_ativas():
+                    return ""              # sem zonas o salto é narrado
                 if not modos:
                     return f"Aviso: {hab['nome']} não tem o que fazer agora. Nada foi gasto."
                 return (f"Aviso: {hab['nome']} pede uma escolha: "
@@ -1172,18 +1417,32 @@ def validar(char: dict, hab: dict, alvo: str, modo: str) -> str:
                     f"turno. Ataque primeiro. Nada foi gasto.")
         if acao["alvo"] in ("inimigo", "aliado") and not _char(alvo):
             return f"Aviso: escolha o alvo de {hab['nome']}. Nada foi gasto."
+        if chave == "ataque multiplo":
+            from rpg import escolhidas
+            _, recusa = escolhidas.alvos_do_ataque_multiplo(char, _char(alvo))
+            if recusa:
+                return f"Aviso: {hab['nome']}: {recusa}. Nada foi gasto."
         if acao["alvo"] == "inimigo" and _char(alvo) and _mesmo_lado(char, _char(alvo)):
             return f"Aviso: {hab['nome']} é contra um inimigo. Nada foi gasto."
         if chave in ("expulsar mortos vivos", "expulsar o profano"):
             recusa = sem_quem_expulsar(char, hab)
             if recusa:
                 return f"Aviso: {recusa}. Canalizar Divindade não foi gasto."
+        if chave == "preservar a vida" and not _feridos_a_preservar(char):
+            return (f"Aviso: ninguém do seu lado perto de você está abaixo da metade da vida. "
+                    f"Canalizar Divindade não foi gasto.")
         if chave == "cura pelas maos":
             from rpg import tools_dnd as td
             if (td.usos_restantes(char, "cura pelas maos") or 0) <= 0:
                 return "Aviso: a reserva de Cura pelas Mãos acabou. Volta no descanso longo."
+            if modo != "veneno" and td.sem_cura(_char(alvo)):
+                return f"Aviso: {alvo} está sob {td.sem_cura(_char(alvo))}: a cura não pega agora. Nada foi gasto."
             st = (_char(alvo) or {}).get("sheet") or {}
-            if int(st.get("vida_atual", 0) or 0) >= int(st.get("vida_max", 0) or 0):
+            if modo == "veneno":
+                nomes = {norm(c.get("nome", "") if isinstance(c, dict) else str(c)) for c in st.get("condicoes") or []}
+                if not nomes & set(_CURADOS_PELAS_MAOS):
+                    return f"Aviso: {alvo} não está com veneno nem doença. Nada foi gasto."
+            elif int(st.get("vida_atual", 0) or 0) >= td._hp_max_efetivo(st):
                 return f"Aviso: {alvo} já está com a vida cheia. Nada foi gasto."
         return ""
     m = _magia_srd(hab) or {}
@@ -1199,8 +1458,14 @@ def validar(char: dict, hab: dict, alvo: str, modo: str) -> str:
                     f"Nada foi gasto.")
         return ""
     _, ef = efeito_de_magia(hab)
-    if ef and ef["alvos"] in ("marca", "inimigos", "area", "inimigo_ataque") and not _char(alvo):
+    if ef and ef["alvos"] in ("marca", "inimigos", "area", "inimigo_ataque") and not _char(alvo) \
+            and not (ef["alvos"] == "inimigos" and _alvos_da_magia(char, ef, alvo, zonas_de_alcance(hab, char) or 0)):
         return f"Aviso: escolha o alvo de {hab['nome']}. Nada foi gasto."
+    if ef and ef.get("sem_armadura"):
+        eq = ((_char(alvo) or char).get("sheet") or {}).get("equipamentos") or {}
+        if eq.get("armadura"):
+            return (f"Aviso: {(_char(alvo) or char)['name']} está de {eq['armadura']}: {m.get('nome')} só vale em "
+                    f"quem não veste armadura. Nada foi gasto.")
     circulos = circulos_da_magia(hab, char)
     if modo and modo.startswith("c") and modo[1:].isdigit() and modo not in circulos:
         return f"Aviso: {hab['nome']} não pode ser conjurada nesse círculo agora. Nada foi gasto."
@@ -1249,7 +1514,7 @@ def validar(char: dict, hab: dict, alvo: str, modo: str) -> str:
             from rpg import criaturas
             if not a or not a.get("sheet"):
                 return f"Aviso: escolha quem {nome_pt} transforma. Nada foi gasto."
-            if modo not in _modos_da_polimorfia(bool(ef.get("verdadeira"))):
+            if modo not in _modos_da_polimorfia(ef):
                 return (f"Aviso: escolha a forma de {nome_pt}. Nada foi gasto.")
             nd_fera = criaturas.nd_valor(criaturas.FICHAS[modo]["nd"]) if modo != "objeto" else 0.0
             if nd_fera > _nd_de(a):
@@ -1312,9 +1577,16 @@ def _teste_da_narrativa(char: dict, m: dict, alvo_nome: str) -> str:
 
 # ── Magias de efeito ─────────────────────────────────────────────────────────
 
-def _alvos_da_magia(char: dict, ef: dict, alvo_nome: str) -> list[dict]:
-    alvo = _char(alvo_nome)
+def _alvos_da_magia(char: dict, ef: dict, alvo_nome: str, passos: int = 0) -> list[dict]:
+    from rpg import fichas
     tipo = ef["alvos"]
+    escolhidos = []
+    if tipo in ("aliados", "inimigos"):        # "Ana, Bruno": os que o jogador marcou, antes dos outros
+        for n in fichas.lista_de_nomes(alvo_nome):
+            c = _char(n)
+            if c and c not in escolhidos and _mesmo_lado(char, c) == (tipo == "aliados"):
+                escolhidos.append(c)
+    alvo = escolhidos[0] if escolhidos else _char(alvo_nome)
     if tipo in ("si", "marca"):
         return [char]
     if tipo == "aliado":
@@ -1326,14 +1598,13 @@ def _alvos_da_magia(char: dict, ef: dict, alvo_nome: str) -> list[dict]:
                  [c for c in (memory.campaign.get("characters") or {}).values()
                   if isinstance(c, dict) and c.get("sheet") and memory.is_party_member(c)
                   and (c.get("status") or "").lower() not in ("morto", "fugiu")])
-        for c in [alvo, char] + _combatentes_vivos() + grupo:
+        for c in (escolhidos or [alvo]) + [char] + _combatentes_vivos() + grupo:
             if c and _mesmo_lado(char, c) and c not in lista:
                 lista.append(c)
-        perto = [c for c in lista if c is alvo or c is char or _perto(char, c)]
-        resto = [c for c in lista if c not in perto]
-        return (perto + resto)[:int(ef.get("max", 1))]
+        perto = [c for c in lista if c is alvo or c in escolhidos or c is char or _perto(char, c, passos)]
+        return perto[:int(ef.get("max", 1))]
     if tipo == "inimigos":
-        lista = [alvo] if alvo else []
+        lista = escolhidos or ([alvo] if alvo else [])
         for c in _combatentes_vivos():
             if c not in lista and not _mesmo_lado(char, c) and alvo and _perto(alvo, c):
                 lista.append(c)
@@ -1341,10 +1612,21 @@ def _alvos_da_magia(char: dict, ef: dict, alvo_nome: str) -> list[dict]:
     if tipo == "area":
         if not alvo:
             return []
-        return [c for c in _combatentes_vivos() if _perto(alvo, c)]
+        if not (memory.campaign.get("combat_state") or {}).get("is_active"):
+            return [alvo]
+        # A área poupa quem a põe (como a Bola de Fogo). Com zonas pega todos
+        # os outros; sem zonas ninguém sabe quem está perto: só os inimigos.
+        com_zonas = _td_zonas()
+        return [c for c in _combatentes_vivos() if c is not char and _perto(alvo, c)
+                and (com_zonas or c is alvo or not _mesmo_lado(char, c))]
     if tipo in ("inimigo_ataque", "inimigo"):
         return [alvo] if alvo else []
     return []
+
+
+def _td_zonas() -> bool:
+    from rpg import tools_dnd as td
+    return bool(td._zonas_ativas())
 
 
 def aplicar_magia(char: dict, hab: dict, alvo_nome: str, modo: str = "") -> str:
@@ -1361,7 +1643,7 @@ def aplicar_magia(char: dict, hab: dict, alvo_nome: str, modo: str = "") -> str:
         return _magia_de_zona(char, hab, ef, modo, nome_pt, alvo_nome)
     if ef.get("palavra_divina"):
         return _palavra_divina(char, nome_pt)
-    alvos = _alvos_da_magia(char, ef, alvo_nome)
+    alvos = _alvos_da_magia(char, ef, alvo_nome, zonas_de_alcance(hab, char) or 0)
     if not alvos:
         return f"\n   Ninguém ao alcance de {nome_pt}."
     especial = _magia_especial(char, hab, ef, alvos[0], modo, nome_pt)
@@ -1389,6 +1671,10 @@ def aplicar_magia(char: dict, hab: dict, alvo_nome: str, modo: str = "") -> str:
                 efeito[k] = cd
             elif v == "<conjurador>":
                 efeito[k] = memory.char_key(char.get("name", ""))
+            elif v == "<mod>":
+                efeito[k] = max(1, _mod(char, td._atributo_de_conjuracao(char.get("sheet") or {}) or "carisma"))
+        if ef.get("auxilio"):
+            efeito["vida_max_bonus"] = 5 + 5 * extra_circ
         if ef.get("escala_bonus"):
             for minimo, bonus in sorted(ef["escala_bonus"].items()):
                 if circ >= minimo:
@@ -1396,8 +1682,6 @@ def aplicar_magia(char: dict, hab: dict, alvo_nome: str, modo: str = "") -> str:
         if ef.get("escala_golpe") and extra_circ and efeito.get("golpe_dado"):
             n, faces, _b = td._parse_dice(efeito["golpe_dado"])
             efeito["golpe_dado"] = f"{n + extra_circ}d{faces}"
-        if ef.get("armadura_arcana"):
-            efeito["ca_minima"] = 13 + _mod(a, "destreza")
         if efeito and ef.get("horas"):
             efeito["ate_hora"] = td._agora_em_horas() + int(ef["horas"])
             efeito["ate"] = "horas"
@@ -1425,22 +1709,37 @@ def aplicar_magia(char: dict, hab: dict, alvo_nome: str, modo: str = "") -> str:
             else:
                 valor, _ = td._rolar_expr(expr)
             # Ajuda e Vida Falsa: +5 por círculo acima do base.
-            valor += 5 * extra_circ if chave in ("Aid", "False Life") else 0
+            valor += 5 * extra_circ if chave == "False Life" else 0
             st = a.setdefault("sheet", {})
             st["vida_temp"] = max(int(st.get("vida_temp", 0) or 0), valor)
             linhas.append(f"{a['name']}: {st['vida_temp']} PV temporários")
+        if ef.get("auxilio"):
+            st = a.setdefault("sheet", {})
+            if int(st.get("vida_atual", 0) or 0) <= 0:
+                a["status"] = "vivo" if not memory.lado_no_combate(a) == "inimigo" else "inimigo"
+                st["death_saves_sucessos"] = st["death_saves_falhas"] = 0
+            st["vida_atual"] = min(td._hp_max_efetivo(st),
+                                   int(st.get("vida_atual", 0) or 0) + efeito.get("vida_max_bonus", 5))
+            linhas.append(f"{a['name']}: +{efeito.get('vida_max_bonus', 5)} PV "
+                          f"({st['vida_atual']}/{td._hp_max_efetivo(st)})")
         if ef.get("condicao"):
-            conds = a.setdefault("sheet", {}).setdefault("condicoes", [])
-            if not any(norm(c.get("nome", "") if isinstance(c, dict) else c) == norm(ef["condicao"])
-                       for c in conds):
-                conds.append({"nome": ef["condicao"], "duracao": None})
+            # Presa à concentração de quem conjurou: a Invisibilidade ficava
+            # na ficha para sempre, mesmo com a concentração perdida.
+            _tirar_condicoes(a, (norm(ef["condicao"]),))
+            cond = {"nome": ef["condicao"], "duracao": None, "por": char.get("name", ""),
+                    "magia": hab.get("nome", "")}
+            if m.get("concentracao"):
+                cond["concentracao_de"] = memory.char_key(char.get("name", ""))
+            if ef.get("some_ao_atacar"):
+                cond["some_ao_atacar"] = True
+            a.setdefault("sheet", {}).setdefault("condicoes", []).append(cond)
         for tirar in ef.get("tira") or []:
             st = a.setdefault("sheet", {})
             st["condicoes"] = [c for c in (st.get("condicoes") or [])
                                if norm(c.get("nome", "") if isinstance(c, dict) else c) != norm(tirar)]
         if ef["alvos"] == "marca":
             linhas.append(f"{char['name']} marca {alvo_nome}")
-        elif not ef.get("save"):
+        elif not ef.get("save") and not ef.get("auxilio"):
             linhas.append(f"{a['name']}")
     return (f"\n   {nome_pt}: {ef['texto']}."
             + "".join(f"\n   • {l}" for l in linhas))
@@ -1496,6 +1795,26 @@ def _magia_especial(char: dict, hab: dict, ef: dict, a: dict, modo: str, nome_pt
         a["status"] = "morto"
         st_a["morreu_hora"] = td._agora_em_horas()
         return f"\n   {nome_pt}: {a['name']} ({vida} de vida) MORRE."
+    if ef.get("contato"):
+        passou, linha = td._rolar_salvaguarda(char, "inteligencia", 15)
+        if passou:
+            return f"\n   {nome_pt}: {linha} — a mente aguenta. Faça até cinco perguntas ao Mestre."
+        dano, _ = td._rolar_expr("6d6")
+        res = td._apply_damage(char, dano, "psychic", source_name=nome_pt, arma_magica=True)
+        char["sheet"].setdefault("condicoes", []).append(
+            {"nome": "Mente quebrada", "duracao": None, "magia": hab.get("nome", ""), "ate_descanso": "longo",
+             "fica": True})
+        fim = td._mark_at_zero_hp(char, nome_pt) if not res["hp_depois"] and res["hp_antes"] else ""
+        return (f"\n   {nome_pt}: {linha} — falhou: {res['dano']} de dano psíquico "
+                f"({res['hp_antes']} → {res['hp_depois']}) e MENTE QUEBRADA até um descanso longo.{fim}")
+    if ef.get("parar_o_tempo"):
+        cs = memory.campaign.get("combat_state") or {}
+        if not cs.get("is_active"):
+            return f"\n   {nome_pt}: o mundo para por alguns instantes (o Mestre narra o que você faz neles)."
+        n = random.randint(1, 4) + 1
+        cs["tempo_parado"] = {"de": memory.char_key(char.get("name", "")), "restam": n}
+        return (f"\n   {nome_pt}: o tempo para para todos, menos {char['name']} — {n} turnos seguidos "
+                f"depois deste. Acaba se afetar outra criatura.")
     if ef.get("lufada"):
         return _lufada(char, a, nome_pt)
     if ef.get("telecinese"):
@@ -1546,7 +1865,7 @@ def _magia_especial(char: dict, hab: dict, ef: dict, a: dict, modo: str, nome_pt
                     f"durar a concentração (permanente depois de uma hora).")
         return pre + "\n   " + criaturas.transformar(
             a, modo, origem=nome_pt, concentracao_de=memory.char_key(char.get("name", "")),
-            magia=hab.get("nome", ""), mental=True, permanente_em=permanente_em)
+            magia=hab.get("nome", ""), mental=not ef.get("completa"), permanente_em=permanente_em)
     if ef.get("arma_espiritual"):
         return _arma_espiritual(char, hab, a, modo, nome_pt)
     st = a.setdefault("sheet", {})
@@ -1578,7 +1897,8 @@ def _magia_especial(char: dict, hab: dict, ef: dict, a: dict, modo: str, nome_pt
                 f"O diamante ({pedra.get('nome')}) virou pó.")
     if ef.get("teleporte"):
         if not td._zonas_ativas():
-            return (f"\n   {nome_pt}: sem zonas neste combate, o motor não tem para onde mover. "
+            return (f"\n   {nome_pt}: {'sem zonas neste combate' if (memory.campaign.get('combat_state') or {}).get('is_active') else 'fora do combate'}, "
+                    f"o motor não tem para onde mover. "
                     f"(Mestre: narre o teletransporte de até 9 m.)")
         cs = memory.campaign.get("combat_state") or {}
         de = td._zona_de(char.get("name", ""))
@@ -1618,6 +1938,8 @@ def _dissipar(char: dict, hab: dict, a: dict, modo: str, nome_pt: str) -> str:
             return True
         d20 = random.randint(1, 20)
         total = d20 + _mod(char, attr)
+        if td._tem_habilidade(char, "quebra de magia aprimorada"):
+            total += int(char["sheet"].get("proficiencia", 2) or 2)
         ok = total >= 10 + nivel
         linhas.append(f"{rotulo} ({nivel}º círculo): teste {d20} + mod = {total} vs CD {10 + nivel} — "
                       + ("dissipada" if ok else "resiste"))
@@ -1749,13 +2071,15 @@ def _magia_de_zona(char: dict, hab: dict, ef: dict, modo: str, nome_pt: str, alv
     """
     from rpg import tools_dnd as td
     cs = memory.campaign.get("combat_state") or {}
+    m_z = _magia_srd(hab) or {}
     if not cs.get("is_active"):
         return (f"\n   {nome_pt}: fora do combate, o motor não tem área para marcar. "
                 f"(Mestre: narre a área e o efeito.)")
     lista = [z for z in cs.get("efeitos_de_zona") or []
              if not (z.get("concentracao_de") == memory.char_key(char.get("name", ""))
                      and norm(z.get("magia", "")) == norm(hab.get("nome", "")))]
-    entrada = {"tipo": ef["zona"], "nome": nome_pt,
+    entrada = {"tipo": ef["zona"], "nome": nome_pt, "de": memory.char_key(char.get("name", "")),
+               **({"dado": ef["dado_da_zona"], "tipo_dano": m_z.get("tipo_dano", "")} if ef.get("dado_da_zona") else {}),
                "concentracao_de": memory.char_key(char.get("name", "")), "magia": hab.get("nome", "")}
     if ef.get("sem_concentracao"):
         entrada.pop("concentracao_de")
@@ -1782,11 +2106,14 @@ def _magia_de_zona(char: dict, hab: dict, ef: dict, modo: str, nome_pt: str, alv
     return f"\n   {nome_pt} {onde}: {texto}."
 
 
-def _modos_da_polimorfia(verdadeira: bool = False) -> dict:
-    """Polimorfia: só feras. Polimorfia Verdadeira: qualquer criatura, ou um objeto."""
+def _modos_da_polimorfia(ef: dict) -> dict:
+    """Polimorfia: só feras. Verdadeira: qualquer criatura, ou um objeto. Completa: sem morto-vivo nem constructo."""
+    verdadeira = ef.get("verdadeira")
     from rpg import criaturas
     saida = {chave: f"{f['nome']}: ND {f['nd']}, {f['pv']} PV, CA {f['ca']}"
-             for chave, f in criaturas.FICHAS.items() if verdadeira or f["tipo"] == "beast"}
+             for chave, f in criaturas.FICHAS.items()
+             if verdadeira or f["tipo"] == "beast"
+             or (ef.get("completa") and f["tipo"] not in ("undead", "construct"))}
     if verdadeira:
         saida["objeto"] = "Objeto: vira uma coisa inerte e sai da luta"
     return saida
@@ -1860,9 +2187,9 @@ def reuso_gratis(char: dict, hab: dict) -> bool:
     """A Arma Espiritual já está em campo: atacar de novo não gasta mana."""
     from rpg import tools_dnd as td
     m = _magia_srd(hab) or {}
-    if m.get("nome_srd") == "Telekinesis":
-        atual = ((char.get("sheet") or {}).get("concentracao") or {})
-        return norm(atual.get("magia", "")) == norm(hab.get("nome", ""))
+    from rpg import sustentadas
+    if sustentadas.de_graca(char, hab):
+        return True
     return m.get("nome_srd") == "Spiritual Weapon" and any(
         e.get("arma_espiritual") for e in td._efeitos_de(char))
 
@@ -1941,7 +2268,7 @@ def circulos_da_magia(hab: dict, char: dict | None) -> dict:
         if c > base and custo > mana:
             break
         dado = dado_no_circulo(hab, formula, c) if formula else ""
-        n_proj = projeteis(hab, c)
+        n_proj = projeteis(hab, c, char)
         if n_proj and dado:
             rotulo = PROJETEIS[(_magia_srd(hab) or {}).get("nome_srd", "")]["rotulo"]
             dado = f"{n_proj} {rotulo}s de {dado}"
@@ -2024,15 +2351,21 @@ def modos_de_invocacao_no_circulo(hab: dict, m: dict, ef: dict, char: dict | Non
 PROJETEIS = {
     "Magic Missile": {"base": 3, "rotulo": "dardo", "ataque": False},
     "Scorching Ray": {"base": 3, "rotulo": "raio", "ataque": True},
+    # Rajada Mística: um raio por patamar do truque (5º, 11º e 17º níveis).
+    "Eldritch Blast": {"base": 1, "rotulo": "raio", "ataque": True, "por_nivel": True},
 }
 
 
-def projeteis(hab: dict, circulo: int = 0) -> int:
+def projeteis(hab: dict, circulo: int = 0, char: dict | None = None) -> int:
     """Quantos dardos (Mísseis Mágicos) ou raios (Raio Ardente) a magia solta neste círculo; 0 se não é dessas."""
     m = _magia_srd(hab) or {}
     cfg = PROJETEIS.get(m.get("nome_srd", ""))
     if not cfg:
         return 0
+    if cfg.get("por_nivel"):
+        nv = int(((char or {}).get("sheet") or {}).get("nivel", 1) or 1)
+        n = 1 + (nv >= 5) + (nv >= 11) + (nv >= 17)
+        return n if n > 1 or char else 1
     base = int(m.get("nivel", 1) or 1)
     return cfg["base"] + max(0, (circulo or base) - base)
 
@@ -2042,12 +2375,12 @@ def nome_do_projetil(hab: dict) -> str:
     return PROJETEIS.get((_magia_srd(hab) or {}).get("nome_srd", ""), {}).get("rotulo", "")
 
 
-def alvos_no_circulo(hab: dict, circulo: int = 0) -> int:
+def alvos_no_circulo(hab: dict, circulo: int = 0, char: dict | None = None) -> int:
     """
     Quantas criaturas a magia de alvo pega neste círculo (Imobilizar Pessoa:
     uma no 2º, duas no 3º...). Os projéteis podem ir cada um num alvo.
     """
-    n = projeteis(hab, circulo)
+    n = projeteis(hab, circulo, char)
     if n:
         return n
     m = _magia_srd(hab) or {}
@@ -2060,21 +2393,59 @@ def alvos_no_circulo(hab: dict, circulo: int = 0) -> int:
     return int(tabela.get(str(c)) or (um + c - base))
 
 
+# Magias em que se escolhe a condição. O modo é "surdo", ou "surdo@c3" no círculo acima.
+CONDICAO_A_ESCOLHA = {
+    "Blindness/Deafness": {"cego": "Cego", "surdo": "Surdo"},
+    "Eyebite": {"dormindo": "Dormindo", "amedrontado": "Amedrontado", "adoentado": "Adoentado"},
+}
+
+
+def condicao_escolhida(hab: dict, modo: str) -> str:
+    """A condição que o jogador escolheu nesta conjuração; '' fica a de sempre."""
+    opcoes = CONDICAO_A_ESCOLHA.get((_magia_srd(hab) or {}).get("nome_srd", "")) or {}
+    return opcoes.get((modo or "").split("@")[0], "")
+
+
+def _modos_de_condicao(hab: dict, m: dict, char: dict | None) -> dict:
+    opcoes = CONDICAO_A_ESCOLHA.get(m["nome_srd"])
+    circulos = circulos_da_magia(hab, char)
+    if not opcoes:
+        return circulos if m.get("alvos_por_espaco") else {}
+    if not circulos:
+        return {k: f"{v}: {TEXTO_DA_CONDICAO.get(norm(v), '')}" for k, v in opcoes.items()}
+    return {f"{k}@{c}": f"{v} · {txt}" for c, txt in circulos.items() for k, v in opcoes.items()}
+
+
 def alvos_por_modo(hab: dict, char: dict | None) -> dict:
     """modo (círculo) → quantos alvos, para a tela escolher vários. {} quando é um só sempre."""
     m = _magia_srd(hab) or {}
-    if not m or not (m.get("alvos_por_espaco") or projeteis(hab)):
-        return {}
     from rpg import tools_dnd as td
-    if not projeteis(hab) and (td._get_control_effect(hab) or {}).get("pool", True):
+    ef = (EFEITOS_DE_MAGIA.get(m.get("nome_srd", "")) or {}) if m else {}
+    em_massa = bool(m) and td._cura_em_massa(hab)
+    if em_massa or ef.get("alvos") in ("aliados", "inimigos"):
+        # Bênção, Auxílio, Perdição, as curas em massa: o jogador escolhe
+        # quem, e as vagas que sobrarem o motor preenche.
+        n = (20 if m["nome_srd"] == "Mass Heal" else 6) if em_massa else int(ef.get("max", 1) or 1)
+        base = int(m.get("nivel", 1) or 1)
+        cresce = 0 if em_massa or not m.get("alvos_por_espaco") else 1
+        return {i: n + cresce * max(0, int(i[1:]) - base)
+                for i in (list(circulos_da_magia(hab, char)) or [f"c{base}"])}
+    if m.get("efeito") == "dano" and not m.get("area") and int(m.get("alvo_max", 1) or 1) > 1 \
+            and not projeteis(hab, 0, char):
+        return {i: int(m["alvo_max"]) for i in (list(circulos_da_magia(hab, char)) or [f"c{m['nivel']}"])}
+    if not m or not (m.get("alvos_por_espaco") or projeteis(hab, 0, char)):
+        return {}
+    if not projeteis(hab, 0, char) and (td._get_control_effect(hab) or {}).get("pool", True):
         return {}
     base = int(m.get("nivel", 1) or 1)
     ids = list(circulos_da_magia(hab, char)) or [f"c{base}"]
-    saida = {i: alvos_no_circulo(hab, int(i[1:])) for i in ids}
+    saida = {i: alvos_no_circulo(hab, int(i[1:]), char) for i in ids}
+    if m["nome_srd"] in CONDICAO_A_ESCOLHA:
+        saida = {f"{k}@{i}": v for i, v in saida.items() for k in CONDICAO_A_ESCOLHA[m["nome_srd"]]}
     return saida if any(v > 1 for v in saida.values()) else {}
 
 
-def aplicar_rider(char: dict, hab: dict, alvo: dict) -> str:
+def aplicar_rider(char: dict, hab: dict, alvo: dict, circulo: int = 0) -> str:
     """O efeito que a magia de dano deixa no alvo atingido (Raio Guia…)."""
     from rpg import tools_dnd as td
     rider = rider_de_magia(hab)
@@ -2085,6 +2456,18 @@ def aplicar_rider(char: dict, hab: dict, alvo: dict) -> str:
         alvo.setdefault("sheet", {})["reacao_rodada"] = int(cs.get("round", 1) or 1)
         return f"\n   {alvo['name']} perde a reação até o próximo turno."
     efeito = {k: v for k, v in rider.items() if k != "texto"}
+    if efeito.get("dano_no_fim"):
+        n, faces, _b = td._parse_dice(efeito["dano_no_fim"])
+        n += max(0, int(circulo or 0) - int((_magia_srd(hab) or {}).get("nivel", 0) or 0))
+        efeito.update(dano_no_fim=f"{n}d{faces}", origem=char.get("name", ""))
+        if not (memory.campaign.get("combat_state") or {}).get("is_active"):
+            # Fora da luta não há fim de turno: o ácido acaba o serviço agora.
+            valor, _ = td._rolar_expr(efeito["dano_no_fim"])
+            res = td._apply_damage(alvo, valor, efeito["tipo_no_fim"], source_name=char.get("name", ""),
+                                   arma_magica=True)
+            fim = td._mark_at_zero_hp(alvo, char.get("name", "")) if not res["hp_depois"] and res["hp_antes"] else ""
+            return (f"\n   O ácido segue queimando: {res['dano']} de dano "
+                    f"({res['hp_antes']} → {res['hp_depois']}){fim}")
     for campo in ("ate_turno_de", "ate_fim_turno_de"):
         if efeito.get(campo) == "<conjurador>":
             efeito[campo] = memory.char_key(char.get("name", ""))
@@ -2117,8 +2500,7 @@ def _acao_de_movimento(char: dict, modo: str, nome: str) -> str:
     # No escuro, quem não tem visão no escuro não vê (esconder-se dele é
     # automático); na penumbra, a Percepção dele cai 5.
     bonus = _mod(char, "destreza")
-    if td._proficiente_na_pericia(s, "furtividade"):
-        bonus += int(s.get("proficiencia", 2) or 2)
+    bonus += td._bonus_de_proficiencia(s, "furtividade")
     d20 = random.randint(1, 20)
     total = d20 + bonus
     inimigos = [c for c in _combatentes_vivos() if not _mesmo_lado(char, c)]
@@ -2167,8 +2549,9 @@ def _dado_de_artes_marciais(char: dict) -> int:
 
 def _rajada_de_golpes(char, hab, alvo, modo):
     from rpg import tools_dnd as td
+    from rpg import escolhidas
     attr = "destreza" if _mod(char, "destreza") >= _mod(char, "forca") else "forca"
-    saida = ""
+    saida, empurra = "", False
     for _ in range(2):
         alvo_ch = _char(alvo)
         if not alvo_ch or int((alvo_ch.get("sheet") or {}).get("vida_atual", 0) or 0) <= 0:
@@ -2176,12 +2559,37 @@ def _rajada_de_golpes(char, hab, alvo, modo):
         saida += "\n" + td.attack_roll(char["name"], alvo, "ataque desarmado",
                                        _dado_de_artes_marciais(char), attack_attribute=attr,
                                        end_turn=False, _skip_turn_check=True)
-    return saida
+        if "ACERTO!" in saida.rsplit(" ataca ", 1)[-1]:
+            # O empurrão espera o segundo golpe: antes, ele tirava o alvo do alcance.
+            if modo == "empurrar":
+                empurra = True
+            else:
+                saida += escolhidas.mao_aberta(char, alvo_ch, modo)
+    return saida + (escolhidas.mao_aberta(char, _char(alvo), modo) if empurra else "")
+
+
+def _ataque_multiplo(char, hab, alvo, modo):
+    from rpg import escolhidas
+    return escolhidas.ataque_multiplo(char, _char(alvo))
+
+
+def _farejar(char, hab, alvo, modo):
+    from rpg import escolhidas
+    primitiva = norm(hab.get("nome", "")).startswith("consciencia")
+    tipos = (("aberracao", "celestial", "corruptor", "dragao", "elemental", "fada", "morto-vivo") if primitiva
+             else ("celestial", "corruptor", "morto-vivo"))
+    achados = escolhidas.farejar(tipos)
+    quais = "aberrações, celestiais, infernais, dragões, elementais, feéricos ou mortos-vivos" if primitiva \
+        else "celestiais, infernais ou mortos-vivos"
+    return ((f"\n   {hab['nome']}: {char['name']} sente {', '.join(achados)}." if achados
+             else f"\n   {hab['nome']}: nenhum dos que estão em cena é um destes: {quais}.")
+            + "\n   (Mestre: diga também se há algo assim escondido por perto ou se o lugar é consagrado.)")
 
 
 def _esquivar(char: dict, nome: str) -> str:
     from rpg import tools_dnd as td
     td.dar_efeito_de_combate(char, {"nome": "Esquiva", "desvantagem_contra_mim": True,
+                                    "vantagem_save_atributos": ["destreza"],
                                     "ate_turno_de": memory.char_key(char.get("name", ""))})
     return f"\n   {nome}: ataques contra {char['name']} têm desvantagem até o próximo turno dele."
 
@@ -2190,9 +2598,18 @@ def _defesa_paciente(char, hab, alvo, modo):
     return _esquivar(char, "Defesa Paciente")
 
 
+def _destroi_ate(char: dict) -> float | None:
+    """O ND que a Destruição de Mortos-Vivos do clérigo alcança, ou None."""
+    if norm((char.get("sheet") or {}).get("classe", "")) != "clerigo":
+        return None
+    n = _nivel(char)
+    return next((nd for minimo, nd in ((17, 4), (14, 3), (11, 2), (8, 1), (5, 0.5)) if n >= minimo), None)
+
+
 def _expulsar(char, hab, alvo, modo, tipos, rotulo):
     from rpg import tools_dnd as td
     cd = _cd(char)
+    destroi = _destroi_ate(char)
     linhas = []
     for c in _combatentes_vivos():
         if _mesmo_lado(char, c) or not _e_do_tipo(c, tipos) or not _perto(char, c, 1):
@@ -2203,6 +2620,13 @@ def _expulsar(char, hab, alvo, modo, tipos, rotulo):
         passou, linha = td._rolar_salvaguarda(c, "sabedoria", cd, contra="amedrontado")
         if passou:
             linhas.append(f"{c['name']}: {linha} — resiste")
+            continue
+        # Destruição de Mortos-Vivos: o fraco que falha não foge, vira pó.
+        if destroi is not None and _e_do_tipo(c, _MORTOS_VIVOS) and _nd_de(c) <= destroi:
+            vida = int(c["sheet"].get("vida_atual", 0) or 0)
+            c["sheet"]["vida_atual"] = c["sheet"]["vida_temp"] = 0
+            linhas.append(f"{c['name']}: {linha} — DESTRUÍDO ({vida} → 0)")
+            linhas.append(td._mark_at_zero_hp(c, char["name"]).strip())
             continue
         conds = c.setdefault("sheet", {}).setdefault("condicoes", [])
         conds[:] = [x for x in conds if norm(x.get("nome", "") if isinstance(x, dict) else x) != "amedrontado"]
@@ -2219,11 +2643,25 @@ def _expulsar_o_profano(char, hab, alvo, modo):
     return _expulsar(char, hab, alvo, modo, _MORTOS_VIVOS + _INFERNAIS, "Expulsar o Profano")
 
 
+def _feridos_a_preservar(char: dict) -> list[dict]:
+    """
+    Os do lado dele, na zona e abaixo da metade da vida. O caído a 0 PV conta:
+    a lista era a dos combatentes de pé, e a cura não levantava ninguém. Fora
+    da luta, é o grupo.
+    """
+    from rpg import tools_dnd as td
+    cs, chars = memory.campaign.get("combat_state") or {}, memory.campaign.get("characters") or {}
+    todos = ([_char(n) for n in cs.get("initiative_order") or []] if cs.get("is_active")
+             else [c for c in chars.values() if isinstance(c, dict) and memory.is_party_member(c)]) + [char]
+    return [c for c in todos if c and c.get("sheet") and (c.get("status") or "").lower() not in ("morto", "fugiu")
+            and _mesmo_lado(char, c) and _perto(char, c) and not td.sem_cura(c)
+            and int(c["sheet"].get("vida_atual", 0) or 0) < int(c["sheet"].get("vida_max", 0) or 0) // 2]
+
+
 def _preservar_a_vida(char, hab, alvo, modo):
     nivel = int(((char.get("sheet") or {}).get("nivel", 1)) or 1)
     reserva = 5 * nivel
-    aliados = [c for c in _combatentes_vivos() + [char]
-               if _mesmo_lado(char, c) and _perto(char, c)]
+    aliados = _feridos_a_preservar(char)
     vistos, lista = set(), []
     for c in aliados:
         if id(c) not in vistos:
@@ -2243,6 +2681,7 @@ def _preservar_a_vida(char, hab, alvo, modo):
         st["vida_atual"] = antes + cura
         if antes == 0 and (c.get("status") or "").lower() in ("inconsciente", "estabilizado"):
             c["status"] = "vivo"
+            st["death_saves_sucessos"] = st["death_saves_falhas"] = 0
         linhas.append(f"{c['name']}: +{cura} ({antes} → {st['vida_atual']}/{st.get('vida_max')})")
     if not linhas:
         return "\n   Preservar a Vida: ninguém na sua zona está abaixo da metade da vida."
@@ -2262,7 +2701,8 @@ def _furia(char, hab, alvo, modo):
     nivel = int(((char.get("sheet") or {}).get("nivel", 1)) or 1)
     extra = 4 if nivel >= 16 else 3 if nivel >= 9 else 2
     td.dar_efeito_de_combate(char, {"nome": "Fúria", "dano_fixo_for": extra,
-                                    "resistencias": ["bludgeoning", "piercing", "slashing"]})
+                                    "resistencias": ["bludgeoning", "piercing", "slashing"],
+                                    "vantagem_save_atributos": ["forca"], "vantagem_teste_atributos": ["forca"]})
     return (f"\n   Fúria: +{extra} de dano nos ataques corpo a corpo de FOR e resistência a "
             f"dano contundente, cortante e perfurante até o fim do combate.")
 
@@ -2278,15 +2718,43 @@ def _ataque_imprudente(char, hab, alvo, modo):
             "ataques contra você têm vantagem até o seu próximo turno.")
 
 
+def dar_inspiracao(bardo: dict, alvo: dict) -> None:
+    from rpg import tools_dnd as td
+    nivel = int(((bardo.get("sheet") or {}).get("nivel", 1)) or 1)
+    dado = f"1d{12 if nivel >= 15 else 10 if nivel >= 10 else 8 if nivel >= 5 else 6}"
+    efeito = {"nome": "Inspiração de Bardo", "atk_dado": dado, "save_dado": dado, "teste_dado": dado,
+              "usos": 2 if td._tem_habilidade(bardo, "inspiracao cortes") else 1}
+    if td._tem_habilidade(bardo, "inspiracao de combate"):
+        efeito["ca_dado"] = dado
+    td.dar_efeito_de_combate(alvo, efeito)
+
+
 def _inspiracao_de_bardo(char, hab, alvo, modo):
     from rpg import tools_dnd as td
     nivel = int(((char.get("sheet") or {}).get("nivel", 1)) or 1)
     faces = 12 if nivel >= 15 else 10 if nivel >= 10 else 8 if nivel >= 5 else 6
     alvo_ch = _char(alvo)
-    dado = f"1d{faces}"
-    td.dar_efeito_de_combate(alvo_ch, {"nome": "Inspiração de Bardo", "atk_dado": dado,
-                                       "save_dado": dado, "teste_dado": dado, "usos": 1})
+    dar_inspiracao(char, alvo_ch)
     return f"\n   {alvo_ch['name']} ganha 1d{faces} de Inspiração para o próximo ataque, salvaguarda ou teste."
+
+
+_CURADOS_PELAS_MAOS = ("envenenado", "doente", "doenca", "contagio")
+
+
+def _modos_das_maos(char: dict) -> dict:
+    """Quanto da reserva gastar. Curava sempre tudo o que faltava: levantar um
+    caído com 1 ponto e guardar o resto, que é o uso mais comum, não existia."""
+    from rpg import tools_dnd as td
+    reserva = int(td.usos_restantes(char, "cura pelas maos") or 0)
+    if reserva <= 0:
+        return {}
+    modos = {"tudo": f"Curar o que falta (até {reserva})"}
+    for n in (1, 5, 10, 20, 40):
+        if n < reserva:
+            modos[str(n)] = f"Gastar {n}" + (" (só levantar)" if n == 1 else "")
+    if reserva >= 5:
+        modos["veneno"] = "Tirar veneno ou doença (5)"
+    return modos
 
 
 def _cura_pelas_maos(char, hab, alvo, modo):
@@ -2294,8 +2762,12 @@ def _cura_pelas_maos(char, hab, alvo, modo):
     alvo_ch = _char(alvo) or char
     st = alvo_ch["sheet"]
     reserva = int(td.usos_restantes(char, "cura pelas maos") or 0)
+    if modo == "veneno":
+        _tirar_condicoes(alvo_ch, _CURADOS_PELAS_MAOS)
+        char.setdefault("sheet", {}).setdefault("usos", {})["cura pelas maos"] = reserva - 5
+        return f"\n   Cura pelas Mãos: o veneno sai de {alvo_ch['name']}. Reserva: {reserva - 5}."
     antes = int(st.get("vida_atual", 0) or 0)
-    cura = min(reserva, int(st.get("vida_max", 0) or 0) - antes)
+    cura = min(reserva, td._hp_max_efetivo(st) - antes, int(modo) if (modo or "").isdigit() else reserva)
     st["vida_atual"] = antes + cura
     if antes == 0 and cura > 0 and (alvo_ch.get("status") or "").lower() in ("inconsciente", "estabilizado"):
         alvo_ch["status"] = "vivo"
@@ -2453,7 +2925,7 @@ def _contra_encanto(char, hab, alvo, modo):
 def _arma_sagrada(char, hab, alvo, modo):
     from rpg import tools_dnd as td
     bonus = max(1, _mod(char, "carisma"))
-    td.dar_efeito_de_combate(char, {"nome": "Arma Sagrada", "atk_bonus": bonus})
+    td.dar_efeito_de_combate(char, {"nome": "Arma Sagrada", "atk_bonus": bonus, "so_arma": True})
     return f"\n   Arma Sagrada: +{bonus} nos ataques com arma até o fim do combate."
 
 
@@ -2588,7 +3060,13 @@ def modos_de(chave: str, char: dict | None) -> dict:
     from rpg import subclasses, superioridade
     if chave in subclasses.MODOS:
         return subclasses.MODOS[chave](char)
-    return {"destruicao divina": _modos_da_destruicao, "forma selvagem": _modos_da_forma,
+    if chave in ("companheiro animal", "artes sombrias"):
+        return (_escolhidas_txt.modos_companheiro if chave == "companheiro animal"
+                else _escolhidas_txt.modos_artes_sombrias)(char)
+    if chave == "rajada de golpes":
+        from rpg import escolhidas, tools_dnd as td
+        return dict(escolhidas.MODOS_DA_MAO_ABERTA) if td._tem_habilidade(char, "tecnicas da mao aberta") else {}
+    return {"destruicao divina": _modos_da_destruicao, "cura pelas maos": _modos_das_maos, "forma selvagem": _modos_da_forma,
             "fonte de magia": _modos_da_fonte, "manobras de combate": superioridade.modos}[chave](char)
 
 
@@ -2632,6 +3110,7 @@ def _da_subclasse(chave):
 
 _ACOES = {
     **{k: _da_subclasse(k) for k in (
+        "radiancia do amanhecer", "trovao destrutivo", "campeao da natureza", "hurl through hell", "mares do caos",
         "maestria de feitico", "assinatura de feitico", "metamagia", "mestre sobrenatural", "disparo magico",
         "avatar sagrado", "tornado de folhas", "anjo vingador", "ler pensamentos", "coroa da luz",
         "encantar animais e plantas", "bencao do trapaceiro", "invocar duplicacao", "palma vibrante",
@@ -2660,6 +3139,11 @@ _ACOES = {
     "passo do vento": _passo_do_vento,
     "sacerdote de guerra": _sacerdote_de_guerra,
     "rajada de golpes": _rajada_de_golpes,
+    "ataque multiplo": _ataque_multiplo,
+    "sentido divino": _farejar,
+    "companheiro animal": lambda c, h, a, m: _escolhidas_txt.companheiro_animal(c, h, a, m),
+    "artes sombrias": lambda c, h, a, m: _escolhidas_txt.artes_sombrias(c, h, a, m),
+    "consciencia primitiva": _farejar,
     "defesa paciente": _defesa_paciente,
     "expulsar mortos vivos": _expulsar_mortos_vivos,
     "expulsar o profano": _expulsar_o_profano,

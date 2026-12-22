@@ -11,13 +11,17 @@
   rola dado, aplica efeito. Suporta **magias de pool** (Sleep, Color Spray),
   **magias de condição** (Hold Person, Charm Person…), cura, dano.
 - `roll_death_save(char, player_roll)`, d20: 20=acorda 1 HP, 1=2 falhas, 3
-  sucessos estabiliza, 3 falhas mata. PC informa o `player_roll`; NPC rola.
+  sucessos estabiliza, 3 falhas mata. Na luta, o motor rola sozinho no começo
+  do turno do herói caído.
 - `apply_condition` / `remove_condition`, busca descrição no SRD.
 - `next_turn`, `end_combat`.
 
 > **XP só por vitória.** `end_combat()` numa derrota (grupo todo caído ou
 > fuga) **não** concede XP: perder a luta não dá recompensa. O verificador
 > do servidor só cobra `grant_xp()` quando alguém do grupo ficou de pé.
+
+O que cada coisa faz, uma por uma, na luta e fora dela, está em
+[Magias](magias.md), [Habilidades](habilidades.md) e [Condições](condicoes.md).
 
 ## Encontros
 
@@ -77,6 +81,31 @@ A magia do SRD e a característica de classe dizem se custam Ação ou Bônus
 (`_slot_da_habilidade`); o resto, `_ability_action_type` detecta pelo nome, com
 Ação como padrão. O custo de um item vem da ficha dele (`_efeito_de_item`, ver
 [Submenu Item](../telas/combate.md#submenu-item-itens-com-efeito)).
+
+### Habilidade na luta e fora dela
+
+Toda habilidade passa pelas mesmas perguntas, nesta ordem, e **a recusa vem
+antes do gasto**:
+
+1. **Dá para usar aqui?** Magia de um minuto não cabe na luta; Fúria, Ataque
+   Imprudente e manobras não cabem fora dela (`SO_NA_LUTA`). Quem está
+   paralisado, dormindo ou a 0 de vida não conjura em lugar nenhum.
+2. **O alvo serve e está ao alcance?** O tipo de criatura (`rpg/tracos.py`) e a
+   distância em zonas (`zonas_de_alcance`): toque só na própria zona, e uma zona
+   a cada 9 metros.
+3. **Falta escolher algo?** Círculo, condição, forma, criatura: a tela pergunta.
+4. **Quem resolve?** `como_resolve` diz se é o motor, se vale sozinha
+   (`rpg/passivas.py`), se é reação (`rpg/reacoes.py`) ou se é do Mestre.
+
+A magia que se sustenta (`rpg/sustentadas.py`) volta a agir sem gastar mana,
+enquanto durar a concentração. As opções que o jogador marca na tela de nível
+(totem, técnica do caçador, especialização, invocações) estão em
+`rpg/escolhidas.py`.
+
+`test_revisao_do_combate.py`, `test_sustentadas.py`,
+`test_consequencias_das_magias.py` e `test_escolhas_de_classe.py` cobrem as
+regras, e `test_docs_das_habilidades.py` quebra quando entra magia, habilidade
+ou condição sem linha no documento.
 
 ### Tipos de dano, resistência, imunidade e vulnerabilidade
 
@@ -187,8 +216,8 @@ turnos no card.
 ### Reação e ataque de oportunidade
 
 A economia rastreava só Ação e Bônus. A **Reação** — a única coisa que
-acontece fora do próprio turno — agora existe: uma por rodada, guardada em
-`sheet["reacao_rodada"]`.
+acontece fora do próprio turno — agora existe: uma só, guardada em
+`sheet["reacao_rodada"]`, que volta no começo do turno de quem a gastou.
 
 Na onda 2, sem posicionamento no jogo, o único gatilho honesto era a
 **fuga**: sair do combate deixou de ser grátis, que é exatamente o que a

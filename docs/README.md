@@ -26,6 +26,9 @@ O que o motor decide.
 - [Carga e loja](regras/carga-e-loja.md): peso, preço e compra
 - [Dados e testes](regras/dados-e-testes.md): quem rola o quê
 - [Combate](regras/combate.md): ações, dano, condições, reações, zonas e chefes
+- [Magias, uma a uma](regras/magias.md): as 319 magias, na luta e fora dela
+- [Habilidades de classe, uma a uma](regras/habilidades.md): classes, subclasses, escolhas e o que muda na tela
+- [Condições](regras/condicoes.md): o que cada uma faz, quanto dura e como sai
 - [Descanso, relógio e exaustão](regras/descanso.md)
 
 ## Telas

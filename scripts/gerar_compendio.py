@@ -168,6 +168,10 @@ AREA_DO_TEXTO_REVISADA = {
 AJUSTES: dict[str, dict] = {
     "Web": {"efeito": "condicao", "condicao": "contido", "porque":
             "o 2d4 de fogo é se a teia pegar fogo; a magia prende"},
+    "Legend Lore": {"material": "Incense worth 250 gp, which the spell consumes, and four sticks of ivory "
+                                "worth 50 gp each.", "porque": "o Open5e traz o texto do SRD truncado"},
+    "Acid Splash": {"alvo_max": 2, "porque": "uma criatura, ou duas coladas uma na outra"},
+    "Chain Lightning": {"alvo_max": 4, "porque": "o alvo e mais três para onde o raio salta"},
     "Bestow Curse": {"efeito": "condicao", "condicao": "amaldiçoado", "porque":
                      "o 1d8 necrótico é UMA das maldições possíveis, à escolha"},
     "Divine Favor": {"efeito": "buff", "alvos": "si", "resumo":
@@ -196,9 +200,17 @@ AJUSTES: dict[str, dict] = {
                         "o campo traz os 100 pés de ALTURA; o raio do cilindro é de 50 pés"},
     "Teleport": {"efeito": "utilidade", "area": None, "alvos": "escolha", "porque":
                  "o 3d10 é o acidente da viagem; o cubo é o que você leva junto"},
-    "Delayed Blast Fireball": {"efeito": "dano", "dado": "12d6", "tipo_dano": "fire",
+    "Delayed Blast Fireball": {"efeito": "dano", "dado": "12d6", "tipo_dano": "fire", "concentracao": False,
                                "salvaguarda": "destreza", "metade_se_passar": True,
                                "porque": "o texto diz 'o dano base é 12d6', sem o tipo colado"},
+    "Phantasmal Killer": {"efeito": "condicao", "condicao": "amedrontado", "dado": "", "metade_se_passar": False,
+                          "resumo": "Amedrontado, e 4d10 psíquico a cada salvaguarda falhada no fim do turno "
+                                    "· SAB · 36 m · concentração",
+                          "porque": "o 4d10 vem a cada salvaguarda falhada no fim do turno, não na conjuração"},
+    "Weird": {"efeito": "condicao", "condicao": "amedrontado", "dado": "", "metade_se_passar": False,
+              "resumo": "Amedrontado, e 4d10 psíquico a cada salvaguarda falhada no fim do turno · SAB "
+                        "· esfera de 9 m · TODOS na área, aliados inclusive · 36 m · concentração",
+              "porque": "o mesmo do Assassino Fantasmagórico, em área"},
     "Stinking Cloud": {"efeito": "condicao", "condicao": "envenenado", "porque":
                        "é névoa venenosa; 'imune a' na regra de reforço era sobre quem não respira"},
     "Fabricate": {"efeito": "utilidade", "area": None, "porque": "transforma material; não toca criatura"},
@@ -226,8 +238,8 @@ AJUSTES: dict[str, dict] = {
                       "porque": "muralha de 30 m"},
     "Wall of Ice": {"area": {"forma": "linha", "tamanho_m": 30}, "alvos": "todos",
                     "porque": "dez painéis de 3 m"},
-    "Wall of Thorns": {"area": {"forma": "linha", "tamanho_m": 18}, "alvos": "todos",
-                       "porque": "muralha de 18 m"},
+    "Wall of Thorns": {"area": {"forma": "linha", "tamanho_m": 18}, "alvos": "todos", "dano_extra": [],
+                       "porque": "muralha de 18 m; o 7d8 cortante é de quem a atravessa depois"},
     "Prismatic Wall": {"area": {"forma": "linha", "tamanho_m": 27}, "alvos": "todos",
                        "porque": "muralha de 27 m"},
     "Gust of Wind": {"efeito": "condicao", "condicao": "empurrado",
@@ -258,7 +270,8 @@ AJUSTES: dict[str, dict] = {
     "Seeming": {"efeito": "utilidade", "porque": "ilusão de aparência"},
     "Plane Shift": {"efeito": "utilidade", "ataque": None, "porque": "viagem entre planos"},
     "Heroes' Feast": {"efeito": "buff", "condicao": "", "porque": "banquete que fortalece"},
-    "Forcecage": {"condicao": "aprisionado", "porque": "'invisível' é o tipo de jaula, não o efeito"},
+    "Forcecage": {"condicao": "aprisionado", "salvaguarda": "", "porque":
+                  "'invisível' é o tipo de jaula, não o efeito; o CAR é só para sair dela por teleporte"},
     "Glyph of Warding": {"efeito": "utilidade", "porque": "armadilha montada fora do combate"},
     "Control Water": {"efeito": "utilidade", "porque": "o 2d8 é o redemoinho, efeito secundário"},
     "Dream": {"efeito": "utilidade", "porque": "o dano é ao acordar do pesadelo, fora de combate"},

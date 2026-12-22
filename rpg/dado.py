@@ -80,9 +80,7 @@ def bonus(char: dict, pericia: str, atributo: str) -> int:
     from rpg import tools_dnd as td
     s = char["sheet"]
     soma = td._modifier(int(s.get(atributo, 10) or 10))
-    if pericia and td._proficiente_na_pericia(s, pericia):
-        soma += int(s.get("proficiencia", td._proficiency_bonus(int(s.get("nivel", 1) or 1))) or 2)
-    return soma
+    return soma + td._bonus_de_proficiencia(s, pericia)
 
 
 def ler_pedido(texto: str, onde: int) -> dict:

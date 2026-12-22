@@ -121,7 +121,27 @@ RESTRICOES = {
     "Heal": {"exceto": ("morto-vivo", "constructo")},
     "Revivify": {"exceto": ("morto-vivo", "constructo")},
     "Raise Dead": {"exceto": ("morto-vivo",)},
+    "Command": {"exceto": ("morto-vivo",)},
+    "Blight": {"exceto": ("morto-vivo", "constructo")},
 }
+
+
+# Quem faz a salvaguarda destas magias com desvantagem, pelo tipo.
+_DESVANTAGEM_NO_TESTE = {"Sunburst": ("morto-vivo", "limo"), "Sunbeam": ("morto-vivo", "limo"), "Blight": ("planta",)}
+
+
+def pior_no_teste(hab: dict, alvo: dict | None) -> bool:
+    """A Explosão Solar no zumbi, a Praga na planta."""
+    from rpg import resolucao
+    nome = (resolucao._magia_srd(hab) or {}).get("nome_srd", "")
+    return nome in _DESVANTAGEM_NO_TESTE and tipo_de_criatura(alvo) in _DESVANTAGEM_NO_TESTE[nome]
+
+
+def veste_metal(ch: dict | None) -> bool:
+    from rpg import itens
+    equip = ((ch or {}).get("sheet") or {}).get("equipamentos") or {}
+    a = itens.armadura(equip.get("armadura") or "")
+    return bool(a) and a.get("nome_srd") not in ("Padded", "Leather", "Studded leather", "Hide")
 
 
 def _ancestralidade_feerica(ch: dict) -> bool:
