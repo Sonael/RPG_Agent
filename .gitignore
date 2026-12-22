@@ -11,6 +11,7 @@ campanhas/
 !scripts/srd_*.json
 !scripts/srd_bruto/*.json
 !README.md
+!docs/**/*.md
 .DS_Store
 .claude/
 screenshots/

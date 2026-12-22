@@ -11,7 +11,7 @@ munição, cobra alcance, move na zona e pergunta as reações; o narrado pedia
 
 O que estes testes trancam: toda campanha carrega na tela (inclusive as
 gravadas com "narrado"), a importação chega na tela, a rota não aceita outro
-modo, a engrenagem não oferece escolha, e a ajuda e o README contam isso.
+modo, a engrenagem não oferece escolha, e a ajuda e a documentação contam isso.
 """
 import pytest
 
@@ -65,7 +65,7 @@ def test_o_snapshot_diz_tela(campanha):
 
 
 # ---------------------------------------------------------------------------
-# A tela, a ajuda e o README contam a mesma história
+# A tela, a ajuda e a documentação contam a mesma história
 # ---------------------------------------------------------------------------
 
 def test_a_engrenagem_nao_oferece_modo():
@@ -87,10 +87,12 @@ def test_a_ajuda_diz_que_o_combate_e_na_tela():
     assert "Narrado pela IA" not in js
 
 
-def test_o_readme_diz_que_so_existe_a_tela():
+def test_a_documentacao_diz_que_so_existe_a_tela():
     from pathlib import Path
 
-    doc = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    raiz = Path(__file__).resolve().parents[1]
+    doc = "\n".join(p.read_text(encoding="utf-8")
+                    for p in [raiz / "README.md", *(raiz / "docs").rglob("*.md")])
     assert "### O combate é só na tela tática" in doc
     assert '"tela" | "narrado"' not in doc
 
