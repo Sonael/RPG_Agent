@@ -93,8 +93,8 @@ def _stub_chaves() -> None:
     if getattr(rpg, "chaves", None) is not None:
         return
     mod = types.ModuleType("rpg.chaves")
-    mod.CAMPOS = {"google": "google_api_key", "deepseek": "deepseek_api_key"}
-    mod.ler    = lambda *a, **k: {"google": "", "deepseek": ""}
+    mod.CAMPOS = {"google": "google_api_key"}
+    mod.ler    = lambda *a, **k: {"google": ""}
     mod.salvar = lambda *a, **k: True
     mod.apagar = lambda *a, **k: None
     mod.resumo = lambda *a, **k: {

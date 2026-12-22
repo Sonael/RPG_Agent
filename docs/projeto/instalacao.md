@@ -17,13 +17,10 @@
 export SUPABASE_URL="https://xxxx.supabase.co"
 export SUPABASE_ANON_KEY="..."           # GoTrue (login do navegador)
 export SUPABASE_SERVICE_KEY="..."        # Postgrest (servidor escreve campanhas)
-
-# Opcional, modelos locais via Ollama
-export OLLAMA_API_BASE="http://localhost:11434"
 ```
 
-As chaves de **Gemini** e **DeepSeek** são fornecidas pelo jogador no menu e
-guardadas cifradas na conta dele (`rpg/chaves.py`).
+A chave do **Gemini** é fornecida pelo jogador no menu e guardada cifrada na
+conta dele (`rpg/chaves.py`).
 
 ## Dependências
 
@@ -31,7 +28,7 @@ O `requirements.txt` do repositório fixa as versões testadas (Python 3.10+).
 Núcleo mínimo:
 
 ```
-Flask, gunicorn, google-adk (1.31.1), google-genai, litellm,
+Flask, gunicorn, google-adk (1.31.1), google-genai,
 postgrest, gotrue, authlib, requests
 ```
 
@@ -71,5 +68,5 @@ services:
       - SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_KEY
 ```
 
-As chaves do Supabase ficam nos *Environment* do Render. As chaves de
-Gemini/DeepSeek são de cada jogador, cifradas na conta, não do ambiente.
+As chaves do Supabase ficam nos *Environment* do Render. A chave do
+Gemini é de cada jogador, cifrada na conta, não do ambiente.

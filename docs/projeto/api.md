@@ -29,7 +29,7 @@ acessam memória):
 ## Sessão
 
 - `POST /api/session/start` `{campaign, model, campaign_type, story_mode,
-  story_input, genre, google_api_key, deepseek_api_key}` → cria runner,
+  story_input, genre, google_api_key}` → cria runner,
   retorna recap se for retomada.
 - `POST /api/session/end` → salva, descarta sessão.
 
@@ -118,7 +118,8 @@ ferramentas do mestre.
 
 ## Outros
 
-- `GET /api/ollama/models`, descobre modelos locais.
+- `POST /api/gemini/models` → `{ok, models: [{id, label, familia, rpm, rpd,
+  pago}], error}`, os modelos que narram, entre os que a chave enxerga.
 
 ## PWA (sem autenticação)
 

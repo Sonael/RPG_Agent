@@ -346,7 +346,7 @@ def _rodar_turno(monkeypatch, respostas, verificar=None):
         monkeypatch.setattr(server, "_verify_agent_response", verificar)
     server.get_loop()
     usuario = "u-cena"
-    server._sessions[usuario] = {"runner": _Runner(), "is_ollama": False, "model_id": "x",
+    server._sessions[usuario] = {"runner": _Runner(), "model_id": "x",
                                  "adk_user": usuario, "adk_session": "s", "chave_google": "k"}
     try:
         with server.app.test_request_context("/api/chat", method="POST", json={"message": "olho o mural"}):

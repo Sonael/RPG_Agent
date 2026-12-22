@@ -256,7 +256,7 @@ def test_o_turno_do_dado_ja_chega_resolvido(luta, monkeypatch):
 
     monkeypatch.setattr(server, "_verify_agent_response", lambda *a, **k: [])
     server.get_loop()
-    server._sessions["u-dado"] = {"runner": _Runner(), "is_ollama": False, "model_id": "x",
+    server._sessions["u-dado"] = {"runner": _Runner(), "model_id": "x",
                                   "adk_user": "u-dado", "adk_session": "s"}
 
     def falar(texto):

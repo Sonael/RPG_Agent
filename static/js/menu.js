@@ -7,10 +7,8 @@ let selectedCampaign = null;
 document.addEventListener('DOMContentLoaded', () => {
   if (!requireAuth()) return;
   loadCampaigns();
-  loadOllamaModels();
 
-  // Vale também para a lista de reserva do HTML, caso ela venha a incluir o
-  // modelo padrão um dia. Sem a chave salva, não há como saber o ID real.
+  // Vale já para a lista de reserva do HTML, antes de a do Google chegar.
   const _sel = document.getElementById('model-select');
   if (_sel) {
     const guardado = _modeloGuardado(_sel);
@@ -291,14 +289,14 @@ function fecharMestre() {
   if (_focoAntesDoMestre && document.contains(_focoAntesDoMestre)) _focoAntesDoMestre.focus();
 }
 
-// "★ Gemini 3.1 Flash-Lite — 15 RPM / 500 RPD" → nome, cota e se é o sugerido.
+// "★ Gemini 3.1 Flash-Lite — 15 RPM / 500 RPD" → nome, cota (ou o que vier
+// depois do travessão) e se é o sugerido.
 function _lerModelo(op) {
   const texto = op.textContent.trim();
   const [nome, cota = ''] = texto.replace(/^★\s*/, '').split(/\s+—\s+/);
   const n = cota.match(/([\d.,]+K?)\s*RPM\s*\/\s*([\d.,]+K?)\s*RPD/i);
   const mil = v => v.replace(/([\d.,]+)K/i, (_, x) => `${x.replace('.', ',')} mil`);
-  let nota = n ? `${mil(n[1])} pedidos por minuto, ${mil(n[2])} por dia` : cota;
-  if (!nota && op.value.startsWith('deepseek:')) nota = 'usa a chave da DeepSeek';
+  const nota = n ? `${mil(n[1])} pedidos por minuto, ${mil(n[2])} por dia` : cota;
   return { nome, nota, sugerido: texto.startsWith('★') };
 }
 
@@ -338,14 +336,11 @@ function _modeloGuardado(sel) {
   return id && Array.from(sel.options).some(o => o.value === id) ? id : null;
 }
 
-// Qual chave falta para o modelo escolhido; null quando não falta, ou quando o
-// servidor ainda não disse.
+// 'google' quando falta a chave; null quando não falta, ou quando o servidor
+// ainda não disse.
 function _chaveQueFalta() {
   if (!window._chavesConhecidas) return null;
-  const val = document.getElementById('model-select')?.value || '';
-  if (val.startsWith('ollama:')) return null;
-  const qual = val.startsWith('deepseek:') ? 'deepseek' : 'google';
-  return window._chavesDefinidas?.[qual] ? null : qual;
+  return window._chavesDefinidas?.google ? null : 'google';
 }
 
 // O botão "Mestre" no alto: quem narra ou, se faltar, o aviso da chave.
@@ -393,34 +388,6 @@ async function startSession() {
 }
 
 // ═══════════════════════════════════════
-//  Ollama
-// ═══════════════════════════════════════
-async function loadOllamaModels() {
-  const group  = document.getElementById('ollama-optgroup');
-  const status = document.getElementById('ollama-status');
-  // A UI de Ollama foi removida do menu (não há optgroup). Sem o destino
-  // dos modelos, abortar evita TypeError em group.innerHTML a cada load.
-  if (!group) return;
-  try {
-    const res  = await fetch(`${API}/api/ollama/models`);
-    const data = await res.json();
-    if (!data.ok || !data.models.length) {
-      group.innerHTML    = '<option value="" disabled>Nenhum modelo encontrado</option>';
-      status.style.color = 'var(--text-muted)';
-      status.textContent = data.ok ? 'Ollama conectado, sem modelos. Use: ollama pull <modelo>' : 'Ollama não encontrado (ollama serve).';
-      return;
-    }
-    group.innerHTML    = data.models.map(m => `<option value="ollama:${m}">${m}</option>`).join('');
-    status.style.color = 'var(--green)';
-    status.textContent = `${data.models.length} modelo${data.models.length>1?'s':''} disponível${data.models.length>1?'is':''} no Ollama.`;
-  } catch (_) {
-    group.innerHTML    = '<option value="" disabled>Erro ao consultar Ollama</option>';
-    status.style.color = 'var(--text-muted)';
-    status.textContent = 'Não foi possível conectar ao Ollama.';
-  }
-}
-
-// ═══════════════════════════════════════
 //  Modelos Google (lista ao vivo)
 // ═══════════════════════════════════════
 //
@@ -435,7 +402,7 @@ let _modeloEscolhidoPeloUsuario = false;
 
 // Modelo preferido quando o jogador ainda não escolheu nenhum. Casamos pelo
 // NOME de exibição, não pelo ID: o ID varia de versão para versão
-// (gemini-3.1-flash-lite-preview tem sufixo, gemini-3-flash não), e quem
+// (gemini-3-flash-preview tem sufixo, gemini-3.8-flash não), e quem
 // manda nele é o Google. Pelo nome, o padrão continua valendo quando o ID
 // mudar.
 const MODELO_PADRAO = /3\.5\s*flash[\s-]*lite/i;
@@ -497,11 +464,7 @@ async function loadGeminiModels() {
     // Preserva a escolha atual, se o modelo ainda existir na lista nova.
     const escolhido = _escolhaGuardada() || sel.value;
 
-    // As opções não-Google (DeepSeek, Ollama) continuam vindo do HTML.
-    Array.from(sel.querySelectorAll('optgroup')).forEach(g => {
-      const primeira = g.querySelector('option');
-      if (primeira && !primeira.value.includes(':')) g.remove();
-    });
+    sel.replaceChildren();
 
     const porFamilia = {};
     data.models.forEach(m => {
@@ -521,14 +484,14 @@ async function loadGeminiModels() {
         // que tem ~382px úteis. A estrela marca o mesmo modelo que
         // _aplicarModeloPadrao seleciona sozinho.
         const estrela = MODELO_PADRAO.test(m.label) || MODELO_PADRAO.test(m.id) ? '★ ' : '';
-        op.textContent = (m.rpm && m.rpd)
-          ? `${estrela}${m.label} — ${m.rpm} RPM / ${m.rpd} RPD`
-          : `${estrela}${m.label}`;
+        const nota = m.pago ? 'só com plano pago no Google'
+          : (m.rpm && m.rpd) ? `${m.rpm} RPM / ${m.rpd} RPD` : '';
+        op.textContent = `${estrela}${m.label}${nota ? ` — ${nota}` : ''}`;
         grupo.appendChild(op);
       });
       fragmento.appendChild(grupo);
     });
-    sel.insertBefore(fragmento, sel.firstChild);
+    sel.appendChild(fragmento);
 
     // Se o jogador já escolheu à mão, a escolha dele manda. Caso contrário
     // cai no padrão (3.5 Flash Lite) e, sem ele na conta, na primeira opção.
@@ -560,20 +523,6 @@ function onModelChange() {
   // código não passa por aqui. É o que faz a escolha do jogador vencer o
   // padrão numa recarga da lista.
   _modeloEscolhidoPeloUsuario = true;
-
-  const sel    = document.getElementById('model-select');
-  const val    = sel.value;
-  const status = document.getElementById('ollama-status');
-  if (val.startsWith('ollama:')) {
-    const name   = val.replace('ollama:','').split(':')[0];
-    const good   = ['qwen2.5','llama3.2','mistral','qwen3','deepseek'].some(g => name.toLowerCase().includes(g));
-    status.style.color = good ? 'var(--green)' : 'var(--gold-dim)';
-    status.textContent = good ? `"${name}" tem bom suporte a tool calling.` : `Aviso: "${name}" pode ter suporte limitado.`;
-  } else if (val.startsWith('deepseek:')) {
-    status.textContent = '';
-  } else {
-    status.textContent = '';
-  }
 }
 
 // ═══════════════════════════════════════

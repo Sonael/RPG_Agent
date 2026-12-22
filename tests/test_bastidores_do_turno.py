@@ -56,7 +56,7 @@ def _rodar_turno(monkeypatch, respostas, cobrancas=()):
 
     monkeypatch.setattr(server, "_verify_agent_response", verificar)
     server.get_loop()
-    server._sessions["u-bastidores"] = {"runner": _Runner(), "is_ollama": False,
+    server._sessions["u-bastidores"] = {"runner": _Runner(),
                                         "model_id": "x", "adk_user": "u-bastidores",
                                         "adk_session": "s"}
     try:

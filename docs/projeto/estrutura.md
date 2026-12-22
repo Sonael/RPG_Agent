@@ -33,6 +33,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── saque.py           Tela de saque: offer_loot, divisão e carga prevista
 │   ├── fichas.py          Quem tem ficha, qual, e a leitura de listas de nomes
 │   ├── dado.py            De quem é o d20: o pedido, a conta e a ferramenta
+│   ├── modelos.py         Quais modelos do Google narram, cota e aposentados
 │   ├── rapida.py          Missão rápida: pedidos à IA, etapas, fim, recomeço
 │   ├── rapida_generos.py  O molde de cada gênero: medida, fins, grupo, marcas
 │   ├── rapida_kits.py     Os heróis prontos da missão rápida: magias e caminho

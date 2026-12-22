@@ -175,7 +175,7 @@ def test_aviso_vai_para_o_mestre_e_nao_para_o_jogador(relogio):
             yield _Evento(types.Part(text="Três dias de viagem, e a caravana chega ao norte."))
 
     server.get_loop()
-    server._sessions["u-relogio"] = {"runner": _Runner(), "is_ollama": False, "model_id": "x",
+    server._sessions["u-relogio"] = {"runner": _Runner(), "model_id": "x",
                                      "adk_user": "u-relogio", "adk_session": "s"}
     try:
         with server.app.test_request_context("/api/chat", method="POST",

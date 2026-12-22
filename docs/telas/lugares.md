@@ -124,9 +124,6 @@ pede, encontrou:
   resposta incompleta (cortada antes do fim). Tente gerar de novo." (ou "não
   devolveu o mundo no formato esperado"), e o texto recebido fica no log de
   depuração.
-- **O DeepSeek limitava a resposta a 1500 tokens.** Locais, eventos e até 4
-  personagens passam disso, e no deepseek-reasoner o raciocínio conta no mesmo
-  limite. Subiu para 8000.
 - **"Personagens envolvidos" dos eventos era descartado.** A criação gravava
   o grupo inteiro em todos os eventos. O cartão de evento do wizard ganhou o
   campo, a IA o preenche, e vazio continua sendo o grupo.
@@ -159,9 +156,9 @@ mundo foi criado com o modelo de sempre"). A resposta diz qual modelo foi
 usado (`modelo_usado`). Testes: `test_mundo_pelo_modelo_melhor.py` e
 `test_gerar_lore_navegador.py`.
 
-`test_gerar_lore.py` simula o cliente do Gemini e o DeepSeek (os testes não
+`test_gerar_lore.py` simula o cliente do Gemini (os testes não
 têm chave de API): texto em volta, cortada, sem JSON, os campos pedidos no
-prompt e o limite do DeepSeek. `test_gerar_lore_navegador.py` clica em
+prompt e o modelo antigo trocado por um que existe. `test_gerar_lore_navegador.py` clica em
 "Gerar com IA" no wizard com a rota interceptada, confere cada campo dos dois
 passos e o que segue para a criação, e confere que um erro da IA aparece sem
 apagar o que o jogador já tinha escrito.

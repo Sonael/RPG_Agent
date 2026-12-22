@@ -50,8 +50,7 @@ def mesa(app_no_ar, monkeypatch, request):
 
     url, nome, cap, base = app_no_ar
     ia, banco = [], {nome: base}
-    monkeypatch.setattr(server, "_falta_chave", lambda *a: "")
-    monkeypatch.setattr(server, "_chaves_do_usuario", lambda data=None: ("chave-de-teste", ""))
+    monkeypatch.setattr(server, "_chave_do_usuario", lambda data=None: "chave-de-teste")
 
     def modelo(*a, **k):
         r = ia.pop(0)

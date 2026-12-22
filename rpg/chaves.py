@@ -22,12 +22,16 @@ direto quando precisa. Trocar de aparelho leva a chave junto, e o logout volta
 a ser trivialmente seguro porque não há nada local para esquecer.
 
     create table if not exists usuario_chaves (
-      user_id           uuid primary key,
-      google_api_key    text,
-      deepseek_api_key  text,
-      updated_at        timestamptz not null default now()
+      user_id         uuid primary key,
+      google_api_key  text,
+      updated_at      timestamptz not null default now()
     );
     alter table usuario_chaves enable row level security;
+
+Bancos de antes de 2026-12-22 têm também `deepseek_api_key`, de quando o jogo
+aceitava o DeepSeek. Ninguém a lê mais, e ela pode sair:
+
+    alter table usuario_chaves drop column if exists deepseek_api_key;
 
 CIFRADA EM REPOUSO, e o que isso quer dizer de verdade
 ──────────────────────────────────────────────────────
@@ -62,7 +66,7 @@ _TABELA = "usuario_chaves"
 # None = ainda não se sabe; True/False = descoberto na primeira tentativa.
 _tem_tabela: Optional[bool] = None
 
-CAMPOS = {"google": "google_api_key", "deepseek": "deepseek_api_key"}
+CAMPOS = {"google": "google_api_key"}
 
 
 # ---------------------------------------------------------------------------
@@ -145,15 +149,15 @@ def _tabela(user_id: str):
 
 def ler(user_id: str) -> dict:
     """
-    As chaves em claro, para o servidor usar. Nunca vão para o navegador.
-    Devolve {"google": str, "deepseek": str} — vazio para o que não existe.
+    A chave em claro, para o servidor usar. Nunca vai para o navegador.
+    Devolve {"google": str}, vazio quando não existe.
     """
     global _tem_tabela
     vazio = {nome: "" for nome in CAMPOS}
     if _tem_tabela is False or not user_id:
         return vazio
     try:
-        r = (_tabela(user_id).select("google_api_key, deepseek_api_key")
+        r = (_tabela(user_id).select(", ".join(CAMPOS.values()))
              .eq("user_id", user_id).limit(1).execute())
         _tem_tabela = True
     except Exception as e:
@@ -168,8 +172,8 @@ def ler(user_id: str) -> dict:
 
 def salvar(user_id: str, **novas) -> bool:
     """
-    Grava as chaves informadas. `salvar(uid, google="abc")` muda só a do
-    Google; `google=""` apaga a do Google; o que não vier fica como está.
+    Grava a chave. `salvar(uid, google="abc")` troca, `google=""` apaga, e o
+    que não vier fica como está.
 
     Devolve False quando a tabela ainda não existe — quem chama decide se isso
     é erro para o jogador ou apenas o caminho antigo seguindo em frente.

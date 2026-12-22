@@ -47,8 +47,8 @@ encher e ser resumido; a memória da campanha **não se perde**.
   condições e chefes, resolvido pelo motor e não pelo texto da IA.
 - **Telas próprias** para ficha, grupo, mapa, diário, missões, loja, saque,
   descanso, magias e nível.
-- **Multimodelo:** Gemini, DeepSeek e modelos locais pelo Ollama, com a chave de
-  cada jogador.
+- **Narrado pelo Gemini,** com a chave de cada jogador e o modelo que ele
+  escolher ([quais e por quê](docs/agente/como-funciona.md#modelos-suportados)).
 
 ## Como funciona
 

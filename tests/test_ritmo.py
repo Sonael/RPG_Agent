@@ -123,8 +123,7 @@ def test_chamada_maior_que_o_limite_espera_a_janela_esvaziar():
 def test_limite_padrao():
     assert ritmo.limite_padrao("gemini-2.5-flash") == 250_000
     assert ritmo.limite_padrao("gemini-2.5-pro") == 125_000
-    assert ritmo.limite_padrao("ollama:llama3") is None
-    assert ritmo.limite_padrao("deepseek:deepseek-chat") is None
+    assert ritmo.limite_padrao("") is None
 
 
 # ---------------------------------------------------------------------------
@@ -260,7 +259,7 @@ def test_janela_cheia_o_mestre_espera_e_a_tela_sabe(campanha, monkeypatch):
 
 
 def test_sem_chave_vinculada_nao_espera(campanha, monkeypatch):
-    """Ollama, e as chamadas fora de um turno de chat, não têm janela."""
+    """As chamadas fora de um turno de chat não têm janela."""
     from rpg.agent import create_agent
     memory.campaign["name"] = "Teste"
     esperas = []
@@ -269,7 +268,7 @@ def test_sem_chave_vinculada_nao_espera(campanha, monkeypatch):
         esperas.append(s)
     monkeypatch.setattr(ritmo.asyncio, "sleep", dormir)
     agente = create_agent(_mestre(lambda n: types.Part(text="ok"), []), "fantasia")
-    _rodar(agente, ["fala"], antes=lambda: ritmo.vincular("", "ollama:llama3"))
+    _rodar(agente, ["fala"], antes=lambda: ritmo.vincular("", "gemini-3.5-flash-lite"))
     assert esperas == []
 
 
@@ -290,7 +289,7 @@ def _chat_com(runner, monkeypatch, usuario):
     memory.bind(usuario, "Ritmo")
     memory.campaign["name"] = "Ritmo"
     server.get_loop()
-    server._sessions[usuario] = {"runner": runner, "is_ollama": False,
+    server._sessions[usuario] = {"runner": runner,
                                  "model_id": "gemini-2.5-flash", "cota": "chave-teste",
                                  "adk_user": usuario, "adk_session": "s"}
     try:

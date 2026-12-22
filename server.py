@@ -32,6 +32,7 @@ from rpg import eco
 from rpg import epilogo
 from rpg import chaves
 from rpg import medicao
+from rpg import modelos
 from rpg import rapida
 from rpg.auth import require_auth, register as auth_register, login as auth_login, refresh_session
 from rpg.agent import create_agent, get_campaign_config
@@ -1640,7 +1641,7 @@ def run_async(coro):
 # Estado global — isolado por user_id
 # ---------------------------------------------------------------------------
 
-# {user_id: {"runner": ..., "session_service": ..., "is_ollama": bool}}
+# {user_id: {"runner": ..., "session_service": ..., "model_id": str}}
 _sessions: dict = {}
 
 # ---------------------------------------------------------------------------
@@ -2432,7 +2433,7 @@ def delete_campaign(name):
         return jsonify({"error": str(e)}), 500
 
 
-def _chaves_do_usuario(data: dict | None = None) -> tuple[str, str]:
+def _chave_do_usuario(data: dict | None = None) -> str:
     """
     As chaves de API deste usuário, na ordem: o que está guardado no servidor,
     o que veio no corpo do pedido, e por fim as do ambiente.
@@ -2449,26 +2450,16 @@ def _chaves_do_usuario(data: dict | None = None) -> tuple[str, str]:
         app.logger.warning("Não deu para ler as chaves guardadas: %s", e)
 
     data = data or {}
-    do_corpo_google = (data.get("google_api_key") or "").strip()
-    do_corpo_ds     = (data.get("deepseek_api_key") or "").strip()
+    do_corpo = (data.get("google_api_key") or "").strip()
 
     # Chegou pelo caminho antigo e não havia nada guardado: guarda agora.
-    migrar = {}
-    if do_corpo_google and not guardadas.get("google"):
-        migrar["google"] = do_corpo_google
-    if do_corpo_ds and not guardadas.get("deepseek"):
-        migrar["deepseek"] = do_corpo_ds
-    if migrar:
+    if do_corpo and not guardadas.get("google"):
         try:
-            chaves.salvar(g.user_id, **migrar)
+            chaves.salvar(g.user_id, google=do_corpo)
         except Exception as e:                               # pragma: no cover
             app.logger.warning("Não deu para guardar a chave migrada: %s", e)
 
-    google = (guardadas.get("google") or do_corpo_google
-              or os.environ.get("GOOGLE_API_KEY", ""))
-    deepseek = (guardadas.get("deepseek") or do_corpo_ds
-                or os.environ.get("DEEPSEEK_API_KEY", ""))
-    return google, deepseek
+    return guardadas.get("google") or do_corpo or os.environ.get("GOOGLE_API_KEY", "")
 
 
 @app.route("/api/user/keys", methods=["GET"])
@@ -2488,8 +2479,7 @@ def ler_chaves_do_usuario():
 @require_auth
 def gravar_chaves_do_usuario():
     """
-    Grava ou apaga. Só mexe no que vier: mandar `google` sozinho não encosta
-    na do DeepSeek, e mandar `google: ""` apaga a do Google.
+    Grava ou apaga: `google: ""` apaga a chave guardada.
     """
     data = request.get_json(silent=True) or {}
     novas = {nome: data[nome] for nome in chaves.CAMPOS
@@ -2560,85 +2550,18 @@ def rename_campaign(name):
 # Início de sessão
 # ---------------------------------------------------------------------------
 
-@app.route("/api/ollama/models")
-@require_auth
-def ollama_models():
-    import urllib.request, urllib.error
-    base = os.environ.get("OLLAMA_API_BASE", "http://localhost:11434")
-    try:
-        with urllib.request.urlopen(f"{base}/api/tags", timeout=3) as r:
-            data   = json.loads(r.read())
-            models = [m["name"] for m in data.get("models", [])]
-            return jsonify({"ok": True, "models": models})
-    except Exception as e:
-        return jsonify({"ok": False, "error": str(e), "models": []})
-
-
 # ---------------------------------------------------------------------------
 # Catálogo de modelos
 #
-# A lista do menu costumava ser fixa no HTML e envelhecia a cada modelo novo
-# que o Google lançava. Agora ela é montada a partir do que a CHAVE DO
-# USUÁRIO realmente enxerga (rota /api/gemini/models abaixo) — os IDs vêm da
-# própria API, então nunca ficam desatualizados nem são adivinhados.
-#
-# MODEL_LIMITS continua existindo para os limites de cota (RPM/RPD), que a
-# API de listagem NÃO informa. Modelo desconhecido cai em "default".
+# A lista do menu é montada a partir do que a CHAVE DO USUÁRIO enxerga, e
+# rpg/modelos.py separa o que narra do resto (voz, imagem, aposentados).
 # ---------------------------------------------------------------------------
-
-MODEL_LIMITS = {
-    # Família Gemini 4. Só o Hydrogen tem cota grátis (Carbon e Neon são
-    # pagos). O Google não publica o número na documentação, só na página de
-    # limites de cada projeto no AI Studio; 20/dia e 5/min são as leituras de
-    # terceiros de nov/dez de 2026. É o modelo da caixa "modelo melhor para
-    # criar o mundo" (MODELO_DO_MUNDO); para narrar, 20 pedidos rendem uns
-    # 6 turnos por dia.
-    "gemini-4-hydrogen":             {"rpd": 20,    "rpm": 5},
-
-    # Família Gemini 3.x
-    "gemini-3.1-flash-lite-preview": {"rpd": 500,   "rpm": 15},
-    "gemini-3-flash":                {"rpd": 20,    "rpm": 5},
-    "gemini-3.1-flash-tts":          {"rpd": 10,    "rpm": 3},
-
-    # Família Gemini 2.5
-    "gemini-2.5-flash":              {"rpd": 20,    "rpm": 5},
-    "gemini-2.5-flash-lite":         {"rpd": 20,    "rpm": 10},
-
-    # Família Gemma (IDs técnicos com -it)
-    "gemma-3-27b-it":                {"rpd": 14400, "rpm": 30},
-    "gemma-4-26b-it":                {"rpd": 14400, "rpm": 30},
-    "gemma-4-31b-it":                {"rpd": 14400, "rpm": 30},
-
-    "default":                       {"rpd": 500,   "rpm": 15}
-}
-
-# Modelos que existem na API mas não servem para narrar uma campanha:
-# geradores de imagem/vídeo/áudio, embeddings e sessões ao vivo. Filtrar aqui
-# evita encher o menu de opções que quebrariam no primeiro turno.
-_MODELOS_IGNORADOS = (
-    "embedding", "aqa", "imagen", "image", "veo", "lyria",
-    "computer-use", "robotics", "live", "learnlm",
-)
-
-
-def _familia_do_modelo(model_id: str) -> str:
-    """Rótulo do optgroup no menu, a partir do ID do modelo."""
-    if model_id.startswith("gemma"):
-        return "Google Gemma"
-    if model_id.startswith("gemini-4"):
-        return "Google Gemini 4"
-    if model_id.startswith("gemini-3"):
-        return "Google Gemini 3.x"
-    if model_id.startswith("gemini-2"):
-        return "Google Gemini 2.x"
-    return "Outros modelos Google"
-
 
 @app.route("/api/gemini/models", methods=["POST"])
 @require_auth
 def gemini_models():
     """
-    Lista os modelos de texto que a chave Google do usuário enxerga.
+    Lista os modelos que narram, entre os que a chave Google do usuário enxerga.
 
     A chave chega no CORPO (nunca na URL) e é repassada ao Google no cabeçalho
     x-goog-api-key — assim ela não aparece em log de acesso nem no histórico.
@@ -2655,11 +2578,11 @@ def gemini_models():
         return limited
 
     data = request.get_json(silent=True) or {}
-    api_key, _ = _chaves_do_usuario(data)
+    api_key = _chave_do_usuario(data)
     if not api_key:
         return jsonify({"ok": False, "error": "sem_chave", "models": []})
 
-    modelos, pagina, token = [], 0, ""
+    listados, pagina, token = [], 0, ""
     try:
         while pagina < 5:                       # teto de segurança na paginação
             url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200"
@@ -2669,21 +2592,7 @@ def gemini_models():
             with urllib.request.urlopen(req, timeout=8) as r:
                 corpo = json.loads(r.read())
 
-            for m in corpo.get("models", []):
-                if "generateContent" not in (m.get("supportedGenerationMethods") or []):
-                    continue
-                mid = (m.get("name") or "").replace("models/", "")
-                if not mid or any(t in mid for t in _MODELOS_IGNORADOS):
-                    continue
-                limites = MODEL_LIMITS.get(mid)
-                modelos.append({
-                    "id":      mid,
-                    "label":   m.get("displayName") or mid,
-                    "familia": _familia_do_modelo(mid),
-                    "rpm":     limites["rpm"] if limites else None,
-                    "rpd":     limites["rpd"] if limites else None,
-                })
-
+            listados += corpo.get("models", [])
             token = corpo.get("nextPageToken") or ""
             pagina += 1
             if not token:
@@ -2696,8 +2605,8 @@ def gemini_models():
         app.logger.warning("Falha ao listar modelos Gemini", exc_info=True)
         return jsonify({"ok": False, "error": "indisponivel", "models": []})
 
-    modelos.sort(key=lambda m: (m["familia"], m["label"]))
-    return jsonify({"ok": True, "models": modelos, "error": ""})
+    return jsonify({"ok": True, "models": modelos.para_o_menu(listados), "error": ""})
+
 
 @app.route("/api/session/start", methods=["POST"])
 @require_auth
@@ -2706,18 +2615,16 @@ def start_session():
 
     data          = request.json
     campaign_name = data.get("campaign")
-    model_id      = data.get("model", "gemini-2.5-flash")
+    model_id      = modelos.do_pedido(data.get("model"))
     campaign_type = data.get("campaign_type", "fantasia")
     story_mode    = data.get("story_mode", "ask")
     story_input   = data.get("story_input", "")
     genre         = data.get("genre", "")
 
-    # As chaves do usuário vêm do SERVIDOR (rpg/chaves.py), onde elas moram
-    # presas à conta. O corpo do pedido ainda é aceito para quem tem o JS
-    # antigo em cache, e nesse caso a chave é guardada de passagem.
-    google_key, deepseek_key = _chaves_do_usuario(data)
-    user_google_key   = google_key
-    user_deepseek_key = deepseek_key
+    # A chave do usuário vem do SERVIDOR (rpg/chaves.py), onde ela mora presa
+    # à conta. O corpo do pedido ainda é aceito para quem tem o JS antigo em
+    # cache, e nesse caso a chave é guardada de passagem.
+    google_key = _chave_do_usuario(data)
 
     # Vincula o contexto à campanha DESTE usuário (estado por sessão).
     memory.bind(user_id, campaign_name)
@@ -2735,30 +2642,10 @@ def start_session():
     campaign_type = memory.campaign.get("campaign_type", campaign_type)
     dnd_mode = bool(memory.campaign.get("dnd_mode", False))
 
-    if model_id.startswith("ollama:"):
-        from google.adk.models.lite_llm import LiteLlm
-        os.environ.setdefault("OLLAMA_API_BASE", "http://localhost:11434")
-        model       = LiteLlm(model=f"ollama_chat/{model_id[7:]}")
-        model_label = f"Ollama — {model_id[7:]}"
-        is_ollama   = True
-    elif model_id.startswith("deepseek:"):
-        from google.adk.models.lite_llm import LiteLlm
-        if not deepseek_key:
-            return jsonify({"error": "Chave de API do DeepSeek não configurada. Adicione-a nas configurações."}), 400
-        model_name  = model_id[9:]
-        model       = LiteLlm(
-            model=f"deepseek/{model_name}",
-            api_key=deepseek_key,
-        )
-        model_label = f"DeepSeek — {model_name}"
-        is_ollama   = False
-    else:
-        if not google_key:
-            return jsonify({"error": "Chave de API do Google não configurada. Adicione-a nas configurações."}), 400
-        os.environ["GOOGLE_API_KEY"] = google_key
-        model       = model_id
-        model_label = f"Gemini — {model_id}"
-        is_ollama   = False
+    if not google_key:
+        return jsonify({"error": "Chave de API do Google não configurada. Adicione-a nas configurações."}), 400
+    os.environ["GOOGLE_API_KEY"] = google_key
+    model_label = f"Gemini — {model_id}"
 
     _dbg("\n" + "▓" * 70)
     _dbg("[MENU] Iniciando sessão de jogo — montando o agente")
@@ -2768,7 +2655,7 @@ def start_session():
     _dbg(f"   • Modelo (LLM) ....... {model_label}")
     _dbg(f"   • Histórico salvo? ... {'sim — vai gerar recap' if has_history else 'não — campanha nova'}")
 
-    agent = create_agent(model, campaign_type, dnd_mode)
+    agent = create_agent(model_id, campaign_type, dnd_mode)
     runner, session_service = create_runner(agent)
     _n_tools = len(getattr(agent, "tools", []) or [])
     _dbg(f"   Agente '{getattr(agent, 'name', 'rpg_master_agent')}' criado "
@@ -2785,17 +2672,12 @@ def start_session():
 
     # A cota de tokens por minuto é da CHAVE de API (do projeto no Google),
     # então a janela do rpg/ritmo.py é por chave: um resumo dela, nunca ela.
-    if model_id.startswith("ollama:"):
-        cota = ""
-    else:
-        import hashlib as _h
-        segredo = deepseek_key if model_id.startswith("deepseek:") else google_key
-        cota = _h.sha256(f"{model_id}|{segredo}".encode()).hexdigest()[:16] if segredo else ""
+    import hashlib as _h
+    cota = _h.sha256(f"{model_id}|{google_key}".encode()).hexdigest()[:16]
 
     _sessions[user_id] = {
     "runner":          runner,
     "session_service": session_service,
-    "is_ollama":       is_ollama,
     "model_id":        model_id,
     "cota":            cota,
     "adk_user":        adk_user,
@@ -2860,7 +2742,7 @@ def start_session():
     _dbg_block(opening, title="CONTEXTO INJETADO NO AGENTE")
     _dbg("")
 
-    limits = MODEL_LIMITS.get(model_id, {"rpd": 500, "rpm": 15})
+    limits = modelos.MODEL_LIMITS.get(model_id) or modelos.MODEL_LIMITS["default"]
 
     return jsonify({
         "ok":                   True,
@@ -3140,7 +3022,6 @@ def chat():
         return jsonify({"error": "A missão terminou. Veja o resultado dela.", "fim": True}), 409
 
     runner    = sess["runner"]
-    is_ollama = sess["is_ollama"]
     model_id  = sess.get("model_id", "")
 
     texto     = request.json.get("message", "").strip()
@@ -3150,22 +3031,6 @@ def chat():
         return jsonify({"error": "Mensagem vazia"}), 400
 
     texto_agente = texto
-    if is_ollama or "gemma" in model_id.lower():
-        # Força o modelo a separar o pensamento da narrativa usando tags[cite: 10]
-        texto_agente = (
-            "<system>\n"
-            "INSTRUÇÃO CRÍTICA: Você DEVE separar seu planejamento da sua resposta final.\n"
-            "Use as tags <think> e </think> para todo o seu raciocínio lógico, lista de tarefas ou recapitulação interna (em inglês ou português).\n"
-            "Após fechar a tag </think>, escreva APENAS a narração imersiva da cena em Português do Brasil.\n"
-            "Exemplo de formato obrigatório:\n"
-            "<think>\n"
-            "The player is Dante. I need to describe the frost on the table...\n"
-            "</think>\n"
-            "Diante de você, a superfície de madeira da taverna começa a congelar...\n"
-            "</system>\n\n"
-            f"<user_input>\n{texto}\n</user_input>"
-        )
-        
     # O dado que o Mestre pediu: se o pedido dizia quem, o quê e a CD, o motor
     # faz a conta agora e o Mestre já recebe o resultado (rpg/dado.py).
     pedido_do_dado = sess.pop("pedido_do_dado", None)
@@ -3950,42 +3815,14 @@ def _mundo_pelo_modelo_melhor(api_key: str, prompt: str):
     return None, "o modelo melhor não respondeu"                    # pragma: no cover
 
 
-def _falta_chave(model: str, api_key: str, ds_key: str) -> str:
-    """O aviso da chave que falta para este modelo, ou ""."""
-    if model.startswith("deepseek:"):
-        return "" if ds_key else "Chave DeepSeek não encontrada. Salve-a nas configurações."
-    if model.startswith("ollama:") or api_key:
-        return ""
-    return "Chave Google API não encontrada. Salve-a nas configurações."
-
-
-def _texto_do_modelo(model: str, prompt: str, api_key: str, ds_key: str, prazo: int = 30) -> str:
+def _texto_do_modelo(model: str, prompt: str, api_key: str) -> str:
     """Um pedido avulso (sem ferramentas nem histórico) ao modelo escolhido."""
-    if model.startswith("deepseek:"):
-        import requests as _req
-        resp = _req.post(
-            "https://api.deepseek.com/chat/completions",
-            headers={"Authorization": f"Bearer {ds_key}", "Content-Type": "application/json"},
-            # 1500 cortava o JSON: locais, eventos e até 4 personagens
-            # passam disso, e no deepseek-reasoner o raciocínio conta no
-            # mesmo limite.
-            json={"model": model.replace("deepseek:", ""),
-                  "messages": [{"role": "user", "content": prompt}], "max_tokens": 8000},
-            timeout=prazo,
-        )
-        return resp.json()["choices"][0]["message"]["content"].strip()
-    if model.startswith("ollama:"):
-        import requests as _req
-        resp = _req.post(
-            "http://localhost:11434/api/generate",
-            json={"model": model.replace("ollama:", ""), "prompt": prompt, "stream": False},
-            timeout=max(60, prazo),
-        )
-        return resp.json().get("response", "").strip()
-    # Google Gemini — usa o modelo exato escolhido pelo usuário
     from google import genai as _genai
     client = _genai.Client(api_key=api_key)
     return (client.models.generate_content(model=model, contents=prompt).text or "").strip()
+
+
+SEM_CHAVE = "Chave Google API não encontrada. Salve-a nas configurações."
 
 
 @app.route("/api/campaigns/generate-lore", methods=["POST"])
@@ -3993,7 +3830,6 @@ def _texto_do_modelo(model: str, prompt: str, api_key: str, ds_key: str, prazo: 
 def generate_lore():
     """
     Gera resumo, cena, locais E personagens a partir de uma ideia básica.
-    Roteia para Google Gemini, DeepSeek ou Ollama conforme o prefixo do modelo.
     """
     # Rate limit por usuário — geração de lore aciona a LLM (custo alto).
     # 12 gerações / 15 min é folgado para uso legítimo e barra abuso.
@@ -4003,20 +3839,15 @@ def generate_lore():
 
     data            = request.get_json()
     user_prompt     = data.get("prompt", "").strip()
-    model           = data.get("model", "").strip()
+    model           = modelos.do_pedido(data.get("model"))
     campaign_type, is_dnd = memory.regras_e_genero(data.get("campaign_type"), data.get("dnd_mode"))
-    api_key, ds_key = _chaves_do_usuario(data)
+    api_key         = _chave_do_usuario(data)
 
     if not user_prompt:
         return jsonify({"error": "Prompt vazio."}), 400
 
-    is_deepseek = model.startswith("deepseek:")
-    is_ollama   = model.startswith("ollama:")
-
-    falta = _falta_chave(model, api_key, ds_key)
-    if falta:
-        return jsonify({"error": falta}), 400
-
+    if not api_key:
+        return jsonify({"error": SEM_CHAVE}), 400
 
     # Lista curada de slugs SRD (Open5e) — usada como enum mecânico de "raca"
     # para NPCs/inimigos. O nome do personagem ("name") continua livre em
@@ -4199,24 +4030,20 @@ def generate_lore():
     # mundo sai pelo modelo escolhido, como sempre, e o jogador fica sabendo.
     aviso = None
     if data.get("modelo_melhor"):
-        if api_key:
-            _dbg(f"\n[MENU/LORE] Gerando mundo com o modelo melhor ({MODELO_DO_MUNDO})")
-            lore, motivo = _mundo_pelo_modelo_melhor(api_key, full_prompt)
-            if lore is not None:
-                return jsonify({"ok": True, "lore": lore, "modelo_usado": MODELO_DO_MUNDO})
-            aviso = f"Nota: {motivo}; o mundo foi criado com o modelo de sempre."
-        else:
-            aviso = "Nota: o modelo melhor precisa da chave do Google; o mundo foi criado com o modelo escolhido."
+        _dbg(f"\n[MENU/LORE] Gerando mundo com o modelo melhor ({MODELO_DO_MUNDO})")
+        lore, motivo = _mundo_pelo_modelo_melhor(api_key, full_prompt)
+        if lore is not None:
+            return jsonify({"ok": True, "lore": lore, "modelo_usado": MODELO_DO_MUNDO})
+        aviso = f"Nota: {motivo}; o mundo foi criado com o modelo de sempre."
 
-    _route = "DeepSeek" if is_deepseek else ("Ollama" if is_ollama else "Gemini")
     _dbg("\n" + "=" * 70)
-    _dbg(f"[MENU/LORE] Gerando mundo da campanha via {_route} ({model})")
+    _dbg(f"[MENU/LORE] Gerando mundo da campanha ({model})")
     _dbg(f"   • Tipo: {campaign_type}  |  Ideia do jogador: {_short(user_prompt, 200)}")
     _dbg("=" * 70 + "\n")
 
     raw = ""
     try:
-        raw = _texto_do_modelo(model, full_prompt, api_key, ds_key)
+        raw = _texto_do_modelo(model, full_prompt, api_key)
         lore = _extrair_json_da_ia(raw)
         resposta = {"ok": True, "lore": lore, "modelo_usado": model}
         if aviso:
@@ -4255,12 +4082,13 @@ def _json_da_ia(prompt: str, data: dict, escopo: str, maximo: int, aproveitar):
     if limited:
         return None, limited
     model = (data.get("model") or _sessions.get(g.user_id, {}).get("model_id") or "").strip()
-    api_key, ds_key = _chaves_do_usuario(data)
-    falta = _falta_chave(model, api_key, ds_key) if model else "Escolha quem narra nos Ajustes do Mestre."
+    api_key = _chave_do_usuario(data)
+    falta = "" if model and api_key else SEM_CHAVE if model else "Escolha quem narra nos Ajustes do Mestre."
     if falta:
         return None, (jsonify({"error": falta, "falta_chave": True}), 400)
+    model = modelos.do_pedido(model)
     try:
-        return aproveitar(_extrair_json_da_ia(_texto_do_modelo(model, prompt, api_key, ds_key, prazo=90))), None
+        return aproveitar(_extrair_json_da_ia(_texto_do_modelo(model, prompt, api_key))), None
     except ValueError as e:
         return None, (jsonify({"error": str(e).replace("o mundo", "a missão")}), 502)
     except Exception as e:

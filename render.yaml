@@ -5,7 +5,7 @@ services:
     buildCommand: pip install -r requirements.txt
     # --preload: importa o app no master ANTES de abrir a porta. Sem isso, a
     # porta abre na hora mas o worker ainda está importando a stack pesada
-    # (google-adk, litellm, etc.) — o Render sonda, não obtém resposta e mata
+    # (google-adk, etc.) — o Render sonda, não obtém resposta e mata
     # o deploy ("Port scan timeout"). Com --preload, porta aberta = app pronto.
     startCommand: gunicorn server:app --worker-class gthread --threads 4 --timeout 120 --preload --bind 0.0.0.0:$PORT
     envVars:
@@ -17,7 +17,5 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_KEY
         sync: false
-      - key: DEEPSEEK_API_KEY
-        sync: false          # definida no painel do Render
       - key: PYTHON_VERSION
         value: "3.11"

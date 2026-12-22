@@ -63,9 +63,9 @@ _LIMITE_GRATUITO_PADRAO = 250_000
 
 
 def limite_padrao(model_id: str) -> Optional[int]:
-    """O limite de partida para o modelo; None quando não é Gemini (Ollama, DeepSeek)."""
+    """O limite de partida para o modelo; None sem modelo."""
     m = (model_id or "").lower()
-    if not m or m.startswith(("ollama:", "deepseek:")):
+    if not m:
         return None
     for chave, limite in _LIMITE_GRATUITO.items():
         if chave in m:

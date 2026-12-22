@@ -218,7 +218,7 @@ def test_modelo_que_cai_depois_de_rolar_iniciativa_nao_recebe_a_fala_de_novo(cam
             yield _Evento(types.Part(text="Os goblins avançam."), final=True)
 
     server.get_loop()
-    server._sessions["u-retomada"] = {"runner": _Runner(), "is_ollama": False, "model_id": "x",
+    server._sessions["u-retomada"] = {"runner": _Runner(), "model_id": "x",
                                       "adk_user": "u-retomada", "adk_session": "s"}
     try:
         with server.app.test_request_context("/api/chat", method="POST",

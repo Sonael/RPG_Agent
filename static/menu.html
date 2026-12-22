@@ -95,29 +95,20 @@
           <!-- O <select> guarda a escolha e recebe a lista que vem do Google
                (loadGeminiModels); quem aparece são os cartões abaixo. -->
           <select id="model-select" class="hidden" aria-hidden="true" tabindex="-1" onchange="onModelChange()">
-                <optgroup label="Google Gemini 3.x">
-                  <option value="gemini-3.1-flash-lite-preview">★ Gemini 3.1 Flash-Lite — 15 RPM / 500 RPD</option>
-                  <option value="gemini-3-flash">Gemini 3 Flash — 5 RPM / 20 RPD</option>
-                  <option value="gemini-3.1-flash-tts">Gemini 3.1 Flash TTS — 3 RPM / 10 RPD</option>
+                <optgroup label="Google Gemini 4">
+                  <option value="gemini-4-hydrogen">Gemini 4 Hydrogen — 5 RPM / 20 RPD</option>
                 </optgroup>
-                <optgroup label="Google Gemini 2.5">
-                  <option value="gemini-2.5-flash">Gemini 2.5 Flash — 5 RPM / 20 RPD</option>
-                  <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite — 10 RPM / 20 RPD</option>
-                </optgroup>
-                <optgroup label="Google Gemma (Alta Performance)">
-                  <option value="gemma-4-26b-it">Gemma 4 26B — 30 RPM / 14.4K RPD</option>
-                  <option value="gemma-4-31b-it">Gemma 4 31B — 30 RPM / 14.4K RPD</option>
-                </optgroup>
-                <optgroup label="DeepSeek (API)">
-                  <option value="deepseek:deepseek-chat">DeepSeek V3.1 671B</option>
-                  <option value="deepseek:deepseek-reasoner">DeepSeek R1 671B</option>
+                <optgroup label="Google Gemini 3">
+                  <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+                  <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
+                  <option value="gemini-3.5-flash-lite">★ Gemini 3.5 Flash-Lite</option>
+                  <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite — 15 RPM / 500 RPD</option>
                 </optgroup>
               </select>
           <div id="modelos" class="tb-modelos" role="radiogroup" aria-label="Quem narra"></div>
-          <div id="ollama-status" class="campo-status"></div>
         </div>
         <div class="tb-coluna">
-          <span class="tb-rotulo">As chaves</span>
+          <span class="tb-rotulo">A chave</span>
           <div class="tb-chave">
             <div class="tb-chave-topo">
               <label for="google-api-key-input">Google AI Studio</label>
@@ -144,34 +135,6 @@
                  href="https://aistudio.google.com/apikey">Criar uma chave no site</a>
               <button type="button" id="apagar-google" class="btn-apagar-chave hidden"
                       onclick="apagarChave('google')">Apagar a chave</button>
-            </div>
-          </div>
-          <div class="tb-chave">
-            <div class="tb-chave-topo">
-              <label for="deepseek-api-key-input">DeepSeek</label>
-              <span id="selo-deepseek" class="tb-selo nao">sem chave</span>
-            </div>
-            <span class="tb-entrada-texto com-olho">
-              <input id="deepseek-api-key-input" type="password" autocomplete="off" placeholder="sk-..." oninput="onApiKeyChange()">
-              <button type="button" class="btn-olho" aria-controls="deepseek-api-key-input"
-                      aria-pressed="false" aria-label="Mostrar a chave: DeepSeek"
-                      title="Mostrar a chave" onclick="alternarChaveVisivel(this)">
-                <svg class="icone-olho" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                </svg>
-                <svg class="icone-olho-off" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
-                  <line x1="1" y1="1" x2="23" y2="23"/>
-                </svg>
-              </button>
-            </span>
-            <div class="tb-chave-pe">
-              <a class="link-criar-chave" target="_blank" rel="noopener noreferrer"
-                 href="https://platform.deepseek.com/api_keys">Criar uma chave no site</a>
-              <button type="button" id="apagar-deepseek" class="btn-apagar-chave hidden"
-                      onclick="apagarChave('deepseek')">Apagar a chave</button>
             </div>
           </div>
           <div id="apikeys-status" class="campo-status" role="status"></div>
@@ -522,7 +485,7 @@
   <script src="/static/js/mesa.js?v=1"></script>
   <script src="/static/js/oficina.js?v=1"></script>
   <script src="/static/js/animacoes.js?v=1"></script>
-  <script src="/static/js/menu.js?v=101"></script>
+  <script src="/static/js/menu.js?v=102"></script>
   <script src="/static/js/rapida.js?v=1"></script>
   <script>
     // Voltou pelo botão do navegador: a página pode vir congelada do cache,
@@ -536,11 +499,10 @@
 
     // Keys e Interceção
     const GOOGLE_KEY_STORAGE = 'rpg_google_api_key';
-    const DEEPSEEK_KEY_STORAGE = 'rpg_deepseek_api_key';
 
     // A chave mora no SERVIDOR, presa à conta (rpg/chaves.py). O navegador
     // nunca a recebe de volta: daqui só se sabe SE existe e o fim dela.
-    window._chavesDefinidas = { google: false, deepseek: false };
+    window._chavesDefinidas = { google: false };
 
     function _pintarStatusDaChave(nome, info) {
       const campo = document.getElementById(`${nome}-api-key-input`);
@@ -551,7 +513,7 @@
       // ("…cole outra para troca"), que é pior do que não explicar nada.
       campo.placeholder = tem
         ? `Guardada (final ${info.fim})`
-        : (nome === 'google' ? 'AIza...' : 'sk-...');
+        : 'AIza...';
       campo.title = tem
         ? 'A chave está guardada na sua conta. Cole outra para trocar.'
         : '';
@@ -572,9 +534,9 @@
       const antigas = {};
       try {
         const g = localStorage.getItem(GOOGLE_KEY_STORAGE);
-        const d = localStorage.getItem(DEEPSEEK_KEY_STORAGE);
         if (g) antigas.google = g;
-        if (d) antigas.deepseek = d;
+        // O jogo não usa mais o DeepSeek: a chave dele não fica esquecida aqui.
+        localStorage.removeItem('rpg_deepseek_api_key');
       } catch (_) {}
       if (Object.keys(antigas).length) {
         try {
@@ -586,7 +548,6 @@
           // Só apaga daqui depois de o servidor confirmar que guardou.
           if ((await r.json()).ok) {
             localStorage.removeItem(GOOGLE_KEY_STORAGE);
-            localStorage.removeItem(DEEPSEEK_KEY_STORAGE);
           }
         } catch (_) {}
       }
@@ -597,10 +558,8 @@
         if (!d.ok) return;
         window._chavesDefinidas = {
           google: !!(d.chaves.google && d.chaves.google.definida),
-          deepseek: !!(d.chaves.deepseek && d.chaves.deepseek.definida),
         };
         _pintarStatusDaChave('google', d.chaves.google);
-        _pintarStatusDaChave('deepseek', d.chaves.deepseek);
         window._chavesConhecidas = true;
         atualizarMestre();
       } catch (_) {}
@@ -634,13 +593,11 @@
     async function salvarChavesNoServidor() {
       clearTimeout(_gravandoChave);
       const gk = document.getElementById('google-api-key-input').value.trim();
-      const dk = document.getElementById('deepseek-api-key-input').value.trim();
       // Campo vazio quer dizer "não mexa": a chave guardada continua lá, e é
       // por isso que ele nasce vazio mesmo com chave definida. Para APAGAR
       // existe o botão, que manda a string vazia de propósito.
       const novas = {};
       if (gk) novas.google = gk;
-      if (dk) novas.deepseek = dk;
       if (!Object.keys(novas).length) return;
 
       const status = document.getElementById('apikeys-status');
@@ -662,10 +619,8 @@
         }
         window._chavesDefinidas = {
           google: !!(d.chaves.google && d.chaves.google.definida),
-          deepseek: !!(d.chaves.deepseek && d.chaves.deepseek.definida),
         };
         _pintarStatusDaChave('google', d.chaves.google);
-        _pintarStatusDaChave('deepseek', d.chaves.deepseek);
         window._chavesConhecidas = true;
         atualizarMestre();
         if (status) {
@@ -703,7 +658,7 @@
     // com quem ainda a chama, devolvendo vazio: quem entrega a chave agora é o
     // servidor, que a lê da conta de quem está logado.
     window.getApiKeys = function () {
-      return { google_api_key: '', deepseek_api_key: '' };
+      return { google_api_key: '' };
     };
 
     // Aqui existia um remendo que reescrevia TODO `window.fetch` para enfiar

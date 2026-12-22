@@ -14,7 +14,7 @@ O que estes testes prendem:
   • a chave inteira NÃO volta para o cliente — é o ponto da mudança;
   • ela é gravada cifrada, e não em claro;
   • cada usuário lê a sua, e só a sua;
-  • gravar uma não encosta na outra, e string vazia apaga;
+  • string vazia apaga, e o que não vier fica como está;
   • sem a tabela, nada quebra: o caminho antigo continua atendendo;
   • segredo trocado devolve vazio em vez de mandar lixo para a API.
 """
@@ -141,15 +141,16 @@ def test_cada_um_le_a_sua(banco):
 
 
 def test_quem_nao_tem_chave_recebe_vazio(banco):
-    assert chaves.ler(OUTRO) == {"google": "", "deepseek": ""}
+    assert chaves.ler(OUTRO) == {"google": ""}
 
 
-def test_gravar_uma_nao_encosta_na_outra(banco):
-    chaves.salvar(UM, google="a-do-google", deepseek="a-da-deepseek")
-    chaves.salvar(UM, google="google-nova")
-    guardadas = chaves.ler(UM)
-    assert guardadas["google"] == "google-nova"
-    assert guardadas["deepseek"] == "a-da-deepseek"
+def test_a_chave_do_deepseek_nao_e_mais_lida_nem_gravada(banco):
+    """O jogo só usa o Gemini. Um banco antigo ainda tem a coluna, e ela sobra."""
+    banco.append({"user_id": UM, "google_api_key": None, "deepseek_api_key": "sk-antiga"})
+    assert chaves.ler(UM) == {"google": ""}
+    chaves.salvar(UM, google="a-do-google", deepseek="outra")
+    assert chaves.ler(UM) == {"google": "a-do-google"}
+    assert all(linha.get("deepseek_api_key") in (None, "sk-antiga") for linha in banco)
 
 
 def test_string_vazia_apaga(banco):
@@ -158,14 +159,14 @@ def test_string_vazia_apaga(banco):
     assert chaves.ler(UM)["google"] == ""
 
 
-def test_apagar_leva_as_duas(banco):
-    chaves.salvar(UM, google="g", deepseek="d")
+def test_apagar_leva_a_chave(banco):
+    chaves.salvar(UM, google="g")
     chaves.apagar(UM)
-    assert chaves.ler(UM) == {"google": "", "deepseek": ""}
+    assert chaves.ler(UM) == {"google": ""}
 
 
 def test_sem_user_id_nao_grava_nem_le(banco):
-    assert chaves.ler("") == {"google": "", "deepseek": ""}
+    assert chaves.ler("") == {"google": ""}
     assert chaves.salvar("", google="x") is False
 
 
@@ -182,8 +183,7 @@ def test_a_chave_nao_fica_em_claro_no_banco(banco):
 
 def test_valor_gravado_antes_da_cifra_continua_legivel(banco):
     """Ninguém fica trancado para fora por uma mudança de formato."""
-    banco.append({"user_id": UM, "google_api_key": "chave-antiga-em-claro",
-                  "deepseek_api_key": None})
+    banco.append({"user_id": UM, "google_api_key": "chave-antiga-em-claro"})
     assert chaves.ler(UM)["google"] == "chave-antiga-em-claro"
 
 
@@ -213,7 +213,7 @@ def test_o_resumo_nao_entrega_a_chave(banco):
 
 
 def test_o_resumo_de_quem_nao_tem(banco):
-    assert chaves.resumo(UM)["deepseek"] == {"definida": False, "fim": ""}
+    assert chaves.resumo(UM) == {"google": {"definida": False, "fim": ""}}
 
 
 # ---------------------------------------------------------------------------
@@ -221,7 +221,7 @@ def test_o_resumo_de_quem_nao_tem(banco):
 # ---------------------------------------------------------------------------
 
 def test_sem_a_tabela_ler_devolve_vazio(banco_sem_tabela):
-    assert chaves.ler(UM) == {"google": "", "deepseek": ""}
+    assert chaves.ler(UM) == {"google": ""}
 
 
 def test_sem_a_tabela_gravar_avisa_que_nao_deu(banco_sem_tabela):
@@ -276,7 +276,7 @@ def test_os_tres_consumidores_passam_pelo_mesmo_lugar():
     for rota in (server.gemini_models, server.start_session,
                  server.generate_lore):
         fonte = inspect.getsource(rota)
-        assert "_chaves_do_usuario" in fonte, rota.__name__
+        assert "_chave_do_usuario" in fonte, rota.__name__
         assert 'data.get("google_api_key"' not in fonte, rota.__name__
 
 
@@ -320,15 +320,13 @@ def test_o_menu_leva_a_onde_se_cria_a_chave():
     """Sem o link, quem nunca gerou uma chave não tem por onde começar."""
     html = (RAIZ / "static" / "menu.html").read_text(encoding="utf-8")
     assert "aistudio.google.com/apikey" in html
-    assert "platform.deepseek.com/api_keys" in html
     # Aba nova e sem carona no referrer.
-    assert html.count('rel="noopener noreferrer"') >= 2
+    assert html.count('rel="noopener noreferrer"') >= 1
 
 
 def test_o_apagar_so_aparece_quando_ha_o_que_apagar():
     html = (RAIZ / "static" / "menu.html").read_text(encoding="utf-8")
     # Nasce escondido...
     assert 'id="apagar-google" class="btn-apagar-chave hidden"' in html
-    assert 'id="apagar-deepseek" class="btn-apagar-chave hidden"' in html
     # ...e quem o mostra é o estado vindo do servidor.
     assert "classList.toggle('hidden', !tem)" in html

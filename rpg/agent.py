@@ -1431,7 +1431,7 @@ def create_agent(model, campaign_type: str = "fantasia", dnd_mode: bool | None =
     para instrução estática caso a versão do ADK não aceite provider.
 
     Args:
-        model:         String do modelo Gemini ou instância LiteLlm.
+        model:         ID do modelo Gemini (ou um BaseLlm, nos testes).
         campaign_type: Gênero da campanha (fantasia, dark_fantasy, romance...).
                        "dnd", de campanha antiga, vira fantasia com regras.
         dnd_mode:      Regras de D&D ligadas. None: o que a campanha já diz.

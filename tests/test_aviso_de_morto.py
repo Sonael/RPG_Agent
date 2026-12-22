@@ -173,7 +173,7 @@ def _turno(monkeypatch, texto, nyx="morta", durante=None, julgados=None):
 
     monkeypatch.setattr(server, "_verify_agent_response", verificar)
     server.get_loop()
-    server._sessions["u-aviso-morto"] = {"runner": _Runner(), "is_ollama": False,
+    server._sessions["u-aviso-morto"] = {"runner": _Runner(),
                                          "model_id": "x", "adk_user": "u-aviso-morto",
                                          "adk_session": "s"}
     try:

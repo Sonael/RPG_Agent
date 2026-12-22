@@ -117,20 +117,24 @@ abre o loop **percepção → deliberação → ação → verificação** em de
 Selecionados no menu (a chave de API é do jogador, guardada cifrada na conta
 dele, `rpg/chaves.py`):
 
-- **Google Gemini**, a lista vem da conta do jogador (a mesma chamada que
-  lista os modelos no Google), agrupada por família: Gemini 4 (Hydrogen,
-  Carbon, Neon), 3.x e 2.x. A cota grátis de cada um vem de `MODEL_LIMITS`, no
-  `server.py`, porque a API de listagem não informa; o Gemini 4 Hydrogen tem
-  uns 20 pedidos por dia (uns 6 turnos), e Carbon e Neon, sem cota grátis,
-  aparecem sem número em vez de um palpite. `scripts/listar_modelos.py` lista
-  os modelos da sua chave ao lado da tabela, para conferi-la quando o Google
-  lança ou desliga um modelo (a chave é pedida sem aparecer na tela). Sem
-  modelo escolhido, o padrão é o `gemini-3.5-flash-lite` (o `gemini-2.0-flash`
-  foi desligado em junho de 2026).
-- **Google Gemma**, `gemma-3-27b-it`, `gemma-4-26b-it`, `gemma-4-31b-it`.
-- **DeepSeek**, `deepseek-chat`, `deepseek-reasoner` (via `LiteLlm`).
-- **Ollama**, qualquer modelo local com tool calling (qwen2.5, llama3.2,
-  mistral, …). Conecta em `OLLAMA_API_BASE` (default `http://localhost:11434`).
+- **Só modelos Gemini de texto.** A lista vem da conta do jogador (a mesma
+  chamada que lista os modelos no Google) e passa por `rpg/modelos.py`: entra o
+  que tem a forma `gemini-<versão>-<nome>`, e ficam fora voz, imagem,
+  transcrição, decisão, robótica, apelidos ("latest"), cópias datadas e os
+  aposentados. Um modelo de texto novo aparece sozinho, sem mexer no código.
+- **Em ordem,** do mais novo para o mais antigo, em grupos por geração.
+- **A cota grátis** vem de `MODEL_LIMITS`, no mesmo arquivo, porque a API de
+  listagem não informa. Quem não está na tabela aparece sem número, em vez de
+  um palpite. O Gemini 4 Hydrogen tem uns 20 pedidos por dia (uns 6 turnos).
+- **Os que só funcionam pagando** (`SO_PAGOS`: Carbon, Neon e o 3.1 Pro) vêm
+  com o aviso "só com plano pago no Google".
+- **O padrão** é o `gemini-3.5-flash-lite`.
+- **Quem tinha escolhido um modelo que saiu** cai no substituto que o Google
+  indica (`APOSENTADOS`) ou no padrão, em vez de num erro no meio do turno.
 
-Para Ollama/Gemma, o sistema injeta automaticamente um wrapper
-`<think>…</think>` que separa raciocínio interno de narrativa final.
+`scripts/listar_modelos.py` lista tudo o que a sua chave enxerga e diz o que
+aparece no menu (a chave é pedida sem aparecer na tela). É o jeito de conferir
+as tabelas quando o Google lança, cobra ou desliga um modelo.
+
+O jogo já aceitou DeepSeek, Gemma e modelos locais pelo Ollama. Saíram em
+dezembro de 2026, para manter um caminho só, testado.

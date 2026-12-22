@@ -65,8 +65,7 @@ def menu(app_no_ar):
         def responder_chaves(rota):
             rota.fulfill(status=200, content_type="application/json",
                          body=json.dumps({"ok": True, "chaves": {
-                             "google": {"definida": True, "fim": "6ivg"},
-                             "deepseek": {"definida": False, "fim": ""}}}))
+                             "google": {"definida": True, "fim": "6ivg"}}}))
 
         ctx.route("**/api/user/keys", responder_chaves)
 
@@ -123,6 +122,6 @@ def test_o_arranque_delega_o_pedido_a_quem_sabe_da_chave():
     assert "loadGeminiModels()" in html, (
         "loadApiKeys precisa disparar a lista depois de saber da chave"
     )
-    i_resumo = html.index("_pintarStatusDaChave('deepseek'")
+    i_resumo = html.index("_pintarStatusDaChave('google', d.chaves.google")
     i_lista = html.index("if (typeof loadGeminiModels === 'function') loadGeminiModels();")
     assert i_resumo < i_lista, "a lista foi pedida antes de o estado ser aplicado"

@@ -187,17 +187,20 @@ def test_a_preferencia_do_aparelho_sobrevive(pagina):
 def test_sem_chave_guardada_o_apagar_nao_aparece(pagina):
     """
     O botão nasce escondido e só o estado vindo do servidor o acende. Na
-    bancada ninguém tem chave guardada, então ele fica escondido nos dois
-    campos — que é o que se via de errado na tela: um "apagar" oferecido para
-    a DeepSeek, que não tinha chave nenhuma.
+    bancada ninguém tem chave guardada, então ele fica escondido.
     """
     pg, _ = pagina
     pg.goto(pg.url.replace("/login.html", "/menu.html"), wait_until="networkidle")
-    for nome in ("google", "deepseek"):
-        escondido = pg.evaluate(
-            f"() => document.getElementById('apagar-{nome}')"
-            f"?.classList.contains('hidden')")
-        assert escondido is True, nome
+    escondido = pg.evaluate("() => document.getElementById('apagar-google')?.classList.contains('hidden')")
+    assert escondido is True
+
+
+def test_a_chave_antiga_do_deepseek_sai_do_navegador(pagina):
+    """O jogo não a usa mais, e chave esquecida no localStorage é chave exposta."""
+    pg, _ = pagina
+    pg.evaluate("() => localStorage.setItem('rpg_deepseek_api_key', 'sk-antiga')")
+    pg.goto(pg.url.replace("/login.html", "/menu.html"), wait_until="networkidle")
+    assert pg.evaluate("() => localStorage.getItem('rpg_deepseek_api_key')") is None
 
 
 def test_o_botao_apagar_tem_estilo_proprio(pagina):

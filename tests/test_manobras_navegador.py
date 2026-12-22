@@ -100,9 +100,17 @@ def test_derrubar_pede_alvo_e_gasta_a_acao(abrir):
     pg.click("#cbt-targets [data-manobra='shove:derrubar']")
     pg.wait_for_selector("#cbt-targets .cbt-tgt-title:has-text('Derrubar')")
     pg.click("#cbt-targets button:has-text('Victoria')")
+    # O fim da jogada: a Ação gasta trava o Atacar, e o resto voltou a atender.
+    # (Durante o pedido, tudo fica travado; esperar só isso passava por acaso.)
     pg.wait_for_function(
-        "() => [...document.querySelectorAll('#cbt-buttons button')]"
-        ".some(b => b.textContent.trim() === 'Manobras' && b.disabled)", timeout=8000)
+        "() => { const b = n => [...document.querySelectorAll('#cbt-buttons button')]"
+        ".find(x => x.textContent.trim().startsWith(n));"
+        " return b('Atacar').disabled && !b('Manobras').disabled; }", timeout=8000)
+    assert "Victoria" in pg.inner_text("#cbt-log").splitlines()[-1]
+    # Manobras segue aberta para o que não gasta a Ação; o Derrubar saiu dela.
+    pg.click("#cbt-buttons button:has-text('Manobras')")
+    assert pg.locator("#cbt-targets [data-manobra='flee']").count() == 1
+    assert pg.locator("#cbt-targets [data-manobra='shove:derrubar']").count() == 0
     assert not erros, erros[:3]
 
 

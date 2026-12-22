@@ -461,7 +461,7 @@ def test_o_chat_avisa_a_tela_da_etapa_e_do_fim(jogo, monkeypatch):
 
     monkeypatch.setattr(server, "_verify_agent_response", lambda *a, **k: [])
     server.get_loop()
-    server._sessions[cap.USER_ID] = {"runner": _Runner(), "is_ollama": False, "model_id": "x",
+    server._sessions[cap.USER_ID] = {"runner": _Runner(), "model_id": "x",
                                      "adk_user": "u", "adk_session": "s"}
     try:
         eventos = []
@@ -506,7 +506,7 @@ def test_marca_adiantada_some_do_turno_e_da_tela(jogo, monkeypatch):
 
     monkeypatch.setattr(decisao, "_perguntar", lambda texto, chave, perguntas, prazo: {k: 0.0 for k in perguntas})
     server.get_loop()
-    server._sessions[cap.USER_ID] = {"runner": _Runner(), "is_ollama": False, "model_id": "x", "adk_user": "u",
+    server._sessions[cap.USER_ID] = {"runner": _Runner(), "model_id": "x", "adk_user": "u",
                                      "adk_session": "s", "chave_google": "chave-de-teste"}
     try:
         corpo = jogo.post("/api/chat", message="vamos ao cais", registrar=True).get_data(as_text=True)
@@ -520,7 +520,7 @@ def test_marca_adiantada_some_do_turno_e_da_tela(jogo, monkeypatch):
 
 
 def test_sessao_de_missao_terminada_nao_manda_abertura(jogo, monkeypatch):
-    monkeypatch.setattr(jogo.server, "_chaves_do_usuario", lambda data=None: ("chave-de-teste", ""))
+    monkeypatch.setattr(jogo.server, "_chave_do_usuario", lambda data=None: "chave-de-teste")
     nome = jogo.comecar()
     d = jogo.post("/api/session/start", campaign=nome, model="gemini-3-flash").get_json()
     assert d["opening"] and d["model_id"] == "gemini-3-flash" and d["rapida"]["fim"] == ""
@@ -568,7 +568,7 @@ def test_depois_do_fim_o_chat_nao_chama_o_mestre(jogo):
     jogo.comecar()
     _vencer(jogo)
     import capturar_telas as cap
-    jogo.server._sessions[cap.USER_ID] = {"runner": None, "is_ollama": False}
+    jogo.server._sessions[cap.USER_ID] = {"runner": None}
     try:
         r = jogo.post("/api/chat", message="E agora?")
         assert r.status_code == 409 and r.get_json()["fim"]

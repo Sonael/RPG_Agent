@@ -13,33 +13,25 @@ O QUE A API RESPONDE E O QUE NÃO RESPONDE
 A listagem do Gemini (models.list) traz o ID, o nome, os métodos e os limites
 de tokens de cada modelo. Ela NÃO traz pedidos por dia nem por minuto: essa
 informação não existe na API. Por isso o jogo guarda os números numa tabela
-própria (MODEL_LIMITS, em server.py), e um modelo que não está nela cai no
-"default". A coluna "fonte" mostra de onde veio cada número.
+própria (MODEL_LIMITS, em rpg/modelos.py), e um modelo que não está nela cai no
+"default". A coluna "fonte" mostra de onde veio cada número, e a coluna "menu",
+se ele aparece no jogo.
 """
 
 from __future__ import annotations
 
-import ast
 import getpass
+import sys
 from pathlib import Path
 
 from google import genai
 
-SERVER = Path(__file__).resolve().parent.parent / "server.py"
-
-
-def _constante(nome: str):
-    """Lê uma constante literal de server.py sem importar o servidor."""
-    arvore = ast.parse(SERVER.read_text(encoding="utf-8"))
-    for no in arvore.body:
-        if isinstance(no, ast.Assign) and any(getattr(a, "id", None) == nome for a in no.targets):
-            return ast.literal_eval(no.value)
-    raise KeyError(nome)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from rpg import modelos                                      # noqa: E402
 
 
 def main() -> None:
-    limites = _constante("MODEL_LIMITS")
-    ignorados = _constante("_MODELOS_IGNORADOS")
+    limites = modelos.MODEL_LIMITS
 
     chave = getpass.getpass("Chave do Google (não aparece na tela): ").strip()
     if not chave:
@@ -53,7 +45,7 @@ def main() -> None:
         if "generateContent" not in metodos:
             continue
         mid = m.name.removeprefix("models/")
-        no_menu = not any(p in mid.lower() for p in ignorados)
+        no_menu = modelos.narra(mid)
         if mid in limites:
             cota, fonte = limites[mid], "tabela do jogo"
         else:

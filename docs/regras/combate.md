@@ -424,7 +424,7 @@ janela, e cada tentativa gastava o prompt inteiro de novo.
   resumo dela). Antes de uma chamada que passaria de 90% do limite, o Mestre
   espera o necessário e a tela diz "Aguardando o limite de tokens por
   minuto do modelo". O número de cada chamada é corrigido pelo que o
-  provedor informa (`after_model_callback`). Ollama não tem janela.
+  provedor informa (`after_model_callback`).
 - **Erro 429**: espera o que o Gemini pede (`retryDelay`, "retry in 23s")
   em vez de 2 segundos; aprende o limite que o erro informa ("limit:
   250000"), o que vale também para o plano pago; e a cota **diária** para na

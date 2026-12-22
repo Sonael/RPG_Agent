@@ -63,7 +63,7 @@ def abrir(app_no_ar):
     pw = sync_playwright().start()
     nav = pw.chromium.launch()
 
-    def _abrir(caminho="/menu.html", campanhas=DUAS, chave=True, tela=(1440, 900), status=200):
+    def _abrir(caminho="/menu.html", campanhas=DUAS, chave=True, tela=(1440, 900), status=200, modelos=None):
         ctx = nav.new_context(viewport={"width": tela[0], "height": tela[1]})
         if caminho != "/login.html":
             ctx.add_init_script(cap._script_de_semente(nome, "pergaminho", cap.HISTORICO))
@@ -82,8 +82,11 @@ def abrir(app_no_ar):
         ctx.route("**/api/session/start", iniciar)
         ctx.route("**/api/user/keys", lambda rota: rota.fulfill(
             status=200, content_type="application/json",
-            body=json.dumps({"ok": True, "chaves": {"google": {"definida": chave, "fim": "abcd"},
-                                                    "deepseek": {"definida": False, "fim": ""}}})))
+            body=json.dumps({"ok": True, "chaves": {"google": {"definida": chave, "fim": "abcd"}}})))
+        if modelos is not None:
+            ctx.route("**/api/gemini/models", lambda rota: rota.fulfill(
+                status=200, content_type="application/json",
+                body=json.dumps({"ok": True, "models": modelos, "error": ""})))
         pg = ctx.new_page()
         erros = []
         pg.on("pageerror", lambda e: erros.append(str(e)))
@@ -190,21 +193,40 @@ def test_modelo_escolhido_fica_guardado_e_vai_para_o_servidor(abrir):
     pg, erros, pedidos = abrir()
     pg.locator("#mestre-btn").click()
     assert pg.locator("#modelos input:checked").count() == 1
-    cartao = pg.locator("#modelos .tb-modelo", has_text="DeepSeek").first
+    cartao = pg.locator("#modelos .tb-modelo", has_text="Gemini 3.8 Flash").first
     nome = cartao.locator("b").inner_text()
     cartao.click()
     valor = pg.evaluate("() => document.getElementById('model-select').value")
-    assert valor.startswith("deepseek:")
+    assert valor == "gemini-3.8-flash"
     pg.keyboard.press("Escape")
     assert pg.locator("#mestre-overlay.hidden").count() == 1
-    assert pg.locator("#mestre-btn").inner_text().strip() == "Falta a chave do Mestre"      # a da DeepSeek
     pg.locator("#start-btn").click()
     pg.wait_for_function("() => document.getElementById('start-btn').textContent === 'Continuar'")
     assert pedidos and pedidos[0]["model"] == valor, pedidos
     pg.reload(wait_until="networkidle")
     assert pg.evaluate("() => document.getElementById('model-select').value") == valor
-    pg.evaluate("() => { window._chavesDefinidas.deepseek = true; atualizarMestre(); }")
     assert nome in pg.locator("#mestre-btn").inner_text()
+    assert not erros, erros[:3]
+
+
+def test_so_tem_gemini_e_o_pago_vem_avisado(abrir):
+    from rpg import modelos
+    def do_google(mid, nome):
+        return {"name": f"models/{mid}", "displayName": nome, "supportedGenerationMethods": ["generateContent"]}
+    lista = modelos.para_o_menu([
+        do_google("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"), do_google("gemini-4-neon", "Gemini 4 Neon"),
+        do_google("gemini-3.8-flash-tts", "Gemini 3.8 Flash TTS"), do_google("gemma-4-31b-it", "Gemma 4 31B")])
+    pg, erros, _ = abrir(modelos=lista)
+    pg.evaluate("() => localStorage.setItem('rpg_modelo', 'deepseek:deepseek-chat')")      # a escolha de antes
+    pg.reload(wait_until="networkidle")
+    pg.locator("#mestre-btn").click()
+    cartoes = pg.locator("#modelos .tb-modelo")
+    assert cartoes.locator("b").all_inner_texts() == ["Gemini 4 Neon", "Gemini 3.5 Flash-Lite"]
+    assert "plano pago" in cartoes.nth(0).inner_text()
+    assert cartoes.nth(1).locator("input").is_checked() and "sugerido" in cartoes.nth(1).inner_text().lower()
+    janela = pg.locator("#mestre-overlay").inner_text()
+    assert "DeepSeek" not in janela and "Gemma" not in janela
+    assert pg.locator("#mestre-overlay input[type=password]").count() == 1
     assert not erros, erros[:3]
 
 

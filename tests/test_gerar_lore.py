@@ -9,9 +9,7 @@ Defeitos que isto cobre:
     campanha:"), comum em modelo que conversa, virava erro 500 — só as cercas
     de markdown no começo e no fim eram tiradas;
   • resposta cortada chegava ao jogador como "IA retornou JSON inválido:
-    Unterminated string starting at: line 1 column 111";
-  • o DeepSeek limitava a resposta a 1500 tokens, e no deepseek-reasoner o
-    raciocínio conta no mesmo limite: o JSON saía cortado.
+    Unterminated string starting at: line 1 column 111".
 """
 import json
 import sys
@@ -126,20 +124,16 @@ def test_sem_chave_avisa(rota):
     assert r.status_code == 400 and "Chave Google" in r.get_json()["error"]
 
 
-def test_deepseek_tem_espaco_para_a_resposta(rota, monkeypatch):
-    gerar, _ = rota
-    import requests
-    enviado = {}
-
-    class _RespDS:
-        def json(self):
-            return {"choices": [{"message": {"content": TXT}}]}
-
-    monkeypatch.setattr(requests, "post",
-                        lambda url, headers=None, json=None, timeout=None: (enviado.update(json or {}), _RespDS())[1])
-    r = gerar(model="deepseek:deepseek-reasoner", deepseek_api_key="chave-de-teste")
-    assert r.status_code == 200
-    assert enviado["max_tokens"] >= 8000
+@pytest.mark.parametrize("pedido, usado", [
+    ("deepseek:deepseek-chat", "gemini-3.5-flash-lite"),
+    ("gemini-2.5-pro", "gemini-3.8-flash"),
+])
+def test_modelo_que_saiu_do_jogo_vira_um_que_existe(rota, pedido, usado):
+    """Quem tem a tela antiga em cache ainda manda o modelo antigo."""
+    gerar, resposta = rota
+    r = gerar(model=pedido)
+    assert r.status_code == 200, r.get_json()
+    assert resposta["pedido"]["model"] == usado == r.get_json()["modelo_usado"]
 
 
 def test_extrair_json_da_ia_pega_o_primeiro_objeto_valido():
