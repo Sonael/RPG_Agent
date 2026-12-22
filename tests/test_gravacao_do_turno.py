@@ -192,7 +192,10 @@ def test_o_chat_abre_o_escopo_no_turno():
     fonte = inspect.getsource(server.chat)
     assert "memory.gravacao_adiada()" in fonte
     # O escopo tem de envolver o turno INTEIRO, não um pedaço.
-    assert "yield from _turno()" in fonte
+    escopo = fonte[fonte.index("memory.gravacao_adiada()"):fonte.index("def _turno()")]
+    assert "for pedaco in turno" in escopo, "o turno corre dentro do escopo"
+    # E o que sobra dele quando a página fecha no meio também.
+    assert "except GeneratorExit" in escopo and "for _ in turno" in escopo
 
 
 # ---------------------------------------------------------------------------

@@ -18,6 +18,7 @@ window.Rapida = (() => {
   const DADO = traco('<path d="M12 2.5l8 4.700v9.600l-8 4.700-8-4.700V7.200zM12 8l5 8H7zM12 2.500V8M4 7.200L7 16M20 7.200L17 16M7 16l5 5.500L17 16"/>');
   const GIRO = traco('<path d="M19 8a8 8 0 1 0 1 6M20 3v5.500h-5.500"/>', 20, 2);
   const PINO = traco('<path d="M9 3h6M10 3v6l-4 4v2h12v-2l-4-4V3M12 15v6"/>', 16, 2);
+  const ESTRELA = traco('<path d="M12 3l2.700 5.700 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/>', 15);
   const rolando = (texto) => `<span class="dado-gerando">${window.Pecas.d20()}<span>${texto}</span></span>`;
 
   async function pedir(rota, corpo = {}) {
@@ -43,6 +44,7 @@ window.Rapida = (() => {
       gente: ['herói', 'heróis'], um: 'O herói', varios: 'O grupo', outro: 'outro herói', outros: 'outro grupo',
       confira: ['Confira o herói e comece', 'Confira o grupo e comece'], fim: 'Vitória ou derrota',
       faixas: { vitoria: 'Vitória', custo: 'Vitória com custo', derrota: 'Missão perdida' }, ajustes: {},
+      cumprida: ['Missão cumprida', 'Volte a quem pediu ajuda, converse, receba o que prometeram.'],
     },
     romance: {
       medida: { baixo: 'Drama leve', medio: 'Drama médio', alto: 'Drama intenso' }, icone: 'coracao',
@@ -50,10 +52,12 @@ window.Rapida = (() => {
       confira: ['Confira quem você vai viver', 'Escolha quem você vai viver'], fim: 'Só vivendo para saber',
       faixas: { vitoria: 'Final feliz', custo: 'Final agridoce', derrota: 'Não foi desta vez' },
       ajustes: { mais_perigosa: 'Mais intensa', menos_combate: 'Mais doce' },
+      cumprida: ['Tudo se resolveu', 'Aproveite o que ainda falta dizer.'],
     },
     misterio: {
       medida: { baixo: 'Caso simples', medio: 'Caso difícil', alto: 'Caso intrincado' }, icone: 'lupa',
       ajustes: { mais_perigosa: 'Mais difícil', mais_misterio: 'Mais reviravoltas' },
+      cumprida: ['Caso resolvido', 'Conte a quem precisava saber e veja o que muda.'],
     },
     horror: {
       medida: { baixo: 'Tensão baixa', medio: 'Tensão média', alto: 'Tensão alta' }, icone: 'lua',
@@ -64,11 +68,12 @@ window.Rapida = (() => {
   const TAMANHOS = [['curta', 'Curta', '3 etapas'], ['media', 'Média', '5 etapas']];
   const AJUSTES = [['mais_leve', 'Mais leve'], ['mais_perigosa', 'Mais perigosa'], ['mais_misterio', 'Mais mistério'],
                    ['menos_combate', 'Menos combate'], ['outro_cenario', 'Outro cenário']];
+  const NIVEIS = [0, 1, 2, 3, 4, 5];   // 0: cada missão sorteia o seu
   const GUARDA = 'rpg_rapida', MAX_VISTAS = 12;
 
   // O que está na mesa sobrevive a fechar a tela e a recarregar a página: quem
   // guardou uma missão e foi ver outra coisa a encontra onde deixou.
-  let m = { genero: 'fantasia', dnd: true, tamanho: 'curta', ideia: '', ajustes: [], mesa: [], vistas: [] };
+  let m = { genero: 'fantasia', dnd: true, tamanho: 'curta', nivel: 0, ideia: '', ajustes: [], mesa: [], vistas: [] };
   let prontos = {};          // título → a missão preparada (o servidor guarda as últimas)
   let aberta = null;         // a preparada que está na tela; null: a escolha
   let eu = 0;                // quem o jogador vai jogar
@@ -133,6 +138,7 @@ window.Rapida = (() => {
         quantas: alvo.length, vistas: [...m.vistas, ...m.mesa].map(x => x.titulo).slice(-20), model: modelo(),
         // Como acabam as que ficam: a nova acaba de outro jeito.
         finais: m.mesa.filter((x, i) => !alvo.includes(i) && x.final).map(x => x.final),
+        nivel: m.nivel, niveis: m.mesa.filter((x, i) => !alvo.includes(i) && x.nivel).map(x => x.nivel),
       });
       m.mesa.forEach(x => { x.nova = false; });
       const jaTinha = m.mesa.length > 0;
@@ -300,6 +306,7 @@ window.Rapida = (() => {
     return `<section class="of-painel mr-pedir"><p class="mr-rot">O gênero</p><div class="of-colmeia">${Oficina.colmeia(g => `Rapida.mudar('genero','${g}')`)}</div>
       <p class="mr-rot">O tamanho</p><div class="mr-duas">${TAMANHOS.map(([v, nome, t]) => op('tamanho', v, nome, t, m.tamanho === v)).join('')}</div>
       <p class="mr-rot">As regras</p><div class="mr-duas">${op('dnd', true, 'D&amp;D 5e', 'Fichas e dados', comRegras(), !regras)}${op('dnd', false, 'Livre', 'Só a história', !comRegras())}</div>
+      ${comRegras() ? `<p class="mr-rot">O nível do grupo</p><div class="mr-niveis" role="group" aria-label="O nível do grupo">${NIVEIS.map(n => `<button type="button" class="mr-chip" aria-pressed="${(m.nivel || 0) === n}"${n ? ` aria-label="Nível ${n}"` : ''} onclick="Rapida.mudar('nivel',${n})">${n || 'Sorteado'}</button>`).join('')}</div>` : ''}
       <label class="mr-campo"><span>Uma ideia, se quiser</span><textarea id="rapida-ideia" rows="2" maxlength="400" placeholder="Ex: um assalto num trem, um casamento amaldiçoado..." oninput="Rapida.mudar('ideia', this.value)">${esc(m.ideia)}</textarea></label></section>`;
   }
   function cartao(x, i) {
@@ -307,7 +314,7 @@ window.Rapida = (() => {
     return `<article class="mr-missao${gira ? ' girando' : ''}">${window.Pecas.svg(x.genero, x.semente || x.titulo)}${x.nova ? '<span class="mr-nova">Nova</span>' : ''}
       <button type="button" class="mr-guardar" aria-pressed="${!!x.fica}" aria-label="${x.fica ? 'Guardada. Soltar' : 'Guardar'} ${esc(x.titulo)}" onclick="Rapida.prender(${i})">${PINO}<span>${x.fica ? 'Guardada' : 'Guardar'}</span></button>
       <div class="of-painel mr-ficha"><h3 class="mr-tit">${esc(x.titulo)}</h3><p>${esc(x.gancho)}</p>
-      <div class="mr-dados"><span>${ic(f.icone, 15)}${f.medida[x.perigo] || f.medida.medio}</span><span>${ic('peao', 15)}${x.herois || 3} ${f.gente[x.herois === 1 ? 0 : 1]}</span></div>
+      <div class="mr-dados"><span>${ic(f.icone, 15)}${f.medida[x.perigo] || f.medida.medio}</span><span>${ic('peao', 15)}${x.herois || 3} ${f.gente[x.herois === 1 ? 0 : 1]}</span>${x.dnd ? `<span>${ESTRELA}Nível ${x.nivel || 3}</span>` : ''}</div>
       <div class="mr-acoes"><button type="button" class="tb-botao cheio"${ocupado ? ' disabled' : ''} onclick="Rapida.ver(${i})">${gira ? rolando('Sorteando...') : escreve ? rolando('Escrevendo...') : 'Ver missão'}</button>
       <button type="button" class="mr-redondo"${ocupado ? ' disabled' : ''} aria-label="Trocar só ${esc(x.titulo)}" title="Trocar só esta" onclick="Rapida.sortear([${i}])">${GIRO}</button></div></div></article>`;
   }
@@ -345,7 +352,7 @@ window.Rapida = (() => {
   function heroi(h, i) {
     const voce = i === eu, troca = ocupado === `heroi:${i}` || ocupado === 'grupo';
     return `<div class="mr-heroi${voce ? ' voce' : ''}${troca ? ' girando' : ''}">${window.Mesa.rosto(h.nome)}<div><b class="nome">${esc(h.nome)}</b>${h.papel ? ` <span class="cl">${esc(h.papel)}</span>` : ''}<p>${esc(h.vinculo)}</p></div>
-      ${h.caminho ? `<div class="mr-sabe"><p><b>${esc(h.caminho)}</b>${h.magias.length ? `${esc(h.magias.slice(0, 4).join(', '))}${h.magias.length > 4 ? ` e mais&nbsp;${h.magias.length - 4}` : ''}` : 'Luta sem magias'}</p>${h.magias.length
+      ${h.magias ? `<div class="mr-sabe"><p>${h.caminho ? `<b>${esc(h.caminho)}</b>` : ''}${h.magias.length ? `${esc(h.magias.slice(0, 4).join(', '))}${h.magias.length > 4 ? ` e mais&nbsp;${h.magias.length - 4}` : ''}` : 'Luta sem magias'}</p>${h.magias.length
         ? `<button type="button" class="mr-mini"${ocupado ? ' disabled' : ''} aria-label="Ver ou mudar as magias de ${esc(h.nome)}" onclick="Rapida.abrirMagias(${i})">${ocupado === `magias:${i}` ? 'Abrindo...' : 'Magias'}</button>` : ''}</div>` : ''}
       <div class="acs">${voce ? '<span class="of-selo voce">Você joga</span>' : `<button type="button" class="mr-mini" aria-label="Jogar com ${esc(h.nome)}" onclick="Rapida.jogarCom(${i})">Jogar com</button>`}${aberta.grupo.length === 1 ? '' : `<button type="button" class="mr-mini" aria-label="Trocar ${esc(h.nome)}"${ocupado ? ' disabled' : ''} onclick="Rapida.outroGrupo(${i})">${ocupado === `heroi:${i}` ? rolando('') : 'Trocar'}</button>`}</div></div>`;
   }
@@ -366,7 +373,7 @@ window.Rapida = (() => {
     window.Mesa.grupo(r.grupo.map(h => h.nome));
     const casas = Array.from({ length: n }, (_, i) => i === 0 ? casa('on', '1', esc(r.primeira), 'Você começa aqui')
       : i === n - 1 ? casa('', ic('bau', 22), 'O final', f.fim) : casa('', '?', `Etapa ${i + 1}`, 'Descubra jogando')).join('');
-    return `<div class="mr-aberta"><section class="of-painel mr-missaozona"><div class="mr-cab">${window.Pecas.svg(r.genero, r.semente)}<div><p class="mr-rot">${Oficina.nomeDoGenero(r.genero)}, ${r.tamanho === 'media' ? 'média' : 'curta'}</p><h3 class="mr-tit">${esc(r.titulo)}</h3></div></div>
+    return `<div class="mr-aberta"><section class="of-painel mr-missaozona"><div class="mr-cab">${window.Pecas.svg(r.genero, r.semente)}<div><p class="mr-rot">${Oficina.nomeDoGenero(r.genero)}, ${r.tamanho === 'media' ? 'média' : 'curta'}${r.nivel ? `, nível ${r.nivel}` : ''}</p><h3 class="mr-tit">${esc(r.titulo)}</h3></div></div>
       <p class="txt">${esc(r.apresentacao)}</p>
       <div class="mr-objetivo">${ic('alfinete', 26)}<span><small>O objetivo</small>${esc(r.objetivo)}</span></div>
       <div class="mr-trilha" style="--n:${n}">${casas}</div></section>
@@ -409,6 +416,11 @@ window.Rapida = (() => {
   function estado(r, genero) {
     const chegando = primeira;
     primeira = false;
+    // A missão se cumpriu e a história segue: quem a encerra é o jogador.
+    const faixa = document.querySelector('.mr-desfecho');
+    if (!r || !r.desfecho) faixa?.remove();
+    else if (!faixa) el('input-area').insertAdjacentHTML('afterbegin', `<div class="mr-desfecho" role="status"><span><b>${fala(genero).cumprida[0]}</b>${fala(genero).cumprida[1]}</span>
+      <button type="button" id="rapida-encerrar" class="tb-botao" onclick="Rapida.encerrar()">Encerrar a missão</button></div>`);
     if (!r || !r.fim || acabou) return;
     acabou = true;
     document.body.classList.add('missao-acabou');
@@ -416,6 +428,13 @@ window.Rapida = (() => {
       <button type="button" class="tb-botao tb-ouro" onclick="Rapida.abrirFim()">Ver o resultado</button></div>`);
     buscar();
     if (chegando) abrirFim();
+  }
+  async function encerrar() {
+    if (typeof waiting !== 'undefined' && waiting) { showToast('O Mestre ainda está respondendo.'); return; }
+    if (!(await showConfirm('Encerrar a missão?', 'A história termina aqui, e você vê como tudo ficou.', 'info', 'Encerrar', { cancelar: 'Ainda não' }))) return;
+    try { await pedir('acao', { acao: 'encerrar' }); } catch (e) { showToast(e.message); return; }
+    await refreshMemory();
+    if (acabou) abrirFim();
   }
   // O modelo vai junto: se o servidor reiniciou, ele não lembra qual era.
   function modeloDaPartida() {
@@ -513,7 +532,7 @@ window.Rapida = (() => {
     abrirPedido: () => { pedindo = !pedindo; desenhar(); },
     abrirVistas: () => { verVistas = !verVistas; desenhar(); },
     passo: () => (livro ? 3 : aberta ? 2 : 1),
-    estado, abrirFim, fecharFim, tentarEpilogo, revelar, acao, outra,
+    estado, encerrar, abrirFim, fecharFim, tentarEpilogo, revelar, acao, outra,
   };
 })();
 window.voltarDaMissaoRapida = () => window.Rapida.voltar();

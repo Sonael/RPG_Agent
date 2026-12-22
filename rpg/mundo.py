@@ -18,6 +18,7 @@ def e_do_genero() -> bool:
 
 
 def estado() -> dict:
+    bestiario.das_lutas_antigas()
     return {
         "renome": faccoes.renome(),
         "faccoes": faccoes.faccoes_visiveis(),

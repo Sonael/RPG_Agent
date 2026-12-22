@@ -335,6 +335,80 @@ def pessoas_citadas(narracao: str) -> list[str]:
     return [n for n in _quem_aparece(narracao, limite=99) if not memory.is_party_member(chars[n])]
 
 
+_CAIDOS = {"inconsciente", "estabilizado", "rendido", "dormindo", "capturado", "capturada", "preso", "presa",
+           "prisioneiro", "prisioneira", "amarrado", "amarrada"}
+_COND_DE_CATIVO = ("agarrad", "contid", "inconscient", "paralisad", "impedid")
+
+
+def _nas_maos_do_grupo(char: dict) -> bool:
+    """Caído, rendido ou preso: quem uma cena sem luta pode executar."""
+    ficha = char.get("sheet") if isinstance(char.get("sheet"), dict) else {}
+    if (str(char.get("status") or "").lower().split() or [""])[0] in _CAIDOS:
+        return True
+    if ficha and int(ficha.get("vida_atual", 1) or 0) <= 0:
+        return True
+    return any(_norm(c.get("nome", "") if isinstance(c, dict) else c).startswith(_COND_DE_CATIVO)
+               for c in ficha.get("condicoes") or [])
+
+
+def _vivos_da_especie(tipo: str) -> list[dict]:
+    from rpg.fichas import chave_do_tipo
+    from rpg.validator import morto
+    return [c for c in (memory.campaign.get("characters") or {}).values()
+            if isinstance(c, dict) and c.get("name") and not memory.is_party_member(c)
+            and not morto(c.get("status")) and _norm(c.get("status") or "") not in ("fugiu", "exilado")
+            and chave_do_tipo(c["name"]) == tipo]
+
+
+def so_pode_ser(nome: str) -> dict | None:
+    """
+    Quem é "Goblin Batedor", "Goblin Batedor 1" ou "o goblin batedor" quando só
+    há um possível: o único vivo da espécie, ou o único que está nas mãos do
+    grupo. None na dúvida.
+    """
+    from rpg.fichas import chave_do_tipo
+    vivos = _vivos_da_especie(chave_do_tipo(nome or ""))
+    presos = [c for c in vivos if _nas_maos_do_grupo(c)]
+    achados = presos or vivos
+    return achados[0] if len(achados) == 1 else None
+
+
+def citados_sem_nome(narracao: str, mensagem: str = "") -> dict[str, str]:
+    """
+    {nome da ficha: como a narração o chama}: as criaturas numeradas ou presas
+    que a cena cita só pela espécie. O grupo executou o Goblin Batedor 1, a
+    narração disse "encerra a vida do batedor", e ninguém perguntou por ele:
+    "batedor" é palavra de dois goblins, e só o nome inteiro contava.
+    """
+    from rpg.fichas import chave_do_tipo
+    texto = _norm(f"{narracao}\n{mensagem}")
+    ja = set(_quem_aparece(narracao, limite=99))
+    especies: dict[str, list[dict]] = {}
+    for c in (memory.campaign.get("characters") or {}).values():
+        if isinstance(c, dict) and c.get("name") and c["name"] not in ja:
+            especies.setdefault(chave_do_tipo(c["name"]), []).append(c)
+    saida: dict[str, str] = {}
+    for tipo, todos in especies.items():
+        palavras = [p for p in _norm(todos[0]["name"]).split() if len(p) >= 4 and not p.isdigit()]
+        ditas = [p for p in palavras if re.search(rf"\b{re.escape(p)}(?:e?s)?\b", texto)]
+        if not ditas:
+            continue
+        vivos = _vivos_da_especie(tipo)
+        presos = [c for c in vivos if _nas_maos_do_grupo(c)]
+        numerados = [c for c in vivos if re.search(r"\s\d+$", c["name"].strip())]
+        alvos = presos or (numerados if len(numerados) == 1 else [])
+        for c in alvos:
+            saida[c["name"]] = (
+                f' Na cena, {c["name"]} pode aparecer só como "o {ditas[-1]}" ou outro jeito de dizer '
+                f'"{re.sub(r"[ ]*[0-9]+$", "", c["name"])}". '
+                + ("É o único dessa espécie que ainda está vivo: os outros já tinham morrido antes, e o corpo "
+                   "deles não conta." if len(vivos) == 1 else
+                   f"Ele é um dos {len(alvos)} que o grupo tem nas mãos: responda SIM só se a narração mostra a "
+                   "morte de todos, ou deixa claro que é a dele." if len(alvos) > 1 else
+                   "É o que o grupo tem nas mãos, e é dele que a cena fala."))
+    return saida
+
+
 def registrar_morte(nome: str, como: str = "") -> bool:
     """
     Quem a narração matou passa a "morto". Só gente de fora do grupo: herói
@@ -342,7 +416,7 @@ def registrar_morte(nome: str, como: str = "") -> bool:
     """
     from rpg import tools as tl
     from rpg.validator import morto
-    char = (memory.campaign.get("characters") or {}).get(memory.char_key(nome))
+    char = (memory.campaign.get("characters") or {}).get(memory.char_key(nome)) or so_pode_ser(nome)
     if not char or memory.is_party_member(char) or morto(char.get("status")):
         return False
     tl.update_character_status(char["name"], "morto", como)

@@ -125,3 +125,16 @@ def tirar_ecos(texto: str) -> tuple[str, list[str]]:
     if cortados and not limpo:
         return texto.strip(), []
     return limpo, cortados
+
+
+# O resultado de uma ferramenta serve a dois leitores: o Mestre, que precisa do
+# recado ("decida o efeito pela descrição"), e quem joga, que o lia no cartão.
+_RECADO_RE = re.compile(
+    r"\s*\[\[llm\]\][\s\S]*?\[\[/llm\]\]"
+    r"|\s*\(Mestre:[^()]*(?:\([^()]*\)[^()]*)*\)"
+    r"|\s*Sem regra no motor para [^:\n]*: o Mestre narra o efeito\.")
+
+
+def para_o_jogador(texto: str) -> str:
+    """O texto sem o que é recado ao Mestre."""
+    return _RECADO_RE.sub("", str(texto or "")).strip()

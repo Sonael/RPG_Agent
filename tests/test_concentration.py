@@ -59,7 +59,7 @@ def test_conjurar_magia_de_concentracao_registra_na_ficha(campanha, povoar):
 
     conc = campanha["characters"]["clériga"]["sheet"]["concentracao"]
     assert conc and conc["magia"] == "Bênção"
-    assert "concentrado em Bênção" in saida
+    assert "concentração em Bênção" in saida
 
 
 def test_segunda_magia_de_concentracao_derruba_a_primeira(campanha, povoar):

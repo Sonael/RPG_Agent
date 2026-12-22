@@ -62,6 +62,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   let session;
   try { session = JSON.parse(raw); } catch (_) { window.location.href = '/menu.html'; return; }
 
+  // Recarregou a página no meio da história: a abertura já foi, e mandá-la de
+  // novo fazia o Mestre começar outra vez. Quem sabe onde a partida está é o
+  // servidor; se ele não a tem mais (reiniciou), ela é aberta de novo.
+  let emTurno = false;
+  if (session.recem_aberta) {
+    localStorage.setItem('rpg_session', JSON.stringify({ ...session, recem_aberta: false }));
+  } else {
+    ({ session, emTurno } = await retomarSessao(session));
+  }
+
   // Uso do modelo, modo de combate, Menu principal e Sair moram na
   // engrenagem agora (barra.js). A seção precisa existir antes de preencher.
   if (window.Barra) window.Barra.montarConfiguracoes();
@@ -96,12 +106,76 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   refreshMemory();
-  document.getElementById('chat-input').focus({ preventScroll: true });
+  enviarNoPrimeiroToque();
+  focarNoCampo();
 
-  if (session.opening) {
-    await sendToAgent(session.opening, false);
-  }
+  if (emTurno) await esperarOMestre(session);
+  else if (session.opening) await sendToAgent(session.opening, false);
+  else marcarUltimaFala(session.conversation_history);
 });
+
+// Onde a partida está agora, para quem recarregou: { session, emTurno }.
+async function retomarSessao(session) {
+  try {
+    const atual = await perguntarDaSessao(session.campaign);
+    if (!atual.aberta) {
+      const nova = await abrirSessao(session.campaign, session.model_id || session.model);
+      session = JSON.parse(localStorage.getItem('rpg_session'));
+      localStorage.setItem('rpg_session', JSON.stringify({ ...session, recem_aberta: false }));
+      return { session: { ...session, opening: nova.opening }, emTurno: false };
+    }
+    const historia = atual.conversation_history || [];
+    return {
+      session: {
+        ...session, has_history: historia.length > 0, conversation_history: historia,
+        historico_comeca_em: atual.historico_comeca_em || 0,
+        // A abertura que falhou (o limite do modelo, a rede) ainda está por ir.
+        opening: atual.abriu || atual.em_turno ? '' : session.opening,
+      },
+      emTurno: atual.em_turno,
+    };
+  } catch (_) {
+    // Sem resposta, não se arrisca outra abertura: a conversa guardada fica na
+    // tela, e a próxima mensagem diz o que houve.
+    return { session: { ...session, opening: '' }, emTurno: false };
+  }
+}
+
+async function perguntarDaSessao(campanha) {
+  const r = await authFetch(`${API}/api/session/atual?campanha=${encodeURIComponent(campanha || '')}`);
+  if (!r.ok) throw new Error('sem resposta');
+  return r.json();
+}
+
+// O Mestre estava respondendo quando a página recarregou. O turno segue no
+// servidor; aqui se espera por ele e se põe a resposta na conversa.
+async function esperarOMestre(session) {
+  waiting = true;
+  setInputDisabled(true);
+  const espera = appendTyping();
+  let atual = null, falhas = 0;
+  while (falhas < 5) {
+    await new Promise(r => setTimeout(r, 2000));
+    try { atual = await perguntarDaSessao(session.campaign); falhas = 0; } catch (_) { falhas++; continue; }
+    if (!atual.aberta || !atual.em_turno) break;
+  }
+  removeTyping(espera);
+  waiting = false;
+  setInputDisabled(false);
+  if (!atual || falhas) { appendSystem('<p>Erro de conexão: recarregue a página para ver a resposta do Mestre.</p>'); return; }
+  if (!atual.aberta) { window.location.reload(); return; }
+  const antes = (session.conversation_history || []).length;
+  if ((atual.conversation_history || []).length !== antes) {
+    document.querySelectorAll('#chat-history > .msg-row').forEach(l => l.remove());
+    renderHistory(atual.conversation_history);
+  }
+  await refreshMemory();
+  marcarUltimaFala(atual.conversation_history);
+}
+
+function marcarUltimaFala(historia) {
+  if (historia?.length && historia[historia.length - 1].role === 'assistant') window.Reescrever?.marcar();
+}
 
 function showLoadingScreen(message) {
   const overlay = document.createElement('div');
@@ -184,6 +258,35 @@ function handleKey(e) {
 // ═══════════════════════════════════════
 //  Chat — envio
 // ═══════════════════════════════════════
+// Com o teclado do celular aberto, tocar em Enviar às vezes só fechava o
+// teclado: a tela mudava de tamanho entre encostar e soltar o dedo, o botão saía
+// do lugar, e o toque não virava clique. Vale onde o dedo ENCOSTOU.
+function enviarNoPrimeiroToque() {
+  const botao = document.getElementById('send-btn');
+  let de = null;
+  botao.addEventListener('touchstart', e => {
+    const t = e.changedTouches[0];
+    de = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  botao.addEventListener('touchcancel', () => { de = null; });
+  botao.addEventListener('touchend', e => {
+    const t = e.changedTouches[0];
+    const foiToque = de && Math.hypot(t.clientX - de.x, t.clientY - de.y) < 24;
+    de = null;
+    if (!foiToque || botao.disabled) return;
+    e.preventDefault();          // o clique que viria mandaria duas vezes
+    closeCmdMenu();
+    sendMessage();
+  });
+}
+
+// No computador o campo já fica pronto para escrever. No celular isso abria o
+// teclado por cima da resposta que acabou de chegar.
+function focarNoCampo() {
+  if (window.matchMedia('(pointer: coarse)').matches) return;
+  document.getElementById('chat-input').focus({ preventScroll: true });
+}
+
 async function sendMessage() {
   if (waiting) return;
   const input = document.getElementById('chat-input');
@@ -209,6 +312,7 @@ async function sendToAgent(text, registrar, interno, aoTexto) {
 
   waiting = true;
   setInputDisabled(true);
+  window.Reescrever?.tirar();
 
   const typId = appendTyping();
   let pendingTools = [];
@@ -220,6 +324,9 @@ async function sendToAgent(text, registrar, interno, aoTexto) {
       body: JSON.stringify({ message: text, registrar, interno: interno || '' })
     });
 
+    // Recusa (outro turno em andamento, limite, missão terminada): vem em JSON,
+    // e antes passava em silêncio.
+    if (!res.ok) throw Object.assign(new Error((await res.json().catch(() => ({}))).error || `o servidor respondeu ${res.status}`), { recusa: true });
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
@@ -305,6 +412,7 @@ async function sendToAgent(text, registrar, interno, aoTexto) {
           // Missão rápida: passou de etapa. O fim chega com o estado novo.
           const feitos = (ev.feitos || []).map(o => `Objetivo cumprido: ${escapeHtml(o)}. `).join('');
           if (ev.tipo === 'objetivo') appendSystem(`<p>${feitos}</p>`);
+          if (ev.tipo === 'desfecho') appendSystem(`<p>${feitos}Missão cumprida. A história segue até você encerrar.</p>`);
           if (ev.tipo === 'etapa') appendSystem(`<p>${feitos}${ev.falhou ? 'Um objetivo ficou sem cumprir. ' : ''}${ev.etapa === ev.total ? 'Começa o final da missão.' : `Etapa ${ev.etapa} de ${ev.total} da missão.`}</p>`);
         }
         else if (ev.type === 'error') {
@@ -314,6 +422,7 @@ async function sendToAgent(text, registrar, interno, aoTexto) {
         else if (ev.type === 'done') {
           removeTyping(typId);
           refreshMemory();
+          if (ev.reescrever) window.Reescrever?.marcar();
         }
     };
 
@@ -335,12 +444,12 @@ async function sendToAgent(text, registrar, interno, aoTexto) {
     }
   } catch (e) {
     removeTyping(typId);
-    appendSystem(`<p>Erro de conexão: ${e.message}</p>`);
+    appendSystem(`<p>${e.recusa ? 'Aviso' : 'Erro de conexão'}: ${escapeHtml(e.message)}</p>`);
   } finally {
     removeTyping(typId);
     waiting = false;
     setInputDisabled(false);
-    document.getElementById('chat-input').focus({ preventScroll: true });
+    focarNoCampo();
   }
 }
 

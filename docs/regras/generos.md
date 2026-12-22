@@ -112,7 +112,14 @@ volta dele. Agora a fantasia e o dark fantasy, com e sem D&D, têm a tela
   ouviu, leu, viu, e de quem) até a história resolver. Lenda nunca ouvida não
   aparece.
 - **Bestiário** (`bestiario.py`): cada criatura com encontros, derrotas, o que
-  se sabe e as **fraquezas** descobertas.
+  se sabe e as **fraquezas** descobertas. A luta escreve a página sozinha: antes
+  dependia de o Mestre chamar `registrar_criatura`, e uma partida inteira contra
+  goblins o deixou vazio. `comecou_a_luta` conta um encontro por espécie ("Goblin
+  Batedor 1" e "2" são a mesma) e `acabou_a_luta` conta os derrotados e anota com o
+  que lutam, a que resistem e o que dói mais, só do que o grupo viu. O Mestre
+  completa a descrição e não conta de novo. Gente da história (humanoide com nome
+  próprio, o vilão do roteiro) não vira página. Campanha antiga ganha as páginas das
+  lutas já feitas (`das_lutas_antigas`).
 - **Mudanças** (`mudancas.py`): como os lugares mudaram pelo que o grupo fez
   ("a vila prosperou, porque os bandidos foram expulsos"). Aparecem também na
   ficha do local ("Como este lugar mudou") e no mapa (selo "mudou").

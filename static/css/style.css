@@ -345,7 +345,7 @@ textarea { resize: vertical; min-height: 40px; }
 }
 .sys-card-body {
   font-family: var(--fonte-texto); font-size: 14px; color: var(--text-main);
-  line-height: 1.8; text-align: center;
+  line-height: 1.8; text-align: center; overflow-wrap: anywhere;
 }
 .sys-card-body strong { color: var(--ink-sys); }
 .sys-card-body em { color: var(--text-muted); }
@@ -1755,7 +1755,7 @@ body.game-page .cbt-slot.cbt-turno-extra { font-weight: 700; color: var(--tb-rox
    Meta: quatro combatentes de cada lado à vista sem rolar, numa tela de
    375x812, com a barra de ação inteira no rodapé. */
 @media (max-width: 760px) {
-  #combat-overlay { padding: 0; align-items: stretch; }
+  #combat-overlay { padding: 0; align-items: stretch; overflow: hidden; }
   #cbt-frame {
     max-width: none; border-radius: 0; border: none;
     /* QUEM ROLA É O FRAME, não o overlay: o painel de ação é `fixed`, mas
@@ -1812,7 +1812,7 @@ body.game-page .cbt-slot.cbt-turno-extra { font-weight: 700; color: var(--tb-rox
   .cbt-lower { flex-direction: column; max-height: none; overflow: visible; border-top: none; }
   .cbt-action-panel {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-    max-height: 46vh; overflow-y: auto;
+    max-height: calc(var(--app-height, 100vh) * .46); overflow-y: auto;
     border-top: 2px solid var(--cbt-gold);
     border-right: none;
     box-shadow: 0 -8px 24px rgba(74,37,17,0.25);
@@ -1829,7 +1829,7 @@ body.game-page .cbt-slot.cbt-turno-extra { font-weight: 700; color: var(--tb-rox
      seletor) e, na folha de habilidades, a barra sobe até quase o topo. */
   .cbt-action-panel:has(#cbt-targets:not(.hidden)) #cbt-buttons,
   .cbt-action-panel:has(#cbt-targets:not(.hidden)) .cbt-economy { display: none; }
-  .cbt-action-panel.cbt-escolhendo { max-height: 80vh; }
+  .cbt-action-panel.cbt-escolhendo { max-height: calc(var(--app-height, 100vh) * .8); }
   .cbt-action-title {
     margin: 0 calc(-1 * var(--esp-3)) var(--esp-1);
     padding: var(--esp-2) var(--esp-3) 2px;
@@ -2030,7 +2030,7 @@ body.shop-on { overflow: hidden; }
   font-size: 0.82rem; color: var(--shp-muted);
   margin-bottom: var(--esp-1);
 }
-.shp-carga-num { font-variant-numeric: tabular-nums; }
+.shp-carga-num { font-variant-numeric: lining-nums tabular-nums; }
 .shp-carga-barra {
   position: relative; height: 8px; border-radius: 4px;
   background: var(--shp-trilho, #e6ded2); overflow: hidden;
@@ -2111,7 +2111,7 @@ body.shop-on { overflow: hidden; }
 }
 .shp-preco {
   font-weight: 700; color: var(--shp-dark);
-  font-variant-numeric: tabular-nums; min-width: 84px;
+  font-variant-numeric: lining-nums tabular-nums; min-width: 84px;
 }
 .shp-preco small {
   display: block; font-weight: 400; font-size: 0.74rem;
@@ -2119,7 +2119,7 @@ body.shop-on { overflow: hidden; }
 }
 .shp-peso {
   color: var(--shp-muted); font-size: 0.86rem;
-  font-variant-numeric: tabular-nums; flex: 1 1 auto;
+  font-variant-numeric: lining-nums tabular-nums; flex: 1 1 auto;
 }
 .shp-btn {
   background: var(--shp-bg); border: 1px solid var(--shp-gold);
@@ -2305,7 +2305,7 @@ body.levelup-on { overflow: hidden; }
 .lvl-xp-num {
   margin-top: var(--esp-1);
   font-size: 0.78rem; color: var(--lvl-muted);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 /* Régua de atributos: fica no topo e FORA do corpo que rola, porque é a
@@ -2334,8 +2334,8 @@ body.levelup-on { overflow: hidden; }
 }
 .lvl-attr-nome  { font-size: 0.7rem; color: var(--lvl-muted); text-transform: uppercase; letter-spacing: .03em; }
 .lvl-attr-sigla { display: none; }
-.lvl-attr-valor { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.lvl-attr-mod   { font-size: 0.76rem; color: var(--lvl-muted); font-variant-numeric: tabular-nums; }
+.lvl-attr-valor { font-size: 1.15rem; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.lvl-attr-mod   { font-size: 0.76rem; color: var(--lvl-muted); font-variant-numeric: lining-nums tabular-nums; }
 
 .lvl-corpo {
   flex: 1 1 auto; overflow-y: auto;
@@ -2430,11 +2430,11 @@ body.levelup-on { overflow: hidden; }
 .lvl-step-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .lvl-step-valor {
   min-width: 2ch; text-align: center;
-  font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  font-size: 1.35rem; font-weight: 700; font-variant-numeric: lining-nums tabular-nums;
 }
 .lvl-step-alterado .lvl-step-valor { color: var(--lvl-red); }
-.lvl-step-mod   { font-size: 0.76rem; color: var(--lvl-muted); font-variant-numeric: tabular-nums; }
-.lvl-step-extra { font-size: 0.72rem; color: var(--lvl-red); font-variant-numeric: tabular-nums; min-height: 1.1em; }
+.lvl-step-mod   { font-size: 0.76rem; color: var(--lvl-muted); font-variant-numeric: lining-nums tabular-nums; }
+.lvl-step-extra { font-size: 0.72rem; color: var(--lvl-red); font-variant-numeric: lining-nums tabular-nums; min-height: 1.1em; }
 
 .lvl-asi-acoes {
   display: flex; justify-content: flex-end; flex-wrap: wrap;
@@ -2652,16 +2652,16 @@ body.inventory-on { overflow: hidden; }
   min-width: 56px; padding: var(--esp-1) var(--esp-3);
   border: 2px solid var(--inv-gold); border-radius: 10px; background: var(--inv-bg);
 }
-.inv-ca-num { font-size: 1.5rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.inv-ca-num { font-size: 1.5rem; font-weight: 700; line-height: 1.1; font-variant-numeric: lining-nums tabular-nums; }
 .inv-ca-rotulo { font-size: 0.66rem; letter-spacing: .08em; color: var(--inv-muted); }
 .inv-carga-topo {
   display: flex; justify-content: space-between;
   font-size: 0.8rem; color: var(--inv-muted); margin-bottom: 3px;
 }
-.inv-num { font-variant-numeric: tabular-nums; }
+.inv-num { font-variant-numeric: lining-nums tabular-nums; }
 .inv-carga-cheia { background: #c58b1c; }
 .inv-carga-imovel { background: var(--inv-red); }
-.inv-moedas { font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.inv-moedas { font-size: 0.9rem; font-variant-numeric: lining-nums tabular-nums; }
 
 .inv-corpo {
   flex: 1 1 auto; min-height: 0;
@@ -2704,7 +2704,7 @@ body.inventory-on { overflow: hidden; }
 .inv-item-cabeca { display: flex; justify-content: space-between; gap: var(--esp-2); align-items: baseline; }
 .inv-item-nome { font-weight: 700; color: var(--inv-dark); }
 .inv-item-nome small { font-weight: 400; color: var(--inv-muted); }
-.inv-item-peso { font-size: 0.8rem; color: var(--inv-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inv-item-peso { font-size: 0.8rem; color: var(--inv-muted); white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
 .inv-marcas { display: flex; gap: var(--esp-1); flex-wrap: wrap; margin-top: var(--esp-1); }
 .inv-marca {
   font-size: 0.7rem; border-radius: 10px; padding: 1px var(--esp-2);
@@ -2763,7 +2763,7 @@ body.inventory-on { overflow: hidden; }
 .inv-btn:hover { background: var(--inv-bg); }
 .inv-btn-equipar { background: var(--inv-leather); border-color: var(--inv-leather); color: var(--inv-sobre); }
 .inv-btn-equipar:hover { background: var(--inv-dark); }
-.inv-previa { font-weight: 400; opacity: .9; margin-left: 2px; font-variant-numeric: tabular-nums; }
+.inv-previa { font-weight: 400; opacity: .9; margin-left: 2px; font-variant-numeric: lining-nums tabular-nums; }
 .inv-btn-identificar { border-color: var(--inv-roxo-borda); color: var(--inv-roxo); }
 .inv-marca-srd { border-color: var(--inv-gold); color: var(--inv-dark); }
 /* Ação no ar: a tela espera. Sem isto o Identificar (que vai ao Open5e e pode
@@ -2901,7 +2901,7 @@ body.grimoire-on { overflow: hidden; }
 }
 .grm-vaga-livre { border-color: var(--grm-ink); background: var(--grm-vaga, #f1edf8); }
 .grm-vaga-rotulo { color: var(--grm-muted); }
-.grm-vaga-num { font-weight: 700; font-variant-numeric: tabular-nums; }
+.grm-vaga-num { font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 .grm-vaga-falta { color: var(--grm-ink); font-weight: 700; font-size: 0.78rem; }
 
 .grm-corpo {
@@ -2972,7 +2972,7 @@ body.grimoire-on { overflow: hidden; }
 .grm-magia-linha {
   display: flex; align-items: center; justify-content: space-between; gap: var(--esp-2);
 }
-.grm-magia-custo { font-size: 0.8rem; color: var(--grm-text); font-variant-numeric: tabular-nums; }
+.grm-magia-custo { font-size: 0.8rem; color: var(--grm-text); font-variant-numeric: lining-nums tabular-nums; }
 .grm-aprender-btn {
   flex: 0 0 auto;
   font-family: var(--fonte-texto); font-weight: 700; font-size: 0.86rem;
@@ -3192,7 +3192,7 @@ body.rest-on { overflow: hidden; }
 .rst-card-cabeca { display: flex; flex-direction: column; }
 .rst-nome { font-family: var(--fonte-titulo); font-weight: 700; font-size: 1.08rem; color: var(--rst-dark); }
 .rst-classe { font-size: 0.8rem; color: var(--rst-muted); text-transform: capitalize; }
-.rst-num { font-variant-numeric: tabular-nums; }
+.rst-num { font-variant-numeric: lining-nums tabular-nums; }
 .rst-num small { color: var(--rst-red); font-size: 0.74rem; }
 
 .rst-vida-topo, .rst-dados-topo {
@@ -3218,7 +3218,7 @@ body.rest-on { overflow: hidden; }
   margin: 2px;
 }
 .rst-pip-cheio { background: var(--rst-ember); }
-.rst-dados-regra { font-size: 0.76rem; color: var(--rst-muted); font-variant-numeric: tabular-nums; }
+.rst-dados-regra { font-size: 0.76rem; color: var(--rst-muted); font-variant-numeric: lining-nums tabular-nums; }
 
 .rst-card-acao {
   display: flex; align-items: center; justify-content: space-between; gap: var(--esp-2);
@@ -3261,7 +3261,7 @@ body.rest-on { overflow: hidden; }
 }
 .rst-msg {
   flex: 1 1 auto; font-size: 0.88rem; color: var(--rst-dark);
-  min-height: 1.2em; font-variant-numeric: tabular-nums;
+  min-height: 1.2em; font-variant-numeric: lining-nums tabular-nums;
 }
 .rst-msg-erro { color: var(--rst-red); font-weight: 700; }
 .rst-cancelar, .rst-concluir {
@@ -3406,14 +3406,14 @@ body.rest-on { overflow: hidden; }
 }
 :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay :is(
   .cbt-pin-aliado, .cbt-pin-inimigo, .cbt-def-imu, .cbt-def-res, .cbt-def-vul,
-  .cbt-conc, .cbt-slot.livre, .cbt-slot.gasto, .cbt-cond-out) {
+  .cbt-conc, .cbt-cond-out) {
   background: color-mix(in srgb, var(--chip, var(--text-muted)) 20%, var(--page-left));
   border-color: color-mix(in srgb, var(--chip, var(--text-muted)) 55%, var(--page-left));
   color: var(--text-main);
 }
 :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay :is(.cbt-pin-aliado, .cbt-def-imu) { --chip: var(--cbt-mp); }
 :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay :is(.cbt-pin-inimigo, .cbt-def-vul) { --chip: var(--ink-sys); }
-:root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay :is(.cbt-def-res, .cbt-slot.livre) { --chip: var(--green, #2e7d32); }
+:root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay .cbt-def-res { --chip: var(--green, #2e7d32); }
 :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay .cbt-conc { --chip: var(--ink-user); }
 :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay .cbt-slot.gasto { color: var(--text-muted); }
 :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay .cbt-pin-vez { border-color: var(--text-main); }
@@ -3752,7 +3752,7 @@ body.local-on, body.pessoa-on, body.heroi-on, body.missoes-on, body.mapa-on, bod
   font-family: var(--fonte-titulo); font-size: 1.05rem; font-weight: 700;
   text-transform: capitalize; color: var(--lcl-dark);
 }
-.psn-atitude-valor { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--lcl-muted); }
+.psn-atitude-valor { font-weight: 700; font-variant-numeric: lining-nums tabular-nums; color: var(--lcl-muted); }
 .psn-faixa-hostil .psn-atitude-rotulo, .psn-faixa-desconfiado .psn-atitude-rotulo { color: var(--lcl-red); }
 .psn-faixa-amistoso .psn-atitude-rotulo, .psn-faixa-leal .psn-atitude-rotulo { color: var(--lcl-green); }
 .psn-barra {
@@ -3838,7 +3838,7 @@ body.local-on, body.pessoa-on, body.heroi-on, body.missoes-on, body.mapa-on, bod
   border: 1px solid var(--lcl-line); border-radius: 6px; padding: var(--esp-2) var(--esp-3);
 }
 .psn-historico small { color: var(--lcl-muted); }
-.psn-delta { display: inline-block; min-width: 3ch; font-weight: 700; font-variant-numeric: tabular-nums; }
+.psn-delta { display: inline-block; min-width: 3ch; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 .psn-sobe { color: var(--lcl-green); }
 .psn-desce { color: var(--lcl-red); }
 .psn-secao-sabe { margin-top: var(--esp-2); }
@@ -3857,7 +3857,7 @@ body.local-on, body.pessoa-on, body.heroi-on, body.missoes-on, body.mapa-on, bod
 .hro-quem-sel { width: auto; max-width: 100%; font: inherit; padding: 2px 6px; border: 1px solid var(--lcl-line);
   border-radius: 6px; background: var(--lcl-paper); color: var(--lcl-text); }
 .hro-xp { display: flex; align-items: center; justify-content: center; gap: var(--esp-2);
-  margin-top: var(--esp-2); font-size: 0.78rem; color: var(--lcl-muted); font-variant-numeric: tabular-nums; }
+  margin-top: var(--esp-2); font-size: 0.78rem; color: var(--lcl-muted); font-variant-numeric: lining-nums tabular-nums; }
 .hro-xp-trilho { width: min(260px, 50%); height: 6px; border-radius: 3px; background: var(--lcl-line); overflow: hidden; }
 .hro-xp-fill { height: 100%; background: var(--lcl-gold); }
 .hro-estado { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--esp-1); margin-top: var(--esp-2); }
@@ -3874,7 +3874,7 @@ body.local-on, body.pessoa-on, body.heroi-on, body.missoes-on, body.mapa-on, bod
   background: var(--lcl-paper); border: 1px solid var(--lcl-line); border-radius: 8px; padding: var(--esp-2); }
 .hro-recurso-rotulo { font-size: 0.66rem; text-transform: uppercase; letter-spacing: .05em; color: var(--lcl-muted); }
 .hro-recurso-valor { font-family: var(--fonte-titulo); font-size: 1.3rem; font-weight: 700;
-  color: var(--lcl-dark); font-variant-numeric: tabular-nums; }
+  color: var(--lcl-dark); font-variant-numeric: lining-nums tabular-nums; }
 .hro-recurso-detalhe { font-size: 0.7rem; color: var(--lcl-muted); }
 .hro-recurso-perigo .hro-recurso-valor { color: var(--lcl-red); }
 
@@ -3882,16 +3882,16 @@ body.local-on, body.pessoa-on, body.heroi-on, body.missoes-on, body.mapa-on, bod
 .hro-atributo { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "sigla valor" "mod mod" "save save";
   background: var(--lcl-paper); border: 1px solid var(--lcl-line); border-radius: 8px; padding: var(--esp-2) var(--esp-3); }
 .hro-atributo-sigla { grid-area: sigla; font-size: 0.72rem; letter-spacing: .06em; color: var(--lcl-muted); font-weight: 700; }
-.hro-atributo-valor { grid-area: valor; font-size: 0.78rem; color: var(--lcl-muted); font-variant-numeric: tabular-nums; }
+.hro-atributo-valor { grid-area: valor; font-size: 0.78rem; color: var(--lcl-muted); font-variant-numeric: lining-nums tabular-nums; }
 .hro-atributo-mod { grid-area: mod; text-align: center; font-family: var(--fonte-titulo);
-  font-size: 1.35rem; font-weight: 700; color: var(--lcl-dark); font-variant-numeric: tabular-nums; }
+  font-size: 1.35rem; font-weight: 700; color: var(--lcl-dark); font-variant-numeric: lining-nums tabular-nums; }
 .hro-atributo-save { grid-area: save; text-align: center; font-size: 0.74rem; color: var(--lcl-muted); }
 .hro-atributo-save.hro-prof { color: var(--lcl-green); font-weight: 700; }
 
 .hro-pericias { display: grid; grid-template-columns: 1fr 1fr; gap: 2px var(--esp-3); }
 .hro-pericia { display: grid; grid-template-columns: 3.2ch 1fr auto; align-items: baseline; gap: var(--esp-2);
   font-size: 0.84rem; padding: 3px 0; border-bottom: 1px dotted var(--lcl-line); }
-.hro-pericia-bonus { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; color: var(--lcl-text); }
+.hro-pericia-bonus { font-weight: 700; text-align: right; font-variant-numeric: lining-nums tabular-nums; color: var(--lcl-text); }
 .hro-pericia-sigla { font-size: 0.68rem; color: var(--lcl-muted); }
 .hro-pericia.hro-prof .hro-pericia-nome::after {
   content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%;
@@ -3899,7 +3899,7 @@ body.local-on, body.pessoa-on, body.heroi-on, body.missoes-on, body.mapa-on, bod
 .hro-pericia.hro-prof .hro-pericia-bonus { color: var(--lcl-green); }
 
 .hro-ataque-numeros { display: flex; flex-wrap: wrap; gap: var(--esp-2) var(--esp-4); margin-top: var(--esp-1);
-  font-variant-numeric: tabular-nums; }
+  font-variant-numeric: lining-nums tabular-nums; }
 .hro-ataque-numeros small { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .04em; color: var(--lcl-muted); }
 .hro-ataque-numeros b { font-size: 1.05rem; color: var(--lcl-dark); }
 .hro-habilidade summary { cursor: pointer; list-style: none; }
@@ -4009,8 +4009,8 @@ body.loot-on { overflow: hidden; }
 .lot-item-dado { opacity: 0.6; border-color: var(--lot-line); }
 .lot-item-cabeca { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--esp-1) var(--esp-3); }
 .lot-item-nome { font-weight: 700; color: var(--lot-dark); }
-.lot-item-qtd { font-size: 0.8rem; color: var(--lot-muted); font-variant-numeric: tabular-nums; }
-.lot-item-peso { margin-left: auto; font-size: 0.8rem; color: var(--lot-muted); font-variant-numeric: tabular-nums; }
+.lot-item-qtd { font-size: 0.8rem; color: var(--lot-muted); font-variant-numeric: lining-nums tabular-nums; }
+.lot-item-peso { margin-left: auto; font-size: 0.8rem; color: var(--lot-muted); font-variant-numeric: lining-nums tabular-nums; }
 .lot-item-desc { margin: var(--esp-1) 0 0; font-size: 0.82rem; color: var(--lot-muted); }
 .lot-marca {
   display: inline-block; margin-top: var(--esp-1);
@@ -4035,7 +4035,7 @@ body.loot-on { overflow: hidden; }
   margin-top: var(--esp-3); padding: var(--esp-3) var(--esp-4);
   background: var(--lot-paper); border: 1px dashed var(--lot-gold); border-radius: 8px;
 }
-.lot-moedas-total { font-variant-numeric: tabular-nums; }
+.lot-moedas-total { font-variant-numeric: lining-nums tabular-nums; }
 .lot-moedas-sel {
   font: inherit; font-size: 0.85rem; padding: 3px 6px;
   border: 1px solid var(--lot-gold); border-radius: 6px; background: var(--lot-paper); color: var(--lot-text);
@@ -4051,7 +4051,7 @@ body.loot-on { overflow: hidden; }
 .lot-classe { font-size: 0.78rem; color: var(--lot-muted); text-transform: capitalize; }
 .lot-fora { font-size: 0.84rem; color: var(--lot-red); }
 .lot-carga-topo { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--lot-muted); margin-bottom: 3px; }
-.lot-num { font-variant-numeric: tabular-nums; }
+.lot-num { font-variant-numeric: lining-nums tabular-nums; }
 .lot-carga-barra { position: relative; height: 9px; border-radius: 5px; background: var(--lot-trilho); overflow: hidden; }
 .lot-carga-atual { position: absolute; left: 0; top: 0; bottom: 0; background: var(--lot-carga); }
 .lot-carga-prevista { position: absolute; top: 0; bottom: 0; background: var(--lot-green); transition: width .25s; }
@@ -4063,7 +4063,7 @@ body.loot-on { overflow: hidden; }
 .lot-recebe { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .lot-recebe li { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-2); font-size: 0.86rem; }
 .lot-nada { font-size: 0.8rem; font-style: italic; color: var(--lot-muted); }
-.lot-moedas-recebe { font-size: 0.82rem; color: var(--lot-dark); font-variant-numeric: tabular-nums; }
+.lot-moedas-recebe { font-size: 0.82rem; color: var(--lot-dark); font-variant-numeric: lining-nums tabular-nums; }
 .lot-vazio { color: var(--lot-muted); font-style: italic; text-align: center; padding: var(--esp-8) var(--esp-4); }
 
 .lot-rodape {
@@ -4124,7 +4124,7 @@ body.loot-on { overflow: hidden; }
   border: 1px solid var(--lcl-line); background: var(--lcl-paper); color: var(--lcl-muted);
 }
 .msn-aba-on { border-color: var(--lcl-dark); color: var(--lcl-dark); font-weight: 700; background: var(--lcl-bg); }
-.msn-aba-n { font-variant-numeric: tabular-nums; opacity: .8; }
+.msn-aba-n { font-variant-numeric: lining-nums tabular-nums; opacity: .8; }
 .msn-lista {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   padding: var(--esp-4) var(--esp-6);
@@ -4296,7 +4296,7 @@ body.loot-on { overflow: hidden; }
 .grp-marcas { display: flex; flex-wrap: wrap; gap: var(--esp-1); }
 .grp-marcas:empty { display: none; }
 .grp-barra-rotulo { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--lcl-muted); }
-.grp-barra-rotulo span:last-child { color: var(--lcl-text); font-variant-numeric: tabular-nums; }
+.grp-barra-rotulo span:last-child { color: var(--lcl-text); font-variant-numeric: lining-nums tabular-nums; }
 .grp-barra-trilho { position: relative; height: 8px; border-radius: 999px; background: var(--lcl-bg); overflow: hidden; }
 .grp-barra-fill { height: 100%; border-radius: 999px; background: var(--lcl-green); }
 .grp-barra-mana .grp-barra-fill { background: var(--lcl-ink); }
@@ -4429,7 +4429,7 @@ body.loot-on { overflow: hidden; }
 }
 .elc-filtro:hover { border-color: var(--lcl-gold); }
 .elc-filtro-ativo { background: var(--lcl-ink); border-color: var(--lcl-ink); color: var(--lcl-paper); }
-.elc-filtro-conta { font-variant-numeric: tabular-nums; opacity: 0.75; margin-left: 2px; }
+.elc-filtro-conta { font-variant-numeric: lining-nums tabular-nums; opacity: 0.75; margin-left: 2px; }
 .elc-corpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--esp-4) var(--esp-5); }
 .elc-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--esp-2); }
 .elc-cartao {
@@ -4469,7 +4469,7 @@ body.loot-on { overflow: hidden; }
 .rel-eixo { font-weight: 700; color: var(--lcl-dark); min-width: 5.6em; }
 .rel-faixa { flex: 1 1 auto; color: var(--lcl-green); font-style: italic; }
 .rel-negativo .rel-faixa { color: var(--lcl-red); }
-.rel-valor { font-variant-numeric: tabular-nums; color: var(--lcl-muted); }
+.rel-valor { font-variant-numeric: lining-nums tabular-nums; color: var(--lcl-muted); }
 .rel-barra { margin-top: var(--esp-1); }
 .rel-historico { margin: 0; }
 .rel-historico-eixo { font-size: 0.74rem; color: var(--lcl-muted); text-transform: uppercase; letter-spacing: .04em; margin-right: var(--esp-1); }
@@ -4644,7 +4644,7 @@ body.loot-on { overflow: hidden; }
 .sb-heroi-mana > span { display: block; height: 100%; border-radius: 999px; background: var(--ink-user); }
 .sb-heroi-nums { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
 .sb-heroi-num-mana { font-size: 11px; color: var(--ink-user); }
-.sb-heroi-num { min-width: 3.4em; text-align: right; font-family: var(--fonte-texto); font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sb-heroi-num { min-width: 3.4em; text-align: right; font-family: var(--fonte-texto); font-size: 12px; color: var(--text-muted); font-variant-numeric: lining-nums tabular-nums; }
 .sb-heroi-num small { margin-left: 2px; color: var(--ink-user); }
 .sb-heroi-marcas { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
 .sb-marca {
@@ -4675,7 +4675,7 @@ body.loot-on { overflow: hidden; }
 .sb-missao-progresso { display: flex; align-items: center; gap: var(--esp-2); }
 .sb-missao-trilho { flex: 1; height: 5px; border-radius: 999px; background: rgba(0,0,0,0.09); overflow: hidden; }
 .sb-missao-trilho > span { display: block; height: 100%; background: var(--ink-user); }
-.sb-missao-conta { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sb-missao-conta { font-size: 12px; color: var(--text-muted); font-variant-numeric: lining-nums tabular-nums; }
 
 .sb-avisos-botao {
   display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
@@ -4717,7 +4717,7 @@ body.loot-on { overflow: hidden; }
   position: absolute; top: -8px; right: 6px;
   box-shadow: 0 0 0 2px var(--page-left, #fff);
   min-width: 15px; padding: 0 4px; border-radius: 999px;
-  text-align: center; font-size: 9.5px; line-height: 15px; font-variant-numeric: tabular-nums;
+  text-align: center; font-size: 9.5px; line-height: 15px; font-variant-numeric: lining-nums tabular-nums;
   background: var(--page-edge); color: var(--text-main);
 }
 .sb-atalho-alerta { background: var(--ink-sys); color: #fff; }

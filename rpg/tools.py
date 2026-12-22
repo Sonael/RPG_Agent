@@ -185,10 +185,16 @@ def update_character_status(name: str, new_status: str, notes: str = "") -> str:
 
     Args:
         name:       Nome do personagem.
-        new_status: Novo estado (ex: ferido, morto, aliado confirmado).
+        new_status: Novo estado (ex: ferido, morto, aliado confirmado). Prisioneiro
+                    ou inimigo caído que o grupo executa: "morto".
         notes:      Notas adicionais a acrescentar (acumula, não substitui).
     """
     data = memory.campaign["characters"].get(memory.char_key(name))
+    if not data:
+        # "Goblin Batedor" por "Goblin Batedor 1", quando só pode ser ele.
+        from rpg import epilogo
+        data = epilogo.so_pode_ser(name)
+        name = data["name"] if data else name
     if not data:
         return f"Personagem '{name}' não encontrado. Use save_character primeiro."
     data["status"] = new_status
@@ -1357,9 +1363,10 @@ def resolver_lenda(titulo: str, desfecho: str) -> str:
 def registrar_criatura(nome: str, descricao: str = "", tipo: str = "",
                        encontro: bool = True, derrotada: bool = False) -> str:
     """
-    Põe uma criatura no bestiário do grupo, ou conta mais um encontro com ela.
-    Chame quando o grupo encontrar uma criatura que valha lembrar (não cada
-    lobo), e com derrotada=True quando a vencerem.
+    Põe uma criatura no bestiário do grupo, ou completa a página dela. Chame
+    na primeira vez que o grupo encontrar cada espécie, mesmo comum, com uma
+    frase de descrição. As lutas com fichas o motor já conta sozinho (encontros
+    e derrotas); fora delas, use derrotada=True quando a vencerem.
 
     Args:
         nome:      A criatura.

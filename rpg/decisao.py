@@ -361,7 +361,7 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
             prazo: float = PRAZO, corte: float = CORTE, nova: bool = True,
             teste: bool = False, lugar: bool = False, troca: bool = False,
             onde: Optional[dict] = None, pessoas: Optional[list] = None,
-            vivos: Optional[list] = None) -> Optional[dict]:
+            vivos: Optional[list] = None, como: Optional[dict] = None) -> Optional[dict]:
     """
     As perguntas que leem o turno inteiro (mensagem do jogador e narração),
     num pedido só. O que o turno fez com as missões: as ativas terminaram ou
@@ -381,7 +381,8 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
     não respondeu (e não há cobrança de missão nem de lugar; no teste, vale
     o padrão de texto). "troca" (bool), "fora" ({rótulo: bool}) e "presentes"
     ({nome: bool}) só vêm quando foram perguntados. `vivos` pergunta se cada um
-    morreu neste turno, e a resposta vem em "morreram" ([nomes]).
+    morreu neste turno, e a resposta vem em "morreram" ([nomes]). `como` diz de
+    quem a narração fala sem o nome ({nome: "pode aparecer como o batedor..."}).
     """
     onde = {r: v for r, v in (onde or {}).items() if v and v[0]}
     pessoas = list(dict.fromkeys(p for p in pessoas or [] if p))[:MAX_PRESENTES]
@@ -401,7 +402,7 @@ def missoes(jogador: str, narracao: str, chave: str, ativas: list[dict],
     for i, nome in enumerate(pessoas):
         instrucoes[f"presente_{i}"] = INSTRUCAO_PRESENTE.format(nome=nome)
     for i, nome in enumerate(vivos):
-        instrucoes[f"morreu_{i}"] = INSTRUCAO_MORREU.format(nome=nome)
+        instrucoes[f"morreu_{i}"] = INSTRUCAO_MORREU.format(nome=nome) + (como or {}).get(nome, "")
     if teste:
         instrucoes["teste"] = INSTRUCAO_TESTE
     if nova:

@@ -1994,6 +1994,7 @@ def _script_de_semente(nome_campanha: str, tema: str, historico: list,
         "campaign_type": "dnd",
         "has_history": True,
         "opening": "",                       # vazio: não dispara o agente
+        "recem_aberta": True,                # a página não vai atrás da sessão
         "campaign_config": None,
         "model_limits": {"rpm": 15, "rpd": 500},
         "conversation_history": historico,

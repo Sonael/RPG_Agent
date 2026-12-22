@@ -122,6 +122,14 @@ maiúscula; com 2 ou menos, só o nome inteiro.
   de qualquer jeito. O paradeiro não muda no turno em que o grupo troca de
   lugar (quem se despede no portão não viajou) nem para dono de loja.
 
+- **Quem morreu sem ser chamado pelo nome.** O grupo executou o goblin que tinha
+  prendido; a narração disse "o batedor", a ficha era "Goblin Batedor 1", e ele
+  continuou vivo. `epilogo.citados_sem_nome` acha, pela espécie, quem está nas mãos
+  do grupo ou é o único vivo dela, e a pergunta de quem morreu diz como a cena o
+  chama. O irmão já morto não é cobrado por agir quando há um vivo da mesma espécie
+  (`_morto_confundido`): três turnos tinham sido refeitos por isso. A pergunta com
+  essa dica ainda não foi medida com o modelo de verdade.
+
 - **Acontecimento repetido.** Cada acontecimento registrado no turno (pelo
   `cena:` do fechamento ou por `save_event`) é comparado com os cinco últimos
   de antes, num pedido à parte. Se repete um deles, os dois se juntam: fica o

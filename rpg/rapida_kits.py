@@ -1,7 +1,7 @@
 """
 rapida_kits.py
-O herói da missão rápida já pronto: magias, caminho da classe e as outras
-escolhas do nível 3, para ninguém ler uma lista de magias antes da primeira
+O herói da missão rápida já pronto, do nível 1 ao 5: magias, caminho da classe,
+incremento de atributo e as outras escolhas, para ninguém ler uma lista de magias antes da primeira
 cena. O jogador troca as magias se quiser, na tela do grupo.
 
 POR QUE NÃO É A IA QUE ESCOLHE
@@ -14,7 +14,7 @@ POR QUE AS LISTAS ESTÃO ESCRITAS AQUI
 ─────────────────────────────────────
 O campo `classes` do compêndio (rpg/dados/srd_magias.json) veio do Open5e v2,
 que junta as magias de subclasse com as da classe: o paladino não tem nenhuma e
-o clérigo tem as do domínio da Luz. Estas são as listas do livro, até o 2º
+o clérigo tem as do domínio da Luz. Estas são as listas do livro, até o 3º
 círculo. Ficaram de fora as que não têm uso numa história de uma noite
 (Escrita Ilusória, Disco Flutuante, Boca Encantada...). O resto de cada magia
 (nome, dado, alcance, teste) sai do compêndio.
@@ -104,21 +104,21 @@ MAGIAS: dict[str, tuple[tuple, str]] = {
     "unseen-servant":              ((_B, _X, _M), "Um ajudante invisível que faz tarefas simples."),
     # 2º círculo
     "acid-arrow":                ((_M,), "Flecha de ácido que fere agora e de novo no turno seguinte."),
-    "aid":                       ((_C,), "Três aliados ganham 5 pontos de vida a mais por oito horas."),
+    "aid":                       ((_C, _P), "Três aliados ganham 5 pontos de vida a mais por oito horas."),
     "alter-self":                ((_F, _M), "Muda o próprio corpo: guelras, outro rosto ou garras."),
-    "animal-messenger":          ((_B, _D), "Um animal pequeno leva um recado seu para alguém."),
+    "animal-messenger":          ((_B, _D, _R), "Um animal pequeno leva um recado seu para alguém."),
     "augury":                    ((_C,), "Pergunta aos deuses se uma ação próxima vai dar bem ou mal."),
-    "barkskin":                  ((_D,), "A pele vira casca: a CA de quem você toca não fica abaixo de 16."),
+    "barkskin":                  ((_D, _R), "A pele vira casca: a CA de quem você toca não fica abaixo de 16."),
     "blindnessdeafness":         ((_B, _C, _F, _M), "Deixa um inimigo cego ou surdo."),
     "blur":                      ((_F, _M), "Seu corpo fica borrado e os ataques contra você têm desvantagem."),
     "calm-emotions":             ((_B, _C), "Acalma uma multidão, ou tira o medo e o encanto de aliados."),
     "darkness":                  ((_F, _X, _M), "Escuridão mágica que nem quem vê no escuro atravessa."),
-    "darkvision":                ((_D, _F, _M), "Quem você toca enxerga no escuro por oito horas."),
+    "darkvision":                ((_D, _F, _M, _R), "Quem você toca enxerga no escuro por oito horas."),
     "detect-thoughts":           ((_B, _F, _M), "Lê os pensamentos de quem está por perto."),
     "enhance-ability":           ((_B, _C, _D, _F), "Um aliado tem vantagem nos testes de um atributo."),
     "enlargereduce":             ((_F, _M), "Dobra ou reduz à metade o tamanho de alguém ou de algo."),
     "enthrall":                  ((_B, _X), "Prende a atenção de todos na sua fala, e não no resto."),
-    "find-traps":                ((_C, _D), "Sente se há armadilhas à vista, mas não onde estão."),
+    "find-traps":                ((_C, _D, _R), "Sente se há armadilhas à vista, mas não onde estão."),
     "flame-blade":               ((_D,), "Uma lâmina de fogo na mão, que ataca todo turno."),
     "flaming-sphere":            ((_D, _M), "Bola de fogo que você rola pelo campo a cada turno."),
     "gust-of-wind":              ((_D, _F, _M), "Vento forte em linha que empurra e apaga chamas."),
@@ -126,30 +126,68 @@ MAGIAS: dict[str, tuple[tuple, str]] = {
     "hold-person":               ((_B, _C, _D, _F, _X, _M), "Paralisa uma pessoa. Golpes de perto viram críticos."),
     "invisibility":              ((_B, _F, _X, _M), "Alguém fica invisível até atacar ou conjurar."),
     "knock":                     ((_B, _F, _M), "Abre qualquer porta ou baú trancado. Faz barulho."),
-    "lesser-restoration":        ((_B, _C, _D), "Cura doença, veneno, cegueira, surdez ou paralisia."),
+    "lesser-restoration":        ((_B, _C, _D, _P, _R), "Cura doença, veneno, cegueira, surdez ou paralisia."),
     "levitate":                  ((_F, _M), "Ergue alguém ou algo no ar, a até 6 metros."),
-    "locate-animals-or-plants":  ((_B, _D), "Sabe onde está o animal ou a planta que você procura."),
-    "locate-object":             ((_B, _C, _D, _M), "Sente a direção de um objeto que você conhece."),
-    "magic-weapon":              ((_M,), "Uma arma comum fica mágica, com +1 no ataque e no dano."),
+    "locate-animals-or-plants":  ((_B, _D, _R), "Sabe onde está o animal ou a planta que você procura."),
+    "locate-object":             ((_B, _C, _D, _M, _P, _R), "Sente a direção de um objeto que você conhece."),
+    "magic-weapon":              ((_M, _P), "Uma arma comum fica mágica, com +1 no ataque e no dano."),
     "mirror-image":              ((_F, _X, _M), "Três cópias suas confundem os ataques."),
     "misty-step":                ((_F, _X, _M), "Some e aparece a até 9 metros, sem gastar a ação."),
     "moonbeam":                  ((_D,), "Um feixe de luz da lua que queima quem está nele. Você o move."),
-    "pass-without-trace":        ((_D,), "O grupo inteiro soma 10 em Furtividade e não deixa rastro."),
+    "pass-without-trace":        ((_D, _R), "O grupo inteiro soma 10 em Furtividade e não deixa rastro."),
     "prayer-of-healing":         ((_C,), "Cura até seis aliados depois da luta. Leva dez minutos."),
-    "protection-from-poison":    ((_C, _D), "Corta um veneno e protege contra os próximos."),
+    "protection-from-poison":    ((_C, _D, _P, _R), "Corta um veneno e protege contra os próximos."),
     "ray-of-enfeeblement":       ((_X, _M), "O alvo causa metade do dano com armas de Força."),
     "rope-trick":                ((_M,), "Uma corda leva a um esconderijo fora do mundo por uma hora."),
     "scorching-ray":             ((_F, _M), "Três raios de fogo, no mesmo alvo ou em alvos diferentes."),
     "see-invisibility":          ((_B, _F, _M), "Enxerga o que está invisível por uma hora."),
     "shatter":                   ((_B, _F, _X, _M), "Estrondo que fere uma área e quebra pedra e vidro."),
-    "silence":                   ((_B, _C), "Uma área sem som nenhum. Ali não se conjura com palavras."),
+    "silence":                   ((_B, _C, _R), "Uma área sem som nenhum. Ali não se conjura com palavras."),
     "spider-climb":              ((_F, _X, _M), "Quem você toca anda por paredes e tetos."),
-    "spike-growth":              ((_D,), "O chão se enche de espinhos que ferem a cada passo."),
+    "spike-growth":              ((_D, _R), "O chão se enche de espinhos que ferem a cada passo."),
     "spiritual-weapon":          ((_C,), "Uma arma de luz que luta ao seu lado sem gastar a sua ação."),
     "suggestion":                ((_B, _F, _X, _M), "Convence alguém a fazer algo que pareça razoável."),
     "warding-bond":              ((_C,), "Protege um aliado e divide com ele o dano que ele sofrer."),
     "web":                       ((_F, _M), "Teias que prendem quem está numa área."),
-    "zone-of-truth":             ((_B, _C), "Ninguém consegue mentir dentro do círculo."),
+    "zone-of-truth":             ((_B, _C, _P), "Ninguém consegue mentir dentro do círculo."),
+    # 3º círculo
+    "animate-dead":              ((_C, _M), "Ergue um cadáver ou um esqueleto que obedece a você."),
+    "beacon-of-hope":            ((_C,), "Os aliados recebem sempre o máximo de cada cura."),
+    "bestow-curse":              ((_B, _C, _M), "Amaldiçoa com um toque: o alvo fica pior no que você escolher."),
+    "blink":                     ((_F, _M), "Você some do mundo em alguns turnos e volta no seguinte."),
+    "call-lightning":            ((_D,), "Uma nuvem de tempestade de onde você puxa um raio por turno."),
+    "clairvoyance":              ((_B, _C, _F, _M), "Vê ou ouve um lugar distante que você conhece."),
+    "conjure-animals":           ((_D,), "Chama espíritos em forma de animais, que lutam ao seu lado."),
+    "counterspell":              ((_F, _X, _M), "Interrompe a magia de outra pessoa enquanto ela conjura."),
+    "daylight":                  ((_C, _D, _F), "Luz forte como a do dia numa área grande."),
+    "dispel-magic":              ((_B, _C, _D, _F, _X, _M), "Desfaz a magia que está sobre alguém, um objeto ou um lugar."),
+    "fear":                      ((_B, _F, _X, _M), "Quem está à sua frente larga o que tem nas mãos e foge."),
+    "fireball":                  ((_F, _M), "Explosão de fogo com dano alto em todos de uma área."),
+    "fly":                       ((_F, _X, _M), "Quem você toca voa por dez minutos."),
+    "gaseous-form":              ((_F, _X, _M), "Quem você toca vira névoa e passa por qualquer fresta."),
+    "haste":                     ((_F, _M), "Um aliado age mais: velocidade em dobro, CA +2 e uma ação a mais."),
+    "hypnotic-pattern":          ((_B, _F, _X, _M), "Um desenho de cores que deixa um grupo inteiro parado, olhando."),
+    "lightning-bolt":            ((_F, _M), "Raio em linha com dano alto em todos no caminho."),
+    "magic-circle":              ((_C, _X, _M), "Um círculo que mortos-vivos, demônios e fadas não atravessam."),
+    "major-image":               ((_B, _F, _X, _M), "Uma ilusão grande, com som, cheiro e temperatura."),
+    "mass-healing-word":         ((_C,), "Cura até seis aliados de longe, sem gastar a ação."),
+    "nondetection":              ((_B, _M), "Esconde alguém ou algo de toda magia de adivinhação."),
+    "plant-growth":              ((_B, _D), "As plantas crescem de repente e quase ninguém passa por elas."),
+    "protection-from-energy":    ((_C, _D, _F, _M), "Alguém resiste a um tipo de dano: fogo, frio, raio, ácido ou trovão."),
+    "remove-curse":              ((_C, _X, _M), "Acaba com as maldições de uma pessoa ou de um objeto."),
+    "revivify":                  ((_C,), "Traz de volta à vida quem morreu há menos de um minuto."),
+    "sending":                   ((_B, _C, _M), "Manda um recado curto a qualquer distância e ouve a resposta."),
+    "sleet-storm":               ((_D, _F, _M), "Granizo que cega, derruba e atrapalha quem conjura numa área."),
+    "slow":                      ((_F, _M), "Até seis inimigos ficam lentos e fazem menos em cada turno."),
+    "speak-with-dead":           ((_B, _C), "Faz cinco perguntas a um cadáver."),
+    "speak-with-plants":         ((_B, _D), "Conversa com as plantas e pede que abram ou fechem caminho."),
+    "spirit-guardians":          ((_C,), "Espíritos giram à sua volta e ferem quem chega perto."),
+    "stinking-cloud":            ((_B, _F, _M), "Gás que faz quem está na área perder a ação, de tão enjoado."),
+    "tongues":                   ((_B, _C, _F, _X, _M), "Alguém entende e fala qualquer idioma por uma hora."),
+    "vampiric-touch":            ((_X, _M), "Um toque que fere e cura você com metade do dano."),
+    "water-breathing":           ((_D, _F, _M), "Até dez pessoas respiram debaixo d'água por um dia."),
+    "water-walk":                ((_C, _D, _F), "Até dez pessoas andam sobre a água como se fosse chão."),
+    "wind-wall":                 ((_D,), "Uma parede de vento que desvia flechas e segura gases."),
 }
 
 # Um pouco de cada coisa: ataque, proteção ou cura, e algo para usar fora da luta.
@@ -167,6 +205,24 @@ KIT: dict[str, tuple] = {
                     "healing-word", "sleep", "faerie-fire", "hideous-laughter", "shatter", "invisibility"),
     "paladino":    ("cure-wounds", "bless", "shield-of-faith"),
     "patrulheiro": ("hunters-mark", "cure-wounds", "fog-cloud"),
+}
+
+# O kit acima é o do nível 3. Acima dele, as do círculo novo entram primeiro
+# (ALTAS); onde ainda falta, em qualquer nível, completa-se por aqui (RESERVA).
+ALTAS: dict[str, tuple] = {
+    "mago": ("fireball", "counterspell"), "feiticeiro": ("fireball", "haste"), "bruxo": ("hypnotic-pattern", "fly"),
+    "clérigo": ("spirit-guardians", "revivify"), "druida": ("call-lightning", "conjure-animals"),
+    "bardo": ("hypnotic-pattern", "dispel-magic"), "paladino": ("aid",), "patrulheiro": ("pass-without-trace",),
+}
+RESERVA: dict[str, tuple] = {
+    "mago":        ("minor-illusion", "grease", "find-familiar", "mirror-image", "suggestion"),
+    "feiticeiro":  ("mage-hand", "sleep", "mirror-image"),
+    "bruxo":       ("mage-hand", "expeditious-retreat", "invisibility"),
+    "clérigo":     ("thaumaturgy", "hold-person", "shield-of-faith"),
+    "druida":      ("resistance", "goodberry", "barkskin"),
+    "bardo":       ("light", "charm-person", "suggestion"),
+    "paladino":    ("command",),
+    "patrulheiro": ("goodberry",),
 }
 
 # O caminho da classe e as outras escolhas. O que não está aqui, e aparecer
@@ -208,6 +264,16 @@ CAMINHO = {
     "druida": "Círculo da Lua", "monge": "Caminho da Mão Aberta", "ladino": "Ladrão",
     "mago": "Escola de Evocação", "feiticeiro": "Linhagem Dracônica", "bruxo": "Pacto do Tomo",
 }
+# Em que nível a classe toma o caminho; as outras, no 3.
+_NIVEL_DO_CAMINHO = {"clérigo": 1, "feiticeiro": 1, "druida": 2, "mago": 2}
+
+
+def caminho(classe: str, nivel: int) -> str:
+    """O caminho da classe neste nível, ou "" se ela ainda não o tomou."""
+    nome = next((k for k in CAMINHO if norm(k) == norm(classe)), "")
+    if nome == "bruxo" and nivel < 3:
+        return "Patrono: Senhor Lich"
+    return CAMINHO[nome] if nome and nivel >= _NIVEL_DO_CAMINHO.get(nome, 3) else ""
 
 
 # ---------------------------------------------------------------------------
@@ -234,8 +300,15 @@ def catalogo(classe: str, nivel: int) -> list[str]:
                   key=lambda k: (_circulo(k), norm(compendio.magias()[k]["nome"])))
 
 
-def padrao(classe: str) -> list[str]:
-    return list(next((v for k, v in KIT.items() if norm(k) == norm(classe)), ()))
+def padrao(classe: str, nivel: int) -> list[str]:
+    """As magias que o herói já traz: a cota exata do nível, dos truques para cima."""
+    dela = next((k for k in KIT if norm(k) == norm(classe)), "")
+    if not dela:
+        return []
+    pode, cota = catalogo(dela, nivel), limite(dela, nivel)
+    fila = [k for k in dict.fromkeys(ALTAS[dela] + KIT[dela] + RESERVA[dela] + tuple(pode)) if k in set(pode)]
+    return ([k for k in fila if _circulo(k) == 0][:cota["truques"]]
+            + sorted([k for k in fila if _circulo(k) > 0][:cota["magias"]], key=_circulo))
 
 
 def conferir(classe: str, nivel: int, chaves) -> str:
@@ -277,14 +350,21 @@ def _entrada(chave: str) -> dict:
 def terminar_ficha(char: dict, chaves: list[str] | None = None) -> None:
     """
     Deixa a ficha recém-criada sem nada por escolher: troca as magias iniciais
-    (as de nível 1) pelas do kit, faz as escolhas da classe e alivia a mochila.
+    (as de nível 1) pelas do kit, faz as escolhas da classe, aplica o incremento
+    de atributo do nível 4 no principal da classe e alivia a mochila.
     """
-    from rpg import tools_dnd as td
+    from rpg import rapida, tools_dnd as td
     classe = char["sheet"].get("classe", "")
-    chaves = padrao(classe) if chaves is None else chaves
+    chaves = padrao(classe, int(char["sheet"].get("nivel", 1) or 1)) if chaves is None else chaves
     iniciais = {h["nome"] for h in next((v for k, v in td.DEFAULT_SPELLS_BY_CLASS.items() if norm(k) == norm(classe)), [])}
-    if chaves:
+    # Sem magia nenhuma também: o paladino do nível 1 ainda não conjura.
+    if iniciais:
         char["habilidades"] = [h for h in char["habilidades"] if h.get("nome") not in iniciais] + [_entrada(k) for k in chaves]
+    char["sheet"].setdefault("asi_pontos_gastos", 0)
+    for atributo in next((v for k, v in rapida._PRIORIDADE.items() if norm(k) == norm(classe)), ()):
+        for _ in range(td._asi_pontos_pendentes(char["sheet"])):
+            if td.apply_asi(char["name"], atributo, 1).startswith("Erro"):
+                break
     # Uma escolha pode abrir outra (o arquétipo que dá manobras).
     for _ in range(12):
         pendente = next((p for p in td._escolhas_pendentes(char) if p["tipo"] != "asi"), None)
@@ -333,10 +413,10 @@ def resumo_para_o_mestre(char: dict) -> str:
     magias = td._magias_da_ficha(char)
     truques = [h["nome"] for h in magias if td._nivel_da_magia(h) == 0]
     outras = [h["nome"] for h in magias if td._nivel_da_magia(h) > 0]
-    caminho = next((v for k, v in CAMINHO.items() if norm(k) == norm(s.get("classe", ""))), "")
+    dele = caminho(s.get("classe", ""), int(s.get("nivel", 1) or 1))
     equip = s.get("equipamentos") or {}
     empunha = ", ".join(str(equip[k]) for k in ("arma_principal", "arma_secundaria", "escudo") if equip.get(k))
-    return (f"{char['name']} ({s.get('classe', '')} nível {s.get('nivel', 1)}{', ' + caminho if caminho else ''})"
+    return (f"{char['name']} ({s.get('classe', '')} nível {s.get('nivel', 1)}{', ' + dele if dele else ''})"
             + (f"; empunha {empunha}" if empunha else "")
             + (f"; truques: {', '.join(truques)}" if truques else "")
             + (f"; magias: {', '.join(outras)}" if outras else "" if truques else "; não conjura"))

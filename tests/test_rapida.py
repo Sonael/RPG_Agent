@@ -125,14 +125,17 @@ def _turno(j, fala="Sigo em frente.", resposta="A história anda."):
     return rapida.depois_do_turno(fala)
 
 
-def _vencer(j, opcional=True):
-    from rpg import tools
+def _vencer(j, opcional=True, encerrar=True):
+    """Joga até o fim; com `encerrar`, aperta o botão do desfecho."""
+    from rpg import rapida, tools
     eventos = []
     for e in ROTEIRO["etapas"]:
         if opcional and e["titulo"] == "A chama":
             tools.update_quest_objective("O Farol que Acende Sozinho", "Salvar os outros")
         tools.update_quest_objective("O Farol que Acende Sozinho", e["objetivo"])
         eventos.append(_turno(j, resposta=f"Fim de {e['titulo']}."))
+    if encerrar:
+        assert rapida.encerrar_pelo_jogador() == ""
     return eventos
 
 
@@ -334,25 +337,99 @@ def test_memoria_e_lista_nao_entregam_o_roteiro(jogo):
     assert "Anselmo" not in json.dumps(lida, ensure_ascii=False)
     from rpg import vitrine
     assert vitrine.resumo(jogo.banco["O Farol que Acende Sozinho"])["rapida"] == {
-        "etapa": 1, "total": 3, "fim": "", "semente": "O Farol que Acende Sozinho"}
+        "etapa": 1, "total": 3, "fim": "", "semente": "O Farol que Acende Sozinho", "desfecho": False}
     assert vitrine.resumo({})["rapida"] is None
 
 
 # ── As etapas e o fim ─────────────────────────────────────────────────────
 
-def test_cada_objetivo_abre_a_etapa_seguinte_e_o_ultimo_encerra(jogo):
+def test_cada_objetivo_abre_a_etapa_seguinte_e_o_ultimo_abre_o_desfecho(jogo):
     from rpg import rapida
     jogo.comecar()
-    eventos = _vencer(jogo)
+    eventos = _vencer(jogo, encerrar=False)
     assert eventos == [{"tipo": "etapa", "etapa": 2, "total": 3, "falhou": False, "feitos": ["Achar um jeito de atravessar"]}, {"tipo": "etapa", "etapa": 3, "total": 3, "falhou": False, "feitos": ["Entrar no farol antes da maré"]},
-                       {"tipo": "fim", "resultado": "vitoria", "titulo": "O Farol que Acende Sozinho"}]
-    assert rapida.acabou() and rapida.missao()["status"] == "concluida"
-    assert _turno(jogo) is None, "o fim só é avisado uma vez"
+                       {"tipo": "desfecho", "titulo": "O Farol que Acende Sozinho", "feitos": ["Salvar os outros desaparecidos", "Apagar a chama"]}]
+    assert not rapida.acabou() and rapida.no_desfecho() and rapida.missao()["status"] == "concluida"
+    assert _turno(jogo) is None, "o desfecho só é avisado uma vez"
+
+
+# ── O desfecho: a missão cumprida, e a história ainda jogável ─────────────
+
+def test_no_desfecho_o_mestre_volta_a_quem_pediu_e_nao_abre_nada(jogo):
+    """A aranha morreu e a partida se fechou no mesmo golpe, sem falar com quem
+    tinha dado a missão."""
+    from rpg import rapida, tools
+    jogo.comecar(roteiro={**ROTEIRO, "quem_pede": "O pai de Tomé, que promete o barco dele."})
+    assert "a quem o grupo volta no fim" in rapida.bloco_de_cena()
+    t = "O Farol que Acende Sozinho"
+    for e in ROTEIRO["etapas"]:
+        saida = tools.update_quest_objective(t, e["objetivo"])
+        _turno(jogo)
+    assert "ainda NÃO acabou" in saida and "A luz se apaga." in saida
+    bloco = rapida.bloco_de_cena()
+    assert "O DESFECHO" in bloco and "O pai de Tomé" in bloco and "Nenhuma ameaça nova" in bloco
+    assert "ETAPA" not in bloco and "PASSOU DO TEMPO" not in bloco and "despedida" not in bloco
+    for _ in range(12):
+        assert _turno(jogo) is None
+    assert "leve a cena à despedida" in rapida.bloco_de_cena() and not rapida.acabou(), "quem encerra é o jogador"
+    # O Mestre não encerra, nem cobra, nem é cobrado.
+    assert "Quem a encerra é o jogador" in tools.complete_quest(t, "falhou") + tools.complete_quest(t, "concluida")
+    assert rapida.cobranca_do_ritmo() == "" and jogo.server._missoes_ativas() == []
+    # O opcional que se cumpre na volta ainda vale.
+    tools.update_quest_objective(t, "Salvar os outros")
+    assert _turno(jogo)["tipo"] == "objetivo"
+    assert jogo.post("/api/rapida/acao", acao="encerrar").get_json()["ok"]
+    assert rapida.estado()["fim"]["resultado"] == "vitoria" and rapida.estado()["fim"]["turno"] == 16
+
+
+def test_o_resultado_conta_a_luta_que_decidiu_a_missao(jogo):
+    from rpg import rapida
+    rapida.comecou_a_luta()                      # campanha comum: não faz nada
+    jogo.comecar()
+    rapida.comecou_a_luta()
+    _vencer(jogo)
+    assert rapida.resultado()["numeros"]["combates"] == 1
+
+
+def test_encerrar_so_no_desfecho_e_fora_da_luta(jogo):
+    from rpg import rapida
+    jogo.comecar()
+    assert jogo.post("/api/rapida/acao", acao="encerrar").status_code == 409
+    _vencer(jogo, encerrar=False)
+    jogo.memory.campaign["combat_state"] = {"is_active": True}
+    r = jogo.post("/api/rapida/acao", acao="encerrar")
+    assert r.status_code == 409 and "luta" in r.get_json()["error"] and not rapida.acabou()
+    jogo.memory.campaign["combat_state"] = {}
+    assert jogo.post("/api/rapida/acao", acao="encerrar").get_json()["ok"] and rapida.acabou()
+    assert jogo.post("/api/rapida/acao", acao="encerrar").status_code == 409
+
+
+def test_a_marca_desfeita_fecha_o_desfecho(jogo):
+    from rpg import rapida, tools
+    jogo.comecar()
+    for e in ROTEIRO["etapas"][:2]:
+        tools.update_quest_objective("O Farol que Acende Sozinho", e["objetivo"])
+        _turno(jogo)
+    rapida.comecar_turno()
+    tools.update_quest_objective("O Farol que Acende Sozinho", "Apagar a chama")
+    assert rapida.no_desfecho() and rapida.desmarcar("Apagar a chama")
+    assert not rapida.no_desfecho() and rapida.missao()["status"] == "ativa" and "ETAPA 3 de 3" in rapida.bloco_de_cena()
+
+
+def test_todos_mortos_no_desfecho_nao_apaga_a_vitoria(jogo):
+    from rpg import rapida
+    jogo.comecar()
+    _vencer(jogo, encerrar=False)
+    for c in jogo.memory.campaign["characters"].values():
+        c["status"] = "morto"
+    assert _turno(jogo)["resultado"] == "custo" and rapida.acabou()
 
 
 def test_vitoria_com_custo(jogo):
+    from rpg import rapida
     jogo.comecar()
-    assert _vencer(jogo, opcional=False)[-1]["resultado"] == "custo"
+    _vencer(jogo, opcional=False)
+    assert rapida.estado()["fim"]["resultado"] == "custo"
 
 
 def test_morte_no_grupo_custa_e_todos_mortos_e_derrota(jogo):
@@ -384,7 +461,7 @@ def test_concluir_na_ultima_etapa_vale(jogo):
     for e in ROTEIRO["etapas"][:2]:
         tools.update_quest_objective("O Farol que Acende Sozinho", e["objetivo"])
     tools.complete_quest("O Farol que Acende Sozinho", "concluida")
-    assert rapida.acabou()
+    assert rapida.no_desfecho()
 
 
 def test_a_tela_de_missoes_nao_mexe_na_missao_rapida(jogo):
@@ -473,9 +550,9 @@ def test_o_chat_avisa_a_tela_da_etapa_e_do_fim(jogo, monkeypatch):
     finally:
         server._sessions.pop(cap.USER_ID, None)
     assert [(e["tipo"], e.get("etapa"), e.get("resultado")) for e in eventos] == [
-        ("etapa", 2, None), ("etapa", 3, None), ("fim", None, "custo")]
+        ("etapa", 2, None), ("etapa", 3, None), ("desfecho", None, None)]
     guardada = jogo.banco["O Farol que Acende Sozinho"]["rapida"]
-    assert guardada["fim"]["turno"] == 3 and guardada["pontos"]["etapa"]["ultima_fala"]["role"] == "assistant"
+    assert guardada["fim"] == {} and guardada["pontos"]["etapa"]["ultima_fala"]["role"] == "assistant"
 
 
 def test_marca_adiantada_some_do_turno_e_da_tela(jogo, monkeypatch):
@@ -599,36 +676,81 @@ def test_tentar_de_novo_no_final_volta_ao_comeco_da_ultima_etapa(jogo):
     assert rapida.ativa(), "a memória também voltou"
     # E dá para vencer agora, e para perder e tentar outra vez.
     tools.update_quest_objective(t, "Apagar a chama")
-    assert _turno(jogo)["tipo"] == "fim"
+    assert _turno(jogo)["tipo"] == "desfecho" and rapida.encerrar_pelo_jogador() == ""
     assert jogo.post("/api/rapida/acao", acao="etapa").get_json()["ok"]
     assert len(jogo.banco[nome]["rapida"]["anteriores"]) == 2
 
 
 # ── O herói pronto (rpg/rapida_kits.py) ───────────────────────────────────
 
+def _os_doze(jogo, raca, nivel, problemas):
+    from rpg import rapida, rapida_kits, tools_dnd as td
+    jogo.memory.bind("teste-kit", f"{raca} {nivel}")
+    jogo.memory.reset_campaign()
+    jogo.memory.campaign["dnd_mode"] = True
+    grupo = [rapida.limpar_heroi({"nome": f"H{i}", "classe": c, "raca": raca}, True, nivel) for i, c in enumerate(rapida.CLASSES)]
+    jogo.memory.campaign["party"] = [{"name": h["nome"]} for h in grupo]
+    rapida.criar_fichas(grupo, nivel)
+    for h in grupo:
+        ch = jogo.memory.campaign["characters"][jogo.memory.char_key(h["nome"])]
+        vagas = td._vagas_de_magia(ch) or {"truques_usados": 0, "truques_max": 0, "magias_usadas": 0, "magias_max": 0}
+        magias = td._magias_da_ficha(ch)
+        certo = (ch["sheet"]["nivel"] == nivel and not td._escolhas_pendentes(ch)
+                 and rapida_kits.conferir(h["classe"], nivel, h["magias"]) == ""
+                 and len(magias) == vagas["truques_max"] + vagas["magias_max"]
+                 and vagas["truques_usados"] == vagas["truques_max"] and vagas["magias_usadas"] == vagas["magias_max"]
+                 and all(td._nivel_da_magia(m) <= td._nivel_maximo_de_magia(ch["sheet"]) for m in magias)
+                 and max(ch["sheet"][a] for a in td._ATRIBUTOS) <= 20 and td._estado_de_carga(ch)[0] == "livre"
+                 and any("Poção" in i["nome"] for i in ch["inventario"]))
+        if not certo:
+            problemas.append((raca, nivel, h["classe"], vagas, td._estado_de_carga(ch)[0], td._escolhas_pendentes(ch)))
+    assert not td.grimoire_snapshot(com_catalogo=False).get("devendo")
+
+
+@pytest.mark.parametrize("nivel", [1, 2, 4, 5])
+def test_o_heroi_vem_pronto_em_todos_os_niveis(jogo, nivel):
+    problemas = []
+    for raca in ("humano", "halfling"):
+        _os_doze(jogo, raca, nivel, problemas)
+    assert not problemas, problemas[:4]
+
+
+def test_no_nivel_4_o_atributo_principal_sobe_e_no_5_vem_o_terceiro_circulo(jogo):
+    from rpg import rapida_kits as kits
+    _os_doze(jogo, "humano", 3, []); antes = jogo.memory.campaign["characters"]["h1"]["sheet"]["forca"]
+    _os_doze(jogo, "humano", 4, [])
+    assert jogo.memory.campaign["characters"]["h1"]["sheet"]["forca"] == antes + 2
+    assert "fireball" in kits.padrao("mago", 5) and "fireball" not in kits.padrao("mago", 4)
+    assert kits.padrao("paladino", 1) == [] and len(kits.padrao("paladino", 2)) == 3
+    assert [kits.caminho("guerreiro", n) for n in (2, 3)] == ["", "Campeão"] and kits.caminho("clérigo", 1) == "Domínio da Vida"
+
+
+def test_cada_missao_da_mesa_tem_o_seu_nivel(jogo):
+    """Eram todas do nível 3."""
+    r = jogo.post("/api/rapida/sortear", SORTEIO, genero="fantasia", dnd_mode=True, niveis=[2, 4]).get_json()["missoes"]
+    assert sorted(m["nivel"] for m in r) == [1, 3, 5]
+    r = jogo.post("/api/rapida/sortear", SORTEIO, genero="fantasia", dnd_mode=True, nivel=2).get_json()["missoes"]
+    assert [m["nivel"] for m in r] == [2, 2, 2]
+    assert all("nivel" not in m for m in jogo.post("/api/rapida/sortear", SORTEIO, genero="romance").get_json()["missoes"])
+
+    r = jogo.post("/api/rapida/preparar", ROTEIRO, missao={**SORTEIO["missoes"][0], "nivel": 5}, genero="fantasia", dnd_mode=True).get_json()["rascunho"]
+    assert "grupo de nível 5 (veteranos" in jogo.pedidos[-1] and r["nivel"] == 5
+    assert jogo.post("/api/rapida/magias", id=r["id"], heroi=1).get_json()["cota"] == {"truques": 4, "magias": 7}
+    # O herói trocado também vem no nível da missão.
+    jogo.post("/api/rapida/grupo", {"grupo": [{"nome": "Caio", "classe": "mago", "raca": "elfo"}]}, id=r["id"], trocar=2)
+    nome = jogo.post("/api/rapida/comecar", id=r["id"]).get_json()["name"]
+    fichas = {k: c["sheet"] for k, c in jogo.banco[nome]["characters"].items()}
+    assert {s["nivel"] for s in fichas.values()} == {5} and "caio" in fichas
+    assert "Bola de Fogo" in {h["nome"] for h in jogo.banco[nome]["characters"]["caio"]["habilidades"]}
+
+
 def test_todo_heroi_comeca_pronto_leve_e_dentro_da_regra(jogo):
     """As 12 classes, em todas as raças: nada por escolher, magias no número
     certo, nenhuma acima do círculo da classe e ninguém sobrecarregado."""
-    from rpg import rapida, tools_dnd as td
+    from rpg import rapida
     problemas = []
     for raca in rapida.RACAS:
-        jogo.memory.bind("teste-kit", raca)
-        jogo.memory.reset_campaign()
-        jogo.memory.campaign["dnd_mode"] = True
-        grupo = [rapida.limpar_heroi({"nome": f"H{i}", "classe": c, "raca": raca}, True) for i, c in enumerate(rapida.CLASSES)]
-        jogo.memory.campaign["party"] = [{"name": h["nome"]} for h in grupo]
-        rapida.criar_fichas(grupo)
-        for h in grupo:
-            ch = jogo.memory.campaign["characters"][jogo.memory.char_key(h["nome"])]
-            vagas = td._vagas_de_magia(ch) or {"truques_usados": 0, "truques_max": 0, "magias_usadas": 0, "magias_max": 0}
-            certo = (not td._escolhas_pendentes(ch)
-                     and vagas["truques_usados"] == vagas["truques_max"] and vagas["magias_usadas"] == vagas["magias_max"]
-                     and all(td._nivel_da_magia(m) <= td._nivel_maximo_de_magia(ch["sheet"]) for m in td._magias_da_ficha(ch))
-                     and td._estado_de_carga(ch)[0] == "livre"
-                     and any("Poção" in i["nome"] for i in ch["inventario"]))
-            if not certo:
-                problemas.append((raca, h["classe"], vagas, td._estado_de_carga(ch)[0], td._escolhas_pendentes(ch)))
-        assert not td.grimoire_snapshot(com_catalogo=False).get("devendo")
+        _os_doze(jogo, raca, 3, problemas)
     assert not problemas, problemas[:4]
 
 
@@ -684,6 +806,7 @@ def test_falhar_no_meio_volta_ao_comeco_daquela_etapa(jogo):
     assert c["characters"]["bento"]["sheet"]["vida_atual"] > 1
     assert "ETAPA 2 de 3" in rapida.bloco_de_cena()
     _vence = [tools.update_quest_objective(t, o) for o in ("Entrar no farol", "Salvar os outros", "Apagar a chama")]
+    assert rapida.encerrar_pelo_jogador() == ""
     assert rapida.estado()["fim"]["resultado"] == "vitoria", _vence
 
 
@@ -728,7 +851,8 @@ def test_objetivo_perdido_com_a_historia_viva_segue_e_custa(jogo):
     assert "já passou" in tools.update_quest_objective(t, "Entrar no farol antes da maré")
     tools.update_quest_objective(t, "Salvar os outros")
     tools.update_quest_objective(t, "Apagar a chama")
-    assert _turno(jogo)["resultado"] == "custo"
+    assert _turno(jogo)["tipo"] == "desfecho" and rapida.encerrar_pelo_jogador() == ""
+    assert rapida.estado()["fim"]["resultado"] == "custo"
     assert [e["feita"] for e in rapida.resultado()["etapas"]] == [True, False, True]
 
 

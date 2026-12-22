@@ -99,9 +99,12 @@ def _resultado_para_a_tela(nome: str, conteudo) -> str:
     ([[llm]]…[[/llm]]) — a LLM já consumiu o conteúdo completo pela
     function_response; este caminho é só o eco visual.
     """
-    if nome in _CONTEXT_TOOLS:
+    # Nem as outras consultas: a ficha inteira, com a mochila, ia para o meio da
+    # conversa a cada vez que o Mestre a lia, e ver_segredos é só para ele.
+    if nome in _CONTEXT_TOOLS or _so_le(nome) or nome.startswith("ver_"):
         return ""
-    return re.sub(r'\s*\[\[llm\]\][\s\S]*?\[\[/llm\]\]\s*', '\n', str(conteudo)).strip()
+    # O recado ao Mestre vem dentro do texto de várias ferramentas.
+    return eco.para_o_jogador(re.sub(r'\s*\[\[llm\]\][\s\S]*?\[\[/llm\]\]\s*', '\n', str(conteudo)))
 
 
 # ---------------------------------------------------------------------------
@@ -606,7 +609,7 @@ def _check_condicoes_narradas(text: str, tools_called: set,
     """
     if not text:
         return []
-    chars = _fichas()
+    chars = [c for c in _fichas() if not _esta_morto(c.get("status"))]
     descansou = bool(_REST_TOOLS.intersection(tools_called))
     if decididas is not None:
         return _condicoes_decididas(text, tools_called, decididas, chars, descansou, alvos)
@@ -837,10 +840,30 @@ def _pessoas_a_conferir(text: str, mensagem_jogador: str) -> list[str]:
     return epilogo.pessoas_citadas(text or "")
 
 
-def _vivos_a_conferir(pessoas: list[str]) -> list[str]:
-    """Dos citados, os que a campanha ainda tem como vivos."""
+def _vivos_a_conferir(pessoas: list[str], sem_nome: dict | None = None) -> list[str]:
+    """Quem pode ter morrido na cena: os caídos que ela cita só pela espécie
+    (_sem_nome_a_conferir) e, dos citados, os que a campanha tem como vivos."""
     chars = memory.campaign.get("characters") or {}
-    return [n for n in pessoas if not _esta_morto((chars.get(memory.char_key(n)) or {}).get("status"))]
+    return list(sem_nome or {}) + [
+        n for n in pessoas if not _esta_morto((chars.get(memory.char_key(n)) or {}).get("status"))]
+
+
+def _sem_nome_a_conferir(text: str, mensagem_jogador: str) -> dict:
+    """{nome: como a cena o chama}, fora da luta: "o batedor" é o Goblin
+    Batedor 1, preso, e foi executado sem que a narração dissesse o nome."""
+    if ((mensagem_jogador or "").lstrip().startswith("[COMBATE")
+            or (memory.campaign.get("combat_state") or {}).get("is_active")):
+        return {}
+    return epilogo.citados_sem_nome(text or "", mensagem_jogador or "")
+
+
+def _morto_confundido(nome: str, text: str) -> bool:
+    """"O batedor" fala, e o Goblin Batedor 2 está morto: quem fala é o 1, que
+    está vivo. Só pelo nome inteiro o morto numerado é cobrado."""
+    if not _NUMERO_FINAL_RE.search(nome.strip()) or re.search(rf"\b{re.escape(nome.strip())}\b", text, re.I):
+        return False
+    from rpg.fichas import chave_do_tipo
+    return bool(epilogo._vivos_da_especie(chave_do_tipo(nome)))
 
 
 def _registrar_mortes(registro: dict, nomes: list[str]) -> None:
@@ -1024,7 +1047,8 @@ def _verify_agent_response(
         futuro_etapa = _DECISION_EM_PARALELO.submit(
             decisao.etapa, mensagem_jogador, text, _ultima_fala_do_mestre(), chave_google,
             rapida.estado()["titulo"], da_etapa)
-    mortos = (_citados_no_texto(text or "", _mortos_de_antes(dead_before or set()))
+    mortos = ([c for c in _citados_no_texto(text or "", _mortos_de_antes(dead_before or set()))
+               if not _morto_confundido(c["name"], text or "")]
               if chave_google else [])
     if mortos:
         futuro_mortos = _DECISION_EM_PARALELO.submit(
@@ -1048,11 +1072,12 @@ def _verify_agent_response(
              and not (memory.campaign.get("combat_state") or {}).get("is_active")
              and not (mensagem_jogador or "").lstrip().startswith(_TELAS_QUE_RESOLVEM))
     pessoas = _pessoas_a_conferir(text, mensagem_jogador) if chave_google else []
-    if ativas or nova or teste or lugar or troca or onde or pessoas:
+    sem_nome = _sem_nome_a_conferir(text, mensagem_jogador) if chave_google else {}
+    if ativas or nova or teste or lugar or troca or onde or pessoas or sem_nome:
         futuro = _DECISION_EM_PARALELO.submit(
             decisao.missoes, mensagem_jogador, text, chave_google, ativas,
             nova=nova, teste=teste, lugar=lugar, troca=troca, onde=onde, pessoas=pessoas,
-            vivos=_vivos_a_conferir(pessoas))
+            vivos=_vivos_a_conferir(pessoas, sem_nome), como=sem_nome)
     violations = _verificacoes_da_resposta(text, tools_called, combat_was_active,
                                            dead_before, chave_google,
                                            teste_pelo_decision=teste, itens_antes=itens_antes)
@@ -1301,7 +1326,7 @@ def _verificacoes_da_resposta(
         if decididas:
             para_quem = [n for n in decididas
                          if not (n == "Inconsciente" and _REST_TOOLS.intersection(tools_called))]
-            nomes = [c["name"] for c in _citados_no_texto(text, _fichas())]
+            nomes = [c["name"] for c in _citados_no_texto(text, _fichas()) if not _esta_morto(c.get("status"))]
             if para_quem:
                 inicio = time.monotonic()
                 alvos = decisao.quem(text, chave_google, para_quem, nomes)
@@ -2685,6 +2710,7 @@ def start_session():
     # Para o Gemini Decision do verificador (rpg/decisao.py). Fica só na
     # memória do servidor, como o runner; nunca volta ao navegador.
     "chave_google":    google_key or "",
+    "campanha":        campaign_name,
     }
 
     # Distingue "campanha com histórico de conversa de verdade" de "campanha
@@ -2763,6 +2789,48 @@ def start_session():
         # há campanha atrás dela, e é o que acende o "ver mensagens
         # anteriores". 0 quando a tabela de mensagens ainda não existe.
         "historico_comeca_em": _inicio_da_janela(campaign_name),
+    })
+
+
+# Mais que isto e o turno morreu sem avisar: não prende mais a sessão.
+_TURNO_LONGO = 600
+
+
+def _em_turno(sess: dict | None) -> bool:
+    """O Mestre está respondendo agora nesta sessão."""
+    return bool(sess) and time.time() - float(sess.get("em_turno") or 0) < _TURNO_LONGO
+
+
+def _montando_a_luta(sess: dict | None) -> bool:
+    """
+    O Mestre abriu a luta e ainda não terminou a resposta. A tela lê o estado a
+    cada ferramenta, e o inimigo que vencia a iniciativa já atacava, de perto,
+    antes de o campo ser dividido e de ele ir parar do outro lado.
+    """
+    return (_em_turno(sess) and bool(sess.get("montando"))
+            and bool((memory.campaign.get("combat_state") or {}).get("is_active")))
+
+
+@app.route("/api/session/atual", methods=["GET"])
+@require_auth
+def session_atual():
+    """
+    A partida que já está aberta, para quem recarregou a página. A tela tinha
+    só o que guardou ao entrar, com a mensagem de abertura junto, e a mandava de
+    novo: o Mestre recebia "campanha nova, comece narrando" no meio da história.
+
+    "aberta" falso: o servidor não tem esta partida (reiniciou, ou a sessão é de
+    outra campanha), e a tela a abre de novo. "abriu" falso: ninguém ainda
+    recebeu a abertura.
+    """
+    sess = _sessions.get(g.user_id)
+    nome = request.args.get("campanha") or ""
+    if not sess or sess.get("campanha") != nome or memory.current_campaign_name() != nome:
+        return jsonify({"aberta": False})
+    return jsonify({
+        "aberta": True, "em_turno": _em_turno(sess), "abriu": bool(sess.get("abriu")),
+        "conversation_history": _historico_para_a_tela(memory.campaign.get("conversation_history", [])),
+        "historico_comeca_em": _inicio_da_janela(nome),
     })
 
 
@@ -2965,6 +3033,16 @@ def _build_recap() -> str:
     )
 
 
+def _campo_pronto(sess: dict) -> None:
+    """A resposta do Mestre acabou: a luta que ele abriu ganha áreas, se ele não
+    as deu, e a tela pode jogá-la."""
+    from rpg.tools_dnd import dividir_o_campo_se_faltou
+    try:
+        dividir_o_campo_se_faltou()
+    finally:
+        sess["montando"] = False
+
+
 def _linha_do_recap(e: dict) -> str:
     """
     Uma entrada do histórico no resumo de retomada.
@@ -3021,6 +3099,9 @@ def chat():
     if rapida.acabou():
         return jsonify({"error": "A missão terminou. Veja o resultado dela.", "fim": True}), 409
 
+    if _em_turno(sess):
+        return jsonify({"error": "O Mestre ainda está respondendo. Espere a resposta chegar."}), 409
+
     runner    = sess["runner"]
     model_id  = sess.get("model_id", "")
 
@@ -3037,6 +3118,12 @@ def chat():
     teste_resolvido = dado.resolver(texto, pedido_do_dado)
     if dado.rolado(texto) and memory.campaign.get("dnd_mode", False):
         texto_agente += dado.recado(teste_resolvido, pedido_do_dado)
+    # O jogador pediu outro texto para a última cena: a conversa do Mestre ainda
+    # tem o antigo.
+    reescrita = sess.pop("fala_nova", None)
+    if reescrita:
+        texto_agente = ("[A SUA ÚLTIMA FALA FOI REESCRITA A PEDIDO DO JOGADOR. Os fatos são os mesmos; as palavras "
+                        f"que valem são estas:]\n{reescrita}\n[FIM DA FALA REESCRITA]\n\n{texto_agente}")
 
     if registrar:
         entrada = {"role": "user", "text": texto}
@@ -3269,8 +3356,25 @@ def chat():
         # uma. Aqui as gravações do turno viram uma só, no fim — e o `finally`
         # do escopo grava mesmo se o turno morrer no meio ou o jogador fechar
         # a aba.
-        with memory.gravacao_adiada():
-            yield from _turno()
+        sess["em_turno"], sess["montando"] = time.time(), not _combat_was_active
+        turno = _turno()
+        try:
+            with memory.gravacao_adiada():
+                try:
+                    for pedaco in turno:
+                        yield pedaco
+                except GeneratorExit:
+                    # Quem jogava recarregou ou fechou a página. O Mestre já está
+                    # respondendo: o turno vai até o fim e entra na conversa, e
+                    # quem volta o encontra pronto (/api/session/atual).
+                    for _ in turno:
+                        pass
+                    raise
+                finally:
+                    # O turno que caiu no meio também pode ter aberto uma luta.
+                    _campo_pronto(sess)
+        finally:
+            sess["em_turno"] = 0
 
     def _turno():
         correction_attempted = False   # Máximo de 1 correção por resposta
@@ -3404,10 +3508,11 @@ def chat():
                     da_cena = juizo_do_turno if juizo_do_turno.get("texto") == response_text else None
                     if da_cena is None and sess.get("chave_google"):
                         pessoas = _pessoas_a_conferir(response_text, texto)
+                        sem_nome = _sem_nome_a_conferir(response_text, texto)
                         da_cena = (decisao.missoes(texto, response_text, sess["chave_google"], [],
                                                    nova=False, pessoas=pessoas,
-                                                   vivos=_vivos_a_conferir(pessoas))
-                                   if pessoas else None)
+                                                   vivos=_vivos_a_conferir(pessoas, sem_nome), como=sem_nome)
+                                   if pessoas or sem_nome else None)
                     presentes = (da_cena or {}).get("presentes") or {}
                     _registrar_mortes(registro, (da_cena or {}).get("morreram") or [])
                     if presentes:
@@ -3422,9 +3527,14 @@ def chat():
                     if passou:
                         registro["avisos"] = list(registro.get("avisos") or []) + passou
 
-                    # Luta aberta sem áreas no campo: o motor divide.
-                    from rpg.tools_dnd import dividir_o_campo_se_faltou
-                    dividir_o_campo_se_faltou()
+                    # Luta aberta sem áreas no campo: o motor divide. Daqui em
+                    # diante ela pode ser jogada.
+                    _campo_pronto(sess)
+                    from rpg import bestiario, mundo
+                    novas = bestiario.paginas_novas() if mundo.e_do_genero() else []
+                    if novas:
+                        registro["avisos"] = list(registro.get("avisos") or []) + [
+                            f"{'Nova página' if len(novas) == 1 else 'Novas páginas'} no bestiário: {', '.join(novas)}."]
 
                     # ── Conclusão normal ───────────────────────────────────
                     if registrar and response_text:
@@ -3433,6 +3543,15 @@ def chat():
                                             cobrancas_do_turno)
                         )
                         memory.save_campaign()
+                    elif (response_text and not response_text.startswith("*(O Mestre observa os registros")
+                          and not memory.campaign.get("conversation_history")):
+                        # A abertura não é registrada como turno, mas a cena é a
+                        # primeira da história: fora da conversa, quem recarregava a
+                        # página via o jogo começar de novo, com outra cena.
+                        memory.campaign.setdefault("conversation_history", []).append(
+                            _fala_do_mestre(response_text, ferramentas_do_turno, cobrancas_do_turno))
+                        memory.save_campaign()
+                    sess["abriu"] = True
 
                     # O julgamento só vale para o texto que foi julgado: a
                     # resposta corrigida não passa de novo pelo verificador.
@@ -3538,7 +3657,12 @@ def chat():
                     if da_missao:
                         yield f"data: {json.dumps({'type': 'missao_rapida', **da_missao})}\n\n"
 
-                    yield f"data: {json.dumps({'type': 'done'})}\n\n"
+                    # Só a última fala da conversa pode ser reescrita: a saudação de
+                    # quem retoma a campanha não entra nela.
+                    falas = memory.campaign.get("conversation_history") or []
+                    da_vez = bool(falas and response_text and falas[-1].get("role") == "assistant"
+                                  and falas[-1].get("text") == response_text)
+                    yield f"data: {json.dumps({'type': 'done', 'reescrever': da_vez})}\n\n"
                     return
 
             except queue.Empty:
@@ -3550,6 +3674,99 @@ def chat():
         mimetype="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+# ---------------------------------------------------------------------------
+# Reescrever a última fala do Mestre: só o texto
+# ---------------------------------------------------------------------------
+
+def _pedido_de_reescrita(fala: str, mensagem: str, anterior: str, pedido: str) -> str:
+    genero = get_campaign_config(memory.campaign.get("campaign_type") or "fantasia",
+                                 bool(memory.campaign.get("dnd_mode")))["label"]
+    return (
+        f"Você é o Mestre de uma campanha de RPG ({genero}), em português do Brasil. Quem joga não gostou de como a "
+        "última cena foi ESCRITA e quer outro texto para a MESMA cena.\n\n"
+        "O QUE NÃO PODE MUDAR: tudo o que aconteceu e o resultado de cada coisa (quem acertou, errou, se feriu, morreu, "
+        "ganhou ou perdeu algo), quem está presente, o lugar, a hora, os nomes, os números, o que cada um disse de "
+        "importante, as pistas e onde a cena termina. Não resolva nada que estava em aberto, não acrescente "
+        "acontecimento, item, pessoa nem informação, e não decida pelo jogador. Se o texto pede um teste ou um dado, "
+        "peça o mesmo, com as mesmas palavras e a mesma CD.\n"
+        "O QUE MUDA: as palavras, as imagens, o ritmo, por onde a cena começa. Não repita frases do texto atual, e use "
+        "a mesma formatação (negrito nos nomes, itálico, parágrafos).\n"
+        + (f"O QUE O JOGADOR PEDIU PARA O TEXTO: \"{pedido}\". Vale só para o jeito de escrever: se pedir para mudar "
+           "o que aconteceu, ignore essa parte.\n" if pedido else "")
+        + (f"\nA CENA DE ANTES (só para o tom, não reescreva):\n{anterior[-900:]}\n" if anterior else "")
+        + (f"\nO QUE O JOGADOR FEZ:\n{mensagem[:3000]}\n" if mensagem else "")
+        + f"\nO TEXTO A REESCREVER:\n{fala}\n\nResponda só com o texto novo, sem comentário nem título.")
+
+
+def _trocar_a_ultima_fala(sess: dict, nova: str) -> None:
+    """Põe `nova` no lugar da última fala do Mestre, na memória e no banco."""
+    conversa = memory.campaign["conversation_history"]
+    antes = conversa[-1]
+    depois = {**antes, "text": nova}
+    database.trocar_ultima_fala(g.user_id, memory.current_campaign_name(), antes, depois)
+    conversa[-1] = depois
+    rapida.fala_trocada(antes, depois)
+    sess["fala_nova"] = nova
+    memory.save_campaign()
+
+
+@app.route("/api/chat/reescrever", methods=["POST"])
+@require_auth
+def reescrever_fala():
+    """
+    Outro texto para a última fala do Mestre. Só o texto: o pedido vai sem
+    ferramentas e fora da conversa do Mestre, então nenhum dado rola de novo e
+    nada muda nas fichas, no mapa ou nas missões. {"voltar": true} desfaz.
+    """
+    data = request.get_json(silent=True) or {}
+    sess = _sessions.get(g.user_id)
+    if not sess:
+        return jsonify({"error": "Sessão não iniciada"}), 400
+    if _em_turno(sess):
+        return jsonify({"error": "O Mestre ainda está respondendo. Espere a resposta chegar."}), 409
+    conversa = memory.campaign.get("conversation_history") or []
+    if not conversa or conversa[-1].get("role") != "assistant" or not (conversa[-1].get("text") or "").strip():
+        return jsonify({"error": "Não há uma fala do Mestre para reescrever agora."}), 409
+    atual = conversa[-1]["text"]
+
+    if data.get("voltar"):
+        antiga = sess.get("fala_antiga") or {}
+        if antiga.get("no_lugar") != atual:
+            return jsonify({"error": "O texto anterior não está mais guardado."}), 409
+        nova = antiga["texto"]
+    else:
+        limited = _rate_guard(f"reescrever:{g.user_id}", 20, 900)
+        if limited:
+            return limited
+        model = modelos.do_pedido(data.get("model") or sess.get("model_id"))
+        api_key = sess.get("chave_google") or _chave_do_usuario(data)
+        if not api_key:
+            return jsonify({"error": SEM_CHAVE, "falta_chave": True}), 400
+        mensagem = conversa[-2].get("text", "") if len(conversa) > 1 and conversa[-2].get("role") == "user" else ""
+        anterior = next((m.get("text", "") for m in reversed(conversa[:-1]) if m.get("role") == "assistant"), "")
+        pedido = " ".join(str(data.get("pedido") or "").split())[:200]
+        try:
+            nova = _texto_do_modelo(model, _pedido_de_reescrita(atual, mensagem, anterior, pedido), api_key)
+        except Exception as e:
+            _dbg(f"[REESCREVER] {_short(str(e), 300)}")
+            return jsonify({"error": _motivo_da_falha_da_ia(str(e))}), 502
+        # A história andou enquanto o texto era escrito: não é mais desta fala.
+        conversa = memory.campaign.get("conversation_history") or []
+        if _em_turno(sess) or not conversa or conversa[-1].get("text") != atual:
+            return jsonify({"error": "A história já seguiu adiante, e o texto ficou como estava."}), 409
+        nova = eco.tirar_ecos(epilogo.sem_bloco(re.sub(r"^```\w*\n|\n```$", "", nova.strip())))[0].strip()
+        # Pedir (ou deixar de pedir) o dado é regra, e não texto.
+        if not nova or any(bool(p.search(nova)) != bool(p.search(atual)) for p in (_PEDIU_O_DADO_RE, _CHECK_NARRADO_RE)):
+            return jsonify({"error": "O texto novo não saiu como devia, e o de antes ficou. Tente de novo."}), 502
+    try:
+        _trocar_a_ultima_fala(sess, nova)
+    except Exception as e:
+        _dbg(f"[REESCREVER] gravar: {_short(str(e), 300)}")
+        return jsonify({"error": "Não deu para gravar o texto novo. O de antes ficou."}), 500
+    sess["fala_antiga"] = {"texto": atual, "no_lugar": nova}
+    return jsonify({"ok": True, "texto": nova})
+
 
 # ---------------------------------------------------------------------------
 # Memória
@@ -4110,7 +4327,7 @@ def _pedido_de_missao(data: dict) -> dict:
     genero, dnd = memory.regras_e_genero(data.get("genero"), data.get("dnd_mode"))
     return {"genero": genero, "dnd": dnd, "tamanho": rapida.tamanho_valido(data.get("tamanho")),
             "ideia": " ".join(str(data.get("ideia") or "").split())[:400],
-            "ajustes": rapida.ajustes_validos(data.get("ajustes")),
+            "ajustes": rapida.ajustes_validos(data.get("ajustes")), "nivel": rapida.nivel_valido(data.get("nivel")),
             "genero_nome": get_campaign_config(genero, dnd)["label"]}
 
 
@@ -4130,6 +4347,8 @@ def rapida_sortear():
                                       p["ajustes"], quantas, vistas, finais)
     missoes, erro = _json_da_ia(prompt, data, "sortear", 25,
                                 lambda d: rapida.limpar_sorteio(d, quantas, vistas, p["dnd"], p["genero"], p["ajustes"]))
+    if missoes and p["dnd"]:
+        rapida.dar_niveis(missoes, p["nivel"], data.get("niveis") if isinstance(data.get("niveis"), list) else [])
     # O pedido vai junto de cada missão: entre sortear e escrever o roteiro, o
     # jogador pode já ter mudado a ideia e as marcas para o próximo sorteio.
     dela = {k: p[k] for k in ("genero", "dnd", "tamanho", "ideia", "ajustes")}
@@ -4150,7 +4369,8 @@ def rapida_preparar():
     roteiro, erro = _json_da_ia(
         rapida.pedido_do_roteiro(limpa[0], p["genero"], p["dnd"], p["tamanho"], p["ideia"], p["ajustes"]),
         data, "preparar", 12, lambda d: rapida.limpar_roteiro(
-            d, p["tamanho"], p["dnd"], limpa[0]["herois"], p["genero"], limpa[0]["final"]))
+            d, p["tamanho"], p["dnd"], limpa[0]["herois"], p["genero"], limpa[0]["final"],
+            rapida.nivel_da_missao(limpa[0])))
     if erro:
         return erro
     import uuid
@@ -4238,7 +4458,7 @@ def rapida_comecar():
             memory.campaign.update(payload)
             memory.normalizar_campanha()
             if rascunho["dnd"]:
-                rapida.criar_fichas(rascunho["roteiro"]["grupo"])
+                rapida.criar_fichas(rascunho["roteiro"]["grupo"], rapida.nivel_da_missao(rascunho["missao"]))
             rapida.guardar_ponto("inicio")
             database.save_campaign(g.user_id, nome, dict(memory._active_campaign()))
         finally:
@@ -4273,8 +4493,13 @@ def rapida_resultado():
 @app.route("/api/rapida/acao", methods=["POST"])
 @require_auth
 def rapida_acao():
-    """Depois do fim: revelar | etapa | inicio | continuar."""
+    """No desfecho: encerrar. Depois do fim: revelar | etapa | inicio | continuar."""
     acao = ((request.get_json(silent=True) or {}).get("acao") or "").strip()
+    if acao == "encerrar":
+        if _em_turno(_sessions.get(g.user_id)):
+            return jsonify({"error": "O Mestre ainda está respondendo. Espere a resposta chegar."}), 409
+        erro = rapida.encerrar_pelo_jogador()
+        return (jsonify({"error": erro}), 409) if erro else jsonify({"ok": True, "name": memory.current_campaign_name()})
     if not rapida.acabou():
         return jsonify({"error": "Esta missão ainda não terminou."}), 409
     if acao == "revelar":
@@ -4566,7 +4791,7 @@ def update_world():
 @require_auth
 def combat_state_route():
     from rpg import tools_dnd
-    return jsonify(tools_dnd.combat_snapshot())
+    return jsonify({**tools_dnd.combat_snapshot(), "montando": _montando_a_luta(_sessions.get(g.user_id))})
 
 
 @app.route("/api/combat/action", methods=["POST"])
@@ -4577,6 +4802,9 @@ def combat_action_route():
     action = (d.get("action") or "").strip()
     if not action:
         return jsonify({"ok": False, "message": "Ação ausente."}), 400
+    if _montando_a_luta(_sessions.get(g.user_id)):
+        return jsonify({"ok": False, "message": "Aviso: O Mestre ainda está arrumando o campo. A luta já começa.",
+                        "snapshot": {**tools_dnd.combat_snapshot(), "montando": True}})
     res = tools_dnd.combat_action(
         action,
         actor=(d.get("actor") or "").strip(),
@@ -4585,6 +4813,8 @@ def combat_action_route():
         ability=(d.get("ability") or "").strip(),
         item=(d.get("item") or "").strip(),
     )
+    if isinstance(res, dict) and res.get("message"):
+        res["message"] = eco.para_o_jogador(res["message"])
     return jsonify(res)
 
 

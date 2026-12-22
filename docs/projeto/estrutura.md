@@ -120,5 +120,6 @@ o nome do pacote. Também não há variável de ambiente nova.
         ├── auth.js        Login / cadastro / confirmação
         ├── menu.js        Wizard, edição, importação, modelos
         ├── game.js        Chat, comandos, sidebar, dice tray
+        ├── reescrever.js  Outro texto para a última fala do Mestre
         └── combat.js      Tela tática "Pergaminho Épico"
 ```

@@ -15,21 +15,28 @@ const API = '';
 // ═══════════════════════════════════════
 (function () {
   var docEl = document.documentElement;
-  var alturaCheia = 0, larguraDaMedida = 0;
-  function setAppHeight() {
+  var alturaCheia = 0, larguraDaMedida = 0, aberto = false;
+  // Perdido o foco, o teclado ainda está na tela por um instante. A barra de
+  // baixo voltava nesse meio tempo e empurrava o botão que o dedo ia tocar;
+  // `soltar` é a conferência de depois, quando ele já teve tempo de descer.
+  function setAppHeight(ev) {
+    var soltar = ev === true;
     var vv = window.visualViewport;
     var h = vv ? vv.height : window.innerHeight;
     docEl.style.setProperty('--app-height', Math.round(h) + 'px');
+    // No iPhone a página sobe quando o teclado abre, e o alto dela sai da vista.
+    docEl.style.setProperty('--app-topo', Math.max(0, Math.round(vv ? vv.offsetTop : 0)) + 'px');
     var largura = window.innerWidth;
     if (largura !== larguraDaMedida) { larguraDaMedida = largura; alturaCheia = 0; }
     var el = document.activeElement;
     var digitando = !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable);
     if (!digitando) alturaCheia = Math.max(alturaCheia, h);
-    docEl.classList.toggle('teclado-aberto', digitando && alturaCheia - h > 150);
+    aberto = (digitando || (aberto && !soltar)) && alturaCheia - h > 150;
+    docEl.classList.toggle('teclado-aberto', aberto);
   }
   setAppHeight();
   document.addEventListener('focusin', setAppHeight);
-  document.addEventListener('focusout', function () { setTimeout(setAppHeight, 0); });
+  document.addEventListener('focusout', function () { setTimeout(setAppHeight, 0); setTimeout(setAppHeight, 700, true); });
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', setAppHeight);
     window.visualViewport.addEventListener('scroll', setAppHeight);
@@ -37,7 +44,7 @@ const API = '';
   window.addEventListener('resize', setAppHeight);
   window.addEventListener('orientationchange', function () {
     setAppHeight();
-    setTimeout(setAppHeight, 300);
+    setTimeout(setAppHeight, 300, true);
   });
   window.addEventListener('load', setAppHeight);
 })();
@@ -655,6 +662,8 @@ async function abrirSessao(campanha, modelo) {
     // Sem isto a conversa antiga (antes das últimas 200 falas) não tinha como
     // ser pedida: o botão dela nunca aparecia.
     historico_comeca_em: d.historico_comeca_em || 0,
+    // A primeira carga do jogo manda a abertura; as outras só retomam (game.js).
+    recem_aberta: true,
   }));
   return d;
 }

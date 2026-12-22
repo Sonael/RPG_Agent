@@ -909,7 +909,7 @@
       ? `<ol class="cbt-raios" aria-live="polite" aria-label="Onde vai cada ${esc(proj)}">`
         + Array.from({ length: maxN }, (_, i) => `<li class="${sel[i] ? 'cbt-raio-posto' : ''}">`
           + `<b>${esc(maiusculo(proj))} ${i + 1}</b> ${sel[i] ? esc(sel[i])
-            : (sel.length ? `toque num alvo, ou vai em ${esc(sel[i % sel.length])}` : 'toque num alvo')}</li>`).join('')
+            : `<span>${sel.length ? `toque num alvo, ou vai em ${esc(sel[i % sel.length])}` : 'toque num alvo'}</span>`}</li>`).join('')
         + `</ol>` : '';
     // Nos raios, Confirmar fica junto da lista: embaixo dos círculos e dos nomes
     // ele saía da vista na tela do computador.
@@ -1043,6 +1043,10 @@
   async function refresh(snap) {
     _last = snap;
     const pill = _pill();
+
+    // O Mestre abriu a luta e ainda arruma o campo na mesma resposta: a tela
+    // espera. Antes ela já jogava o turno do inimigo, sem as áreas.
+    if (snap.is_active && snap.montando) { clearTimeout(_autoTimer); return; }
 
     if (snap.is_active) {
       esquecerFim();

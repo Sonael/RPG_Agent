@@ -266,9 +266,9 @@ def test_a_vitoria_marcada_cedo_tambem_volta(campanha, monkeypatch):
         rapida.marcar(o)
         rapida.depois_do_turno("x")
     rapida.marcar("Apagar a chama")
-    assert rapida.acabou() and rapida.missao()["status"] != "ativa"
+    assert rapida.no_desfecho() and rapida.missao()["status"] != "ativa"
     assert _verificar(monkeypatch, [0.0])[0]
-    assert rapida.ativa() and rapida.missao()["status"] == "ativa" and rapida.estado()["etapa"] == 2
+    assert not rapida.no_desfecho() and rapida.missao()["status"] == "ativa" and rapida.estado()["etapa"] == 2
 
 
 def test_desfaz_so_do_que_foi_cedo_em_diante(campanha, monkeypatch):

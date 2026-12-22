@@ -36,10 +36,12 @@
 /* ═══ A ESCOLHA ═══════════════════════════════════════════════════════ */
 .mr-escolha { display: grid; grid-template-columns: 316px minmax(0, 1fr); gap: 18px; min-width: 0; }
 .mr-cresumo, .mr-ver-vistas { display: none !important; }
-.mr-pedir.of-painel { display: flex; flex-direction: column; gap: 13px; padding: 16px 18px 18px; }
+.mr-pedir.of-painel { display: flex; flex-direction: column; gap: 9px; padding: 14px 18px 16px; }
 .mr-pedir .of-colmeia { --l: 88px; height: 282px; margin: 0; flex: 0 0 auto; }
 .mr-pedir .of-hex > span { font-size: 11px; padding: 1px 7px; }
 .mr-duas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mr-niveis { display: grid; grid-template-columns: auto repeat(5, minmax(0, 1fr)); gap: 6px; }
+.mr-niveis .mr-chip { min-height: 38px; padding: 0 10px; }
 .mr-op { min-height: 50px; padding: 5px 10px; border: 2px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); color: var(--tb-tinta); text-align: left; cursor: pointer; line-height: 1.2; }
 .mr-op b { display: block; font-family: var(--tb-titulo); font-size: 14.5px; }
 .mr-op small { font-size: 12.5px; color: var(--tb-tinta-2); }
@@ -237,6 +239,12 @@ body.missao-acabou #input-area > :not(.mr-acabou) { display: none; }
   box-sizing: border-box; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro);
   display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 12px 8px 22px; font-family: var(--tb-texto); font-size: 15.5px; line-height: 1.35; color: var(--tb-tinta);
 }
+.mr-desfecho {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 8px; padding: 6px 8px 6px 18px;
+  border: 2px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); font-family: var(--tb-texto); font-size: 14.5px; line-height: 1.35; color: var(--tb-tinta);
+}
+.mr-desfecho b { display: block; font-family: var(--tb-titulo); font-weight: 900; font-size: 16.5px; }
+.mr-desfecho .tb-botao { flex: 0 0 auto; min-height: 44px; padding: 0 16px; }
 .mr-acabou b { display: block; font-family: var(--tb-titulo); font-weight: 900; font-size: 19px; }
 .mr-acabou .tb-ouro { flex: 0 0 auto; min-height: 48px; margin: 5px; padding: 0 24px; }
 
@@ -302,8 +310,10 @@ body.missao-acabou #input-area > :not(.mr-acabou) { display: none; }
 
   /* O pé fica à mão, colado embaixo. */
   .mr-denovo.of-painel, .mr-pe, .mr-botoes {
-    position: sticky; z-index: 4; bottom: 0; margin: 0 -4px; padding: 10px 8px 12px; border: 2px solid var(--tb-linha); border-width: 2px 0 0; border-radius: 0; background: var(--tb-papel); box-shadow: none;
+    position: sticky; z-index: 4; bottom: 0; margin: 0 calc(-1 * var(--of-lado)); padding: 10px var(--of-lado) 12px; border: 2px solid var(--tb-linha); border-width: 2px 0 0; border-radius: 0; background: var(--tb-papel); box-shadow: none;
   }
+  /* Escrevendo, a tela é pouca: o pé volta para o fim da página. */
+  .teclado-aberto :is(.mr-denovo.of-painel, .mr-pe, .mr-botoes) { position: static; }
   .mr-denovo.of-painel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; order: 5; }
   .mr-denovo > div { grid-column: 1 / -1; }
   .mr-denovo :is(.d20, h3, small):not(.tb-botao *) { display: none; }
@@ -342,7 +352,7 @@ body.missao-acabou #input-area > :not(.mr-acabou) { display: none; }
   .mr-livro header p { font-size: 14px; }
   .mr-livro header .of-cotas { flex: 1 0 100%; margin: 0; }
   .mr-magias { grid-template-columns: minmax(0, 1fr); }
-  .mr-livro > .mr-pe { bottom: 0; display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 10px 8px 12px; }
+  .mr-livro > .mr-pe { bottom: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 10px 8px 12px; }
   .mr-livro > .mr-pe .mr-recado { grid-column: 1 / -1; }
   .mr-livro > .mr-pe .tb-botao { width: auto; margin: 5px; padding: 0 10px; font-size: 14.5px; min-height: 52px; }
   .mr-heroi .acs { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
@@ -366,9 +376,14 @@ body.missao-acabou #input-area > :not(.mr-acabou) { display: none; }
   .mr-lista li { font-size: 15px; }
   .mr-botoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .mr-botoes .tb-botao { margin: 0; padding: 0 8px; min-width: 0; white-space: normal; line-height: 1.2; min-height: 48px; font-size: 14px; }
+  .mr-botoes .tb-botao:not(.tb-ouro) > svg { display: none; }   /* o texto precisa da largura */
   .mr-botoes .tb-ouro { grid-column: 1 / -1; order: -1; margin: 5px; min-height: 52px; font-size: 16px; }
   .mr-botoes .tb-botao:last-child:nth-child(2) { grid-column: 1 / -1; }
   .mr-acabou { padding: 5px 7px 5px 15px; gap: 10px; font-size: 13.5px; }
   .mr-acabou b { font-size: 16px; }
+  .mr-desfecho { padding: 5px 7px 5px 13px; gap: 9px; font-size: 13px; }
+  .mr-desfecho b { font-size: 15px; }
+  .mr-desfecho .tb-botao { padding: 0 11px; font-size: 14px; }
+  .mr-niveis .mr-chip { min-height: 44px; padding: 0 8px; }
   .mr-acabou .tb-ouro { padding: 0 16px; font-size: 15px; }
 }

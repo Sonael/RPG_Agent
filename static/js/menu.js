@@ -138,7 +138,7 @@ async function loadCampaigns() {
               onclick="selectCampaign(_campanhas[${i}].name)">
         ${Pecas.svg(c.genero, _semente(c), { esp: 17, anel: true })}
         <span class="campaign-item-name">${_txt(c.name)}</span>
-        <span class="campaign-item-meta">${c.rapida ? (c.rapida.fim ? 'missão terminada' : `etapa ${c.rapida.etapa} de ${c.rapida.total}`)
+        <span class="campaign-item-meta">${c.rapida ? (c.rapida.fim ? 'missão terminada' : c.rapida.desfecho ? 'missão cumprida, no desfecho' : `etapa ${c.rapida.etapa} de ${c.rapida.total}`)
           : `cap. ${_romano(c.chapter)}${_ehNumero(c.dia) ? ` · dia ${c.dia}` : ''}`}</span>
       </button>`).join('');
   _marcarEscolhida();
@@ -3421,6 +3421,8 @@ async function createCampaignFromWizard() {
       campaign_config: sesData.campaign_config || null,
       model_limits:    sesData.model_limits,
       conversation_history: sesData.conversation_history || [],
+      model_id:        sesData.model_id,
+      recem_aberta:    true,
     }));
     await irParaOJogo();
 

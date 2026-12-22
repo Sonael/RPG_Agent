@@ -380,12 +380,32 @@ body.game-page .msg-row.user .msg-bubble {
   border: 1px solid color-mix(in srgb, var(--tb-roxo) 28%, var(--tb-papel)); border-radius: 16px 16px 4px 16px;
   background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta);
 }
+/* Reescrever a última fala (reescrever.js): discreto até ser aberto. */
+.fala-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-family: var(--tb-texto); font-size: 14px; color: var(--tb-tinta-2); clear: both; }
+.fala-botao { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1.5px solid var(--tb-linha); border-radius: 18px; background: var(--tb-papel); color: var(--tb-tinta); font: inherit; cursor: pointer; }
+.fala-botao:hover, .fala-jeito:hover:not([aria-pressed=true]) { background: var(--tb-roxo-papel); }
+.fala-acoes.aberta { display: grid; gap: 10px; padding: 13px 15px; border: 2px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel); }
+.fala-nota { margin: 0; line-height: 1.4; }
+.fala-recado { color: var(--tb-tinta); font-weight: 700; }
+.fala-jeitos { display: flex; flex-wrap: wrap; gap: 6px; }
+.fala-jeito { min-height: 36px; padding: 0 12px; border: 1.5px solid var(--tb-naval); border-radius: 18px; background: var(--tb-papel); color: var(--tb-naval); font: inherit; cursor: pointer; }
+.fala-jeito[aria-pressed=true] { background: var(--tb-naval); color: var(--tb-sobre-naval); font-weight: 700; }
+.fala-campo span { display: block; margin-bottom: 4px; }
+.fala-campo input { box-sizing: border-box; width: 100%; min-height: 42px; padding: 0 12px; border: 1.5px solid var(--tb-linha); border-radius: 10px; background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 16px; }
+.fala-fim { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.fala-fim .tb-botao { min-height: 44px; padding: 0 16px; }
+body.missao-acabou .fala-acoes { display: none; }
+@media (max-width: 760px) {
+  .fala-botao, .fala-jeito { min-height: 44px; border-radius: 22px; }
+  .fala-fim .tb-botao { flex: 1 1 auto; }
+}
 body.game-page .msg-row.system .msg-bubble { font-family: var(--tb-texto); font-size: 14px; }
 body.game-page .msg-row.system .msg-bubble::before, body.game-page .msg-row.system .msg-bubble::after { background: var(--tb-linha); }
 body.game-page .sys-card { background: var(--tb-roxo-papel); border-color: color-mix(in srgb, var(--tb-roxo) 22%, var(--tb-papel)); border-radius: 12px; box-shadow: none; max-width: 560px; }
 body.game-page .sys-card-badge { background: var(--tb-papel); font-family: var(--tb-texto); font-size: 13px; box-shadow: none; }
 body.game-page .sys-card-body { font-size: 15px; line-height: 1.65; }
-body.game-page .sys-number { font-family: var(--tb-titulo); font-weight: 900; font-size: 22px; }
+/* Na letra do texto: a de alguns temas tem algarismos que descem da linha. */
+body.game-page .sys-number { font-family: var(--tb-texto); font-weight: 700; font-size: 20px; line-height: 1; vertical-align: baseline; }
 body.game-page .cmd-list-box { border-radius: 12px; background: var(--tb-mesa-luz); }
 body.game-page #hist-barra button, body.game-page #hist-barra input { font-family: var(--tb-texto); }
 body.game-page #turn-tracker { padding: 8px 12px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-mesa-luz); }

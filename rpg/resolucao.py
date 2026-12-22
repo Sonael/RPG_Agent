@@ -1041,8 +1041,8 @@ def tipo_de_caracteristica(nome: str, descricao: str = "", classe: str = "") -> 
     return "passiva", _escolhidas_txt.texto_sem_regra(nome)
 
 
-_TEXTO_NARRATIVA = ("Sem regra no motor: gasta o que custa e o Mestre decide o efeito "
-                    "— descreva o que você quer fazer.")
+_TEXTO_NARRATIVA = ("Gasta o que custa, e o Mestre decide o efeito: "
+                    "descreva o que você quer fazer.")
 
 
 # ===========================================================================

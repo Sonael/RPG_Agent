@@ -93,7 +93,7 @@ def test_a_cena_revista_nao_vira_aviso(pagina):
         fila.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(ev) + '\\n\\n'));
         await new Promise(ok => setTimeout(ok, 60)); vistos.push(conta());
       };
-      window.authFetch = async (u, o) => String(u).endsWith('/api/chat') ? { body: corpo } : real(u, o);
+      window.authFetch = async (u, o) => String(u).endsWith('/api/chat') ? { ok: true, body: corpo } : real(u, o);
       const fim = sendToAgent('teste', false, 'tela');
       await manda({ type: 'correction', violations: ['Narrou um teste'] });
       await manda({ type: 'tool_result', tool_name: 'roll_dice', content: '1d6: [3] = 3' });

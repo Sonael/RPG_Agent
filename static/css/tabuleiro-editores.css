@@ -58,8 +58,10 @@ html:has(.of-tela:not(.hidden, .tela-saindo)) { overflow: hidden; }
 }
 
 /* A da tela inteira é mais grossa: é a que se agarra com o mouse. */
-.of-corpo::-webkit-scrollbar { width: 14px; }
-.of-corpo::-webkit-scrollbar-track, .of-corpo::-webkit-scrollbar-thumb { border-width: 3px; border-radius: 7px; }
+@media (pointer: fine) {
+  .of-corpo::-webkit-scrollbar { width: 14px; }
+  .of-corpo::-webkit-scrollbar-track, .of-corpo::-webkit-scrollbar-thumb { border-width: 3px; border-radius: 7px; }
+}
 
 /* ── O pé: voltar, a trilha dos passos e a ação ─────────────────────── */
 .of-pe {
@@ -613,7 +615,9 @@ html.anim-on .of-hex:active { transform: translateY(2px) scale(.97); }
   .guide-sec > summary::after { content: ''; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; margin-top: -8px; border: solid var(--tb-tinta-2); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
   .guide-sec[open] > summary::after { margin-top: -2px; transform: rotate(225deg); }
   .guide-sec-body { padding: 4px 16px 18px; font-size: 16px; }
-  .of-tela { padding: 0; }
+  /* Presa no alto: centrada, com o teclado aberto ela descia e deixava um vão em
+     cima, e o fim ia para trás do teclado. */
+  .of-tela { padding: var(--app-topo, 0px) 0 0; align-items: flex-start; }
   .of-mesa { --of-lado: 14px; height: var(--app-height, 100dvh); border: 0; border-radius: 0; box-shadow: none; background: var(--tb-tampo); }
   .of-topo { padding: 0; }
   .of-placa {

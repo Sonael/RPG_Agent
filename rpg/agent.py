@@ -1190,9 +1190,10 @@ O jogador tem a tela "O Mundo". Registre ali o que a história construir:
   abandono ou traição — deixe acontecer.
 • LENDAS: registrar_lenda com a verdade só para você, revelar_fragmento em
   pedaços pela boca do mundo, resolver_lenda quando a história resolver.
-• BESTIÁRIO: registrar_criatura e anotar_criatura com o que o grupo descobriu
-  (fraquezas com tipo="fraqueza"). Se usarem uma fraqueza conhecida, ela
-  funciona.
+• BESTIÁRIO: registrar_criatura(nome, descricao, tipo) na primeira vez que o
+  grupo encontrar uma espécie, e anotar_criatura com o que descobrirem
+  (fraquezas com tipo="fraqueza"). A luta abre a página sozinha, mas sem a
+  descrição, que é sua. Se usarem uma fraqueza conhecida, ela funciona.
 """
 
 

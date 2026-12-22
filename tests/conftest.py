@@ -63,6 +63,7 @@ def _stub_database() -> None:
     db.historico_pagina   = lambda *a, **k: {"mensagens": [], "tem_mais": False,
                                              "primeira_ordem": None}
     db.historico_busca    = lambda *a, **k: []
+    db.trocar_ultima_fala = lambda *a, **k: None
     db.JANELA_HISTORICO   = 200
 
     # O dublê precisa expor a MESMA superfície do módulo real: memory captura

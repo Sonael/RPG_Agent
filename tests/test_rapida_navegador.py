@@ -199,10 +199,15 @@ def test_ver_a_missao_trocar_um_heroi_e_jogar(mesa):
     pg = mesa
     _menu(pg)
     _sortear(pg, SORTEIO, "A Última Safra")
+    # Cada missão da mesa tem um nível, e ele aparece no cartão.
+    niveis = [int(t.split("Nível ")[1][0]) for t in pg.locator(".mr-missao .mr-dados").all_inner_texts()]
+    assert len(set(niveis)) == 3
+    nivel = niveis[0]
     pg.ia.append(ROTEIRO)
     pg.locator(".mr-acoes .tb-botao").first.click()
     pg.wait_for_selector(".mr-aberta")
     tela = pg.locator("#rapida-corpo").inner_text()
+    assert f"nível {nivel}" in tela.lower()
     assert "Anselmo" not in tela and "travessia" not in tela.lower() and "Achar um jeito" not in tela
     _nada_sai_da_tela(pg, "rapida-corpo")
 
@@ -224,7 +229,7 @@ def test_ver_a_missao_trocar_um_heroi_e_jogar(mesa):
     pg.locator("#rapida-jogar").click()
     pg.wait_for_url("**/game.html", timeout=15000)
     c = pg.banco["O Farol que Acende Sozinho"]
-    assert c["protagonist"] == "Caio" and c["characters"]["caio"]["sheet"]["nivel"] == 3
+    assert c["protagonist"] == "Caio" and c["characters"]["caio"]["sheet"]["nivel"] == nivel
     assert c["rapida"]["pontos"]["inicio"] and c["rapida"]["etapa"] == 0
 
 
@@ -283,6 +288,10 @@ def test_o_romance_fala_de_romance(mesa):
 def test_trocar_uma_magia_antes_de_jogar(mesa):
     pg = mesa
     _menu(pg)
+    # O jogador também escolhe o nível, e todas vêm nele.
+    if pg.celular and not pg.locator(".mr-niveis").is_visible():
+        pg.locator(".mr-cresumo .mr-mini").click()
+    pg.get_by_role("button", name="Nível 3").click()
     _sortear(pg, SORTEIO, "A Última Safra")
     pg.ia.append(ROTEIRO)
     pg.locator(".mr-acoes .tb-botao").first.click()
@@ -343,8 +352,8 @@ def _entrar(pg, campanha):
 
 
 def test_o_fim_nao_cobre_a_ultima_narracao(mesa):
-    """A missão acaba no meio da conversa: o campo dá lugar ao botão, e o
-    resultado só abre quando o jogador quiser."""
+    """Cumprida a última etapa, a conversa segue; quem encerra é o jogador, e só
+    então o campo dá lugar ao resultado."""
     pg = mesa
     from rpg import memory, rapida
     import capturar_telas as cap
@@ -358,17 +367,23 @@ def test_o_fim_nao_cobre_a_ultima_narracao(mesa):
         rapida.marcar("Apagar a chama")
         rapida.depois_do_turno("x")
         rota.fulfill(status=200, content_type="text/event-stream", body=
-                     'data: {"type": "text", "content": "A chama se apaga."}\n\ndata: {"type": "missao_rapida", "tipo": "fim"}\n\ndata: {"type": "done"}\n\n')
+                     'data: {"type": "text", "content": "A chama se apaga."}\n\ndata: {"type": "missao_rapida", "tipo": "desfecho", "feitos": ["Apagar a chama"]}\n\ndata: {"type": "done"}\n\n')
     pg.route("**/api/chat", ultimo_turno)
     pg.ia.append(EPILOGO)
     pg.fill("#chat-input", "Apago a chama.")
     pg.locator("#send-btn").click()
-    pg.wait_for_selector(".mr-acabou", timeout=8000)
+    pg.wait_for_selector(".mr-desfecho", timeout=8000)
     assert pg.locator("#rapida-fim-overlay").evaluate("e => e.classList.contains('hidden')")
-    assert not pg.locator("#chat-input").is_visible()
+    assert not pg.locator(".mr-acabou").count() and pg.locator("#chat-input").is_enabled(), "ainda dá para falar"
+    assert "Missão cumprida" in pg.locator("#chat-history").inner_text()
 
-    pg.get_by_role("button", name="Ver o resultado").click()
-    pg.wait_for_selector(".mr-fim")
+    pg.locator("#rapida-encerrar").click()
+    pg.get_by_role("button", name="Ainda não").click()
+    assert pg.locator(".mr-desfecho").is_visible()
+    pg.locator("#rapida-encerrar").click()
+    pg.get_by_role("button", name="Encerrar", exact=True).click()
+    pg.wait_for_selector(".mr-fim", timeout=8000)
+    assert not pg.locator(".mr-desfecho").count() and not pg.locator("#chat-input").is_visible()
     tela = pg.locator("#rapida-fim-corpo").inner_text()
     assert "Tomé voltou" in tela and "prefeito" not in tela
     _nada_sai_da_tela(pg, "rapida-fim-corpo")

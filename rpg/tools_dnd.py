@@ -4753,7 +4753,8 @@ def set_battlefield(zones: str, description: str = "") -> str:
     distância. Sair de uma zona ocupada por inimigo provoca ataque de
     oportunidade.
 
-    Chame ANTES ou logo depois de roll_initiative(). Por padrão o grupo entra
+    Chame na MESMA resposta de roll_initiative(), antes ou depois dela: a luta
+    só começa a ser jogada quando a sua resposta termina. Por padrão o grupo entra
     na primeira zona e os inimigos na última — mova quem começar em outro
     lugar com move_combatant(). Chamar de novo com as mesmas zonas não
     reposiciona ninguém.
@@ -4764,9 +4765,7 @@ def set_battlefield(zones: str, description: str = "") -> str:
         description: Opcional. Descrições na MESMA ordem, separadas por ';'.
                      Ex: "portas de ferro; lama e barris; arqueiros no alto"
     """
-    cs = memory.campaign.get("combat_state", {})
-    if not cs.get("is_active"):
-        return "Nenhum combate ativo. Chame roll_initiative() primeiro."
+    cs = memory.campaign.setdefault("combat_state", {})
 
     nomes = [z.strip() for z in (zones or "").split(",") if z.strip()]
     if len(nomes) < 2:
@@ -4776,6 +4775,13 @@ def set_battlefield(zones: str, description: str = "") -> str:
         return "No máximo 6 zonas — acima disso a mesa perde o mapa de vista."
     if len({_norm_txt(n) for n in nomes}) != len(nomes):
         return "Há zonas com o mesmo nome. Dê nomes distintos."
+
+    if not cs.get("is_active"):
+        # Descrito antes de rolar: roll_initiative o usa, se vier neste turno.
+        cs["campo_preparado"] = {"zones": ", ".join(nomes), "description": description or "",
+                                 "turno": memory.turno_atual()}
+        memory.save_campaign()
+        return "Campo anotado: " + " → ".join(nomes) + ". Agora chame roll_initiative(), e a luta já começa nele."
 
     descs = [d.strip() for d in (description or "").split(";")]
 
@@ -9244,7 +9250,7 @@ def use_ability(
         if (_requires_concentration(hab) or _magia.get("concentracao")) and not (
                 _reuso and _magia.get("nome_srd") not in _sust.MARCAS):
             result += _start_concentration(char, hab["nome"], _circulo)
-            result += f"\n   {char['name']} está concentrado em {hab['nome']}."
+            result += f"\n   {char['name']} mantém a concentração em {hab['nome']}."
         _nota_abj = _pas_h.ao_conjurar(char, _magia, 0 if _reuso else (_circulo or int(_magia.get("nivel", 0) or 0)))
         if _nota_abj:
             result += f"\n   {_nota_abj}"
@@ -9353,7 +9359,7 @@ def use_ability(
         result += f"\n   {_sust.de_graca(char, hab) or 'sem gastar mana'}.".replace("   s", "   S", 1)
     elif _requires_concentration(hab):
         result += _start_concentration(char, hab["nome"], _circulo)
-        result += f"\n   {char['name']} está concentrado em {hab['nome']}."
+        result += f"\n   {char['name']} mantém a concentração em {hab['nome']}."
     if _m_dano and not _reuso:
         _nota_abj = _pas_h.ao_conjurar(char, _m_dano, _circ_real)
         if _nota_abj:
@@ -15482,6 +15488,8 @@ def _entrar_no_combate_em_andamento(names: list[str], cs: dict) -> str:
     cs["initiative_order"]   = ordem
     cs["current_turn_index"] = idx
     _log_combat_event("combat_join", msg="Entram na luta: " + ", ".join(novos), names=novos)
+    from rpg import bestiario
+    bestiario.comecou_a_luta(novos)
     memory.save_campaign()
     linhas.append(f"\n   Ordem: {' → '.join(ordem)}")
     return "\n".join(linhas)
@@ -15623,9 +15631,19 @@ def roll_initiative(characters_names: str, allies: str = "", surprised: str = ""
     cs["result"]             = None   # resultado do combate anterior limpo
     cs["agiram"]             = []     # quem já teve um turno (Assassinato)
     cs["cobertura"]          = {}
+    # As áreas e as posições também são da luta passada, a não ser que o Mestre
+    # tenha descrito o campo desta antes de rolar.
+    _campo = cs.pop("campo_preparado", None) or {}
+    for _k in ("zonas", "zona_desc", "posicoes", "bestiario"):
+        cs.pop(_k, None)
     _surpresos = _marcar_surpresos([r["name"] for r in results], surprised)
     _log_combat_event("combat_start", msg="Combate iniciado",
                       order=[r["name"] for r in results])
+    if _campo.get("turno") == memory.turno_atual():
+        set_battlefield(_campo.get("zones", ""), _campo.get("description", ""))
+    from rpg import bestiario, rapida
+    bestiario.comecou_a_luta(cs["initiative_order"])
+    rapida.comecou_a_luta()
     # A economia do turno também é do combate anterior: sem isto o primeiro
     # da ordem herdava a "Ação usada" do último turno da luta passada e
     # começava a luta sem poder atacar (relatado numa partida: "várias vezes
@@ -15857,6 +15875,9 @@ def end_combat() -> str:
             **{k: _fim[k] for k in ("order", "turn_index", "current", "round", "zonas", "zona_desc", "zonas_efeito")},
             "combatants": [{k: c.get(k) for k in _NO_QUADRO_FINAL if k in c} for c in _fim["combatants"]],
         }
+    if cs.get("is_active"):
+        from rpg import bestiario
+        bestiario.acabou_a_luta(cs.get("initiative_order"), cs.get("log"))
     _log_combat_event("combat_end", msg="Combate encerrado")
     from rpg import criaturas
     criaturas.limpar(fim_do_combate=True)
@@ -21253,6 +21274,7 @@ def combat_snapshot() -> dict:
         # A luta acabou e a ordem já foi apagada: vale o último retrato dela.
         quadro = (resultado.get("quadro") or {}) if not cs.get("is_active") and not order else {}
         resultado = {k: v for k, v in resultado.items() if k != "quadro"}
+    from rpg import eco as _eco
     return {
         "combat_mode": "tela",          # o único modo de combate
         "is_active":   bool(cs.get("is_active")),
@@ -21276,7 +21298,8 @@ def combat_snapshot() -> dict:
         "reacao_pendente": ({k: (cs.get("reacao_pendente") or {}).get(k, "")
                              for k in ("npc", "quem", "chave", "nome", "texto")}
                             if cs.get("reacao_pendente") else None),
-        "log":         list(cs.get("log", []) or [])[-60:],
+        "log":         [({**e, "msg": _eco.para_o_jogador(e["msg"])} if "Mestre" in str(e.get("msg") or "") else e)
+                        for e in list(cs.get("log", []) or [])[-60:]],
         "result":      resultado,          # painel de fim (None até acabar)
         "turn_economy": dict(cs.get("turn_economy") or
                              {"acao_usada": False, "bonus_usada": False,

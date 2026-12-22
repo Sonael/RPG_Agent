@@ -3,8 +3,8 @@
 # Missão rápida
 
 A campanha comum só acaba quando o jogador quer. A missão rápida é uma história
-com começo, meio e fim: a IA escreve o roteiro antes, e a partida termina quando
-a missão termina.
+com começo, meio e fim: a IA escreve o roteiro antes. Cumprida a missão, o jogador
+ainda conversa com quem a pediu, e encerra quando quiser.
 
 ## Da escolha ao jogo
 
@@ -25,9 +25,17 @@ a missão termina.
    joga. A missão não é editada, para não estragar a surpresa.
 4. **Magias** (`/magias`, com regras de D&D): os heróis vêm com um kit pronto, e
    trocar é opcional. A rota não usa a IA.
-5. **Começar** (`/comecar`): cria a campanha. Com regras de D&D, as fichas de
-   nível 3 saem de `create_character_sheet`, o mesmo caminho do jogo, e
-   `rapida_kits.terminar_ficha` as deixa sem nada por escolher.
+5. **Começar** (`/comecar`): cria a campanha. Com regras de D&D, as fichas saem de
+   `create_character_sheet`, no nível da missão, e `rapida_kits.terminar_ficha` as
+   deixa sem nada por escolher.
+
+## O nível do grupo
+
+Todas as missões eram do nível 3. Com regras de D&D, cada missão da mesa tem agora
+o seu, de 1 a 5, sorteado sem repetir enquanto houver outro (`rapida.dar_niveis`). O
+jogador também pode escolher um, e aí todas vêm nele. O nível vai ao pedido do
+roteiro, às fichas, à cota de magias e à ficha do vilão. Acima do 5 a lista de
+magias prontas não chega. Missão já começada fica no nível em que nasceu.
 
 ## O molde de cada gênero (`rpg/rapida_generos.py`)
 
@@ -58,9 +66,10 @@ que cada marca quer dizer. As palavras da tela ficam em `FALAS`, no `rapida.js`.
 
 Nem o jogador nem a IA montam o grupo: o jogador leria dezenas de magias antes
 da primeira cena, e a IA daria magia de outra classe ou acima do nível. O kit de
-cada classe preenche a cota exata de truques e magias do nível 3, escolhe o
-caminho (Domínio da Vida, Colégio do Saber...) e as outras opções pendentes, e
-tira da mochila o que sobrecarregaria o herói. O Mestre recebe a cada turno o
+cada classe preenche a cota exata de truques e magias do nível do grupo, escolhe o
+caminho (Domínio da Vida, Colégio do Saber...) no nível em que a classe o ganha, gasta
+o aumento de atributo do nível 4 no atributo principal, resolve as outras opções
+pendentes e tira da mochila o que sobrecarregaria o herói. O Mestre recebe a cada turno o
 que cada um sabe.
 
 As listas por classe estão escritas no arquivo, com uma frase em português por
@@ -74,7 +83,7 @@ O sistema, e não o modelo. O Mestre recebe a cada turno a verdade da história 
 a etapa de agora (`bloco_de_cena`), e só marca o objetivo com
 `update_quest_objective`. Daí:
 
-- marcar o objetivo da etapa abre a seguinte; marcar o da última encerra;
+- marcar o objetivo da etapa abre a seguinte; marcar o da última abre o desfecho;
 - o objetivo seguinte só entra na lista quando a etapa começa: a lista inteira
   contaria a história;
 - objetivo que se perde com a história ainda viva é marcado com `done=False`:
@@ -96,6 +105,21 @@ a etapa de agora (`bloco_de_cena`), e só marca o objetivo com
   que ia atacar. O corte é baixo (0,3): na dúvida, ou sem resposta, a marca
   vale. Na resposta refeita, a nova marca é aceita sem outra conferência. Em 17
   casos dessa partida, a pergunta acertou os 17 (0,01 ou 0,98, nada no meio).
+
+### O desfecho
+
+A aranha morreu, e a partida se fechou no mesmo golpe: não deu para falar com quem
+tinha pedido ajuda. Cumprida a última etapa, a missão fica concluída e a história
+continua (`rapida.no_desfecho`):
+
+- o roteiro diz quem pediu ajuda e onde está (`quem_pede`), e o Mestre é avisado
+  para voltar a essa pessoa, sem ameaça nem gancho novo. Depois de quatro turnos, é
+  orientado a levar a cena à despedida;
+- acima do campo de escrever aparece "Missão cumprida", com **Encerrar a missão**.
+  Só o jogador encerra (`/acao` com `encerrar`), e não no meio de uma luta;
+- o objetivo opcional que se cumpre na volta ainda conta. Se o grupo inteiro morre
+  no desfecho, o resultado é vitória com custo;
+- a derrota continua encerrando na hora.
 
 ### A missão que não acabava
 
@@ -134,13 +158,13 @@ ficou para trás, ou alguém do grupo morreu) ou derrota.
 
 ## O resultado
 
-No fim do turno o SSE manda `missao_rapida`, e o campo de escrever dá lugar a
+Encerrada a missão, ou perdida (o SSE manda `missao_rapida`), o campo de escrever dá lugar a
 "Ver o resultado": a tela não cobre a última narração. `POST
 /api/rapida/resultado` escreve o epílogo uma vez (título, texto, três momentos,
 o destino de cada um, quais segredos foram descobertos) e o grava. Sem a IA, o
 resultado sai sem epílogo, com o motivo e um botão para tentar de novo.
 
-`POST /api/rapida/acao`: `revelar` os segredos que faltaram; `etapa`, só na
+`POST /api/rapida/acao`: `encerrar`, no desfecho; `revelar` os segredos que faltaram; `etapa`, só na
 derrota, volta ao começo da etapa em que a missão se perdeu, com o grupo curado
 (na primeira, só há o recomeço); `inicio` recomeça;
 `continuar` vira campanha comum. Voltar usa pontos guardados na própria campanha

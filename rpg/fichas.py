@@ -96,9 +96,10 @@ def nome_de_quem_luta(nome: str) -> str:
 
 
 def chave_do_tipo(nome: str) -> str:
-    """"Construtos de Pergaminho 2" e "Construto de pergaminho" são o mesmo tipo."""
+    """"Construtos de Pergaminho 2" e "Construto de pergaminho" são o mesmo
+    tipo, e "Goblins Batedores" e "Goblin Batedor 1" também."""
     sem_numero = re.sub(r"\s*\d+$", "", norm(nome))
-    return " ".join(re.sub(r"(?:oes|aes)$", "ao", p).rstrip("s") for p in sem_numero.split())
+    return " ".join(re.sub(r"(?<=[rz])es$", "", re.sub(r"(?:oes|aes)$", "ao", p)).rstrip("s") for p in sem_numero.split())
 
 
 # ---------------------------------------------------------------------------

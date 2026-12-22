@@ -265,6 +265,13 @@ Três decisões que valem registro:
   regra a partir de dado que não tem.
 - **A recusa de alcance vem antes de qualquer rolagem.** Recusar depois já
   teria mudado o estado.
+- **Ninguém golpeia antes de o campo existir.** A tela lia o estado no meio da
+  resposta do Mestre: o goblin atacava de perto e, depois, o campo era dividido e ele
+  ia parar longe. Enquanto o Mestre fala, `/api/combat/state` diz `montando`, a tela
+  de combate não abre e nenhum golpe é aceito; o campo se divide antes de a luta ser
+  liberada (`_campo_pronto`). `set_battlefield` chamado antes de `roll_initiative`, no
+  mesmo turno, fica guardado e vale na luta. As áreas da luta anterior são apagadas:
+  sobravam para a seguinte.
 - **O motor divide se o Mestre esquecer.** Luta aberta sem `set_battlefield`
   ganha três áreas no fim do turno (Frente, Meio e Fundo, em
   `dividir_o_campo_se_faltou`), só na primeira rodada. Combate já em andamento

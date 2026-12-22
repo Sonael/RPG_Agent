@@ -57,17 +57,23 @@ body.tabuleiro {
 body.tabuleiro button, body.tabuleiro input, body.tabuleiro select, body.tabuleiro textarea { font-family: var(--tb-texto); }
 
 /* A barra de rolagem de todas as telas: na cor da moldura do tema, sobre um
-   trilho claro. Já foi da cor das linhas, e ninguém a via. */
-@supports selector(::-webkit-scrollbar) {
+   trilho claro. Já foi da cor das linhas, e ninguém a via. Só com mouse: no
+   celular quem rola é o dedo, e ela tomava a largura da tela (no combate eram
+   três, lado a lado); lá fica a do sistema, que aparece ao rolar. */
+@supports selector(::-webkit-scrollbar) { @media (pointer: fine) {
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { margin: 4px; border: 2px solid transparent; border-radius: 5px; background: color-mix(in srgb, var(--tb-naval) 16%, transparent) padding-box; }
   ::-webkit-scrollbar-thumb { min-height: 48px; border: 2px solid transparent; border-radius: 5px; background: var(--tb-naval) padding-box; }
   ::-webkit-scrollbar-thumb:hover { border-width: 1px; }
   ::-webkit-scrollbar-corner { background: none; }
-}
-@supports not selector(::-webkit-scrollbar) {
+} }
+@supports not selector(::-webkit-scrollbar) { @media (pointer: fine) {
   * { scrollbar-color: var(--tb-naval) color-mix(in srgb, var(--tb-naval) 16%, transparent); }
-}
+} }
+
+/* Algumas letras de título (a Cormorant) têm algarismos que descem da linha: o
+   18 do dado saía baixo e miúdo no meio da frase. */
+body { font-variant-numeric: lining-nums; }
 
 .tb-mesa {
   position: relative; box-sizing: border-box;
@@ -107,6 +113,9 @@ body.tabuleiro button, body.tabuleiro input, body.tabuleiro select, body.tabulei
   font-size: 15.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
   transition: transform .12s ease, box-shadow .15s ease, background-color .15s ease;
 }
+/* O botão sobe 2px e a área dele fica: com o cursor na beira de baixo, ele fugia
+   do cursor, descia, subia de novo, e tremia sem parar. */
+.tb-botao:hover:not(:disabled)::after { content: ""; position: absolute; inset: 0 0 -4px; }
 .tb-botao:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(var(--tb-sombra), .18); }
 .tb-botao:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
 .tb-botao svg { width: 20px; height: 20px; flex-shrink: 0; }

@@ -431,6 +431,22 @@ def _gravar_mensagens(user_id: str, name: str, historico: list) -> int:
     return total
 
 
+def trocar_ultima_fala(user_id: str, name: str, antes: dict, depois: dict) -> None:
+    """
+    Troca o texto da última mensagem gravada (o jogador pediu para reescrever).
+    A tabela só cresce: sem mexer na linha aqui, a próxima gravação não acharia
+    a última fala na janela e repetiria a conversa inteira. Sem a tabela, ou
+    com a fala ainda por gravar, não há o que trocar.
+    """
+    ultima = _ultima_mensagem(user_id, name)
+    if ultima is None or not _mesma_mensagem(antes, ultima):
+        return
+    texto = depois.get("text") or ""
+    (_mensagens(user_id).update({"content": texto})
+     .eq("user_id", user_id).eq("campaign_name", name).eq("ordem", ultima["ordem"]).execute())
+    _ULTIMA_GRAVADA[(user_id, name)] = {**ultima, "content": texto}
+
+
 # Cache de processo: quantas mensagens cada campanha tem e qual é a última.
 # A resposta certa está sempre no banco — quando não se sabe, pergunta-se.
 _TOTAL_GRAVADO: dict = {}

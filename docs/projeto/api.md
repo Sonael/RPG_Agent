@@ -24,20 +24,26 @@ acessam memória):
 ## Missão rápida
 
 - `POST /api/rapida/sortear`, `/preparar`, `/grupo`, `/comecar`, no menu.
-- `POST /api/rapida/resultado`, `/acao` (revelar, etapa, inicio, continuar), no jogo.
+- `POST /api/rapida/resultado`, `/acao` (encerrar, revelar, etapa, inicio, continuar), no jogo.
 
 ## Sessão
 
 - `POST /api/session/start` `{campaign, model, campaign_type, story_mode,
   story_input, genre, google_api_key}` → cria runner,
   retorna recap se for retomada.
+- `GET /api/session/atual?campanha=` → se a partida ainda está aberta no servidor, se
+  o Mestre está respondendo e a conversa. A página recarregada continua daí, em vez de
+  pedir a abertura outra vez. Veja [A conversa](../telas/conversa.md).
 - `POST /api/session/end` → salva, descarta sessão.
 
 ## Chat (streaming SSE)
 
 - `POST /api/chat` `{message, registrar}` → stream de eventos:
   - `tool_call`, `tool_result`, `text`, `correction`, `violations`,
-    `level_up`, `retrying`, `quota`, `error`, `done`.
+    `level_up`, `retrying`, `quota`, `error`, `done`. Com outra resposta em
+    andamento, 409.
+- `POST /api/chat/reescrever` `{pedido}` ou `{voltar: true}` → outro texto para a
+  última fala do Mestre, sem mudar o jogo.
 
 ## Memória (CRUD para a sidebar)
 

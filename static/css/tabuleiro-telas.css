@@ -562,7 +562,17 @@ body.game-page .cbt-raios { list-style: none; margin: 0 0 10px; padding: 0; disp
 body.game-page .cbt-raios li { padding: 3px 11px; border-radius: 9px; border: 1px dashed var(--tb-linha); color: var(--tb-tinta-2); font-size: 13.5px; line-height: 20px; }
 body.game-page .cbt-raios .cbt-raio-posto { border: 1px solid var(--tb-ouro); background: color-mix(in srgb, var(--tb-ouro) 18%, var(--tb-papel)); color: var(--tb-tinta); }
 body.game-page .cbt-raios-topo { position: sticky; top: 0; z-index: 2; margin-bottom: 8px; padding: 4px 0 8px; background: var(--tb-papel); }
-@media (max-width: 760px) { body.game-page .cbt-raios-topo { top: 32px; } } /* embaixo do título, que também gruda */
+/* No celular a lista grudada enchia o painel e cobria o título e os alvos: ela
+   rola com o resto, e o que fica à mão é o Confirmar, embaixo. */
+@media (max-width: 760px) {
+  body.game-page .cbt-picker:has(> .cbt-raios-topo) { display: flex; flex-direction: column; }
+  body.game-page .cbt-picker.hidden { display: none; }
+  body.game-page .cbt-raios-topo { display: contents; }
+  body.game-page .cbt-raios { margin: 4px 0 6px; }
+  body.game-page .cbt-raios li:not(.cbt-raio-posto) ~ li:not(.cbt-raio-posto) > span { display: none; }
+  body.game-page .cbt-raios-acoes { order: 9; position: sticky; bottom: calc(-1 * var(--esp-3) - env(safe-area-inset-bottom)); z-index: 2; display: flex; gap: 8px; margin: 8px calc(-1 * var(--esp-2)) 0; padding: 8px var(--esp-2) calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--tb-linha); background: var(--tb-papel); }
+  body.game-page .cbt-raios-acoes > .cbt-btn { flex: 1 1 0; margin: 0; }
+}
 body.game-page .cbt-vezes { display: inline-block; margin: 0 4px; padding: 0 8px; border-radius: 9px; background: var(--tb-naval); color: var(--tb-papel); font-size: 12.5px; line-height: 19px; font-weight: 700; }
 body.game-page .cbt-recusa { margin-top: 8px; padding: 7px 11px; border-radius: 9px; border-left: 4px solid var(--tb-vermelho); background: color-mix(in srgb, var(--tb-vermelho) 9%, var(--tb-papel)); color: var(--tb-tinta); font-size: 14px; line-height: 20px; }
 body.game-page .cbt-recusa.hidden { display: none; }
@@ -788,8 +798,9 @@ body.game-page .cbt-end-col h3 { font-family: var(--tb-titulo); border-color: va
   body.game-page .cbt-bars { gap: 0; }
   body.game-page .cbt-card .cbt-conds { margin: -1px 0 1px; }
   body.game-page .cbt-action-panel { border: 0; border-top: 2px solid var(--tb-ouro); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 20px rgba(var(--tb-sombra), .16); }
-  body.game-page .cbt-slot { font-size: 12.5px; }
-  body.game-page .cbt-btn-grid .cbt-btn { font-size: 13px; border-color: var(--tb-naval); }
+  body.game-page .cbt-economy { gap: 4px 13px; }
+  body.game-page .cbt-slot { font-size: 12.5px; gap: 5px; }
+  body.game-page .cbt-btn-grid .cbt-btn { font-size: 12.5px; letter-spacing: -.1px; border-color: var(--tb-naval); }
   body.game-page .cbt-btn-grid .cbt-btn:disabled { border-color: var(--tb-linha); }
 }
 

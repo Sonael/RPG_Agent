@@ -21,7 +21,11 @@ QUEM MANDA EM QUÊ
     onde ir: ele fica "falhou", a etapa seguinte entra, e o melhor final
     possível passa a ser "custo". Sem saída, é "derrota", e o jogador pode
     voltar ao começo da etapa em que a missão se perdeu.
-  • O desfecho é um de três: "vitoria", "custo" (algum objetivo ficou para
+  • Cumprida a última etapa, a missão NÃO acaba na hora: abre o desfecho, uma
+    conversa sem perigo novo (voltar a quem pediu ajuda, a recompensa, a
+    despedida), e quem a encerra é o jogador, no botão. Antes a partida se
+    fechava no mesmo golpe que derrubava a aranha.
+  • O resultado é um de três: "vitoria", "custo" (algum objetivo ficou para
     trás, ou alguém do grupo morreu) e "derrota".
 
 A rede fica no server.py: aqui moram os pedidos à IA (em texto), a limpeza do
@@ -29,6 +33,7 @@ que ela devolve e o estado.
 """
 import copy
 import math
+import random
 import re
 
 from rpg import fichas, locais, memory, rapida_generos, rapida_kits
@@ -39,7 +44,9 @@ TAMANHOS = {"curta": {"nome": "Curta", "etapas": 3, "turnos": 18},
 PERIGOS = {"baixo": "Perigo baixo", "medio": "Perigo médio", "alto": "Perigo alto"}
 NO_GRUPO = 3       # quando a IA não diz quantos heróis a missão pede
 MAX_HEROIS = 5
-NIVEL = 3          # o grupo da missão com D&D: já tem o que fazer numa luta
+NIVEIS = {1: "novatos, na primeira aventura", 2: "com pouca estrada", 3: "já conhecidos por onde passam",
+          4: "experientes", 5: "veteranos, com o nome feito"}
+NIVEL = 3          # o das missões sorteadas antes de cada uma ter o seu
 NA_MESA = 3
 
 AJUSTES = {
@@ -150,6 +157,28 @@ def herois_da_missao(valor, dnd: bool) -> int:
     return max(2 if dnd else 1, min(MAX_HEROIS, n))
 
 
+def nivel_valido(valor) -> int:
+    """De 1 a 5, ou 0 quando não veio nenhum (o jogador deixou sortear)."""
+    try:
+        n = int(valor)
+    except (TypeError, ValueError):
+        return 0
+    return n if n in NIVEIS else 0
+
+
+def nivel_da_missao(missao: dict) -> int:
+    return nivel_valido(_dic(missao).get("nivel")) or NIVEL
+
+
+def dar_niveis(missoes: list[dict], escolhido: int = 0, na_mesa: list | None = None) -> None:
+    """O nível do grupo de cada missão sorteada: o que o jogador pediu, ou um
+    diferente para cada uma da mesa. Eram todas do nível 3."""
+    livres = [n for n in NIVEIS if n not in {nivel_valido(x) for x in na_mesa or []}]
+    random.shuffle(livres)
+    for m in missoes:
+        m["nivel"] = nivel_valido(escolhido) or (livres.pop() if livres else random.choice(list(NIVEIS)))
+
+
 def _perigo(valor) -> str:
     chave = locais.norm(str(valor or "")).replace("perigo", "").strip()
     return chave if chave in PERIGOS else "medio"
@@ -219,7 +248,8 @@ def limpar_sorteio(dados: dict, quantas: int = NA_MESA, vistas: list | None = No
         m = _dic(m)
         missao = {"titulo": _texto(m.get("titulo"), 70).strip('"'), "gancho": _prosa(m.get("gancho"), 340),
                   "final": rapida_generos.final_valido(genero, m.get("final"), ajustes),
-                  "perigo": _perigo(m.get("perigo")), "herois": herois_da_missao(m.get("herois"), dnd)}
+                  "perigo": _perigo(m.get("perigo")), "herois": herois_da_missao(m.get("herois"), dnd),
+                  **({"nivel": nivel_da_missao(m)} if dnd else {})}
         if not missao["titulo"] or not missao["gancho"]:
             continue
         chave = locais.norm(missao["titulo"])
@@ -277,7 +307,7 @@ def pedido_do_roteiro(missao: dict, genero: str, dnd: bool, tamanho: str, ideia:
                       ajustes: list | None = None) -> str:
     n = TAMANHOS[tamanho]["etapas"]
     molde = rapida_generos.molde(genero)
-    herois = herois_da_missao(missao.get("herois"), dnd)
+    herois, nivel = herois_da_missao(missao.get("herois"), dnd), nivel_da_missao(missao)
     final = rapida_generos.final_valido(genero, missao.get("final"), ajustes)
     tom, sem_luta = _tom(ajustes, genero), "menos_combate" in (ajustes or [])
     return (
@@ -285,7 +315,7 @@ def pedido_do_roteiro(missao: dict, genero: str, dnd: bool, tamanho: str, ideia:
         "completo desta missão. Só o mestre lê o que estiver marcado como (mestre).\n"
         f"Título: {_texto(missao.get('titulo'), 80)}\nGancho: {_texto(missao.get('gancho'), 360)}\n"
         f"Gênero: {molde['nome']}. {molde['essencia']}\n"
-        f"Regras: {'D&D 5e, grupo de nível ' + str(NIVEL) if dnd else 'narrativa livre, sem fichas'}. "
+        f"Regras: {f'D&D 5e, grupo de nível {nivel} ({NIVEIS[nivel]})' if dnd else 'narrativa livre, sem fichas'}. "
         f"Perigo: {_perigo(missao.get('perigo'))} ({molde['medida'].split(': ', 1)[1]}).\n"
         + (f"O jogador tinha pedido: \"{_texto(ideia, 400)}\". Respeite esse mundo e quem ele citou.\n" if ideia else "")
         + (f"Ele quer missões {'; '.join(tom)}.\n" if tom else "")
@@ -320,6 +350,8 @@ def pedido_do_roteiro(missao: dict, genero: str, dnd: bool, tamanho: str, ideia:
         '"verdade":"<(mestre) o que está mesmo acontecendo, 2 a 4 frases>",'
         f'"final":"<{"|".join(rapida_generos.finais(genero, ajustes))}>",'
         '"obstaculo":"<(mestre) o que torna difícil resolver, 1 frase>",'
+        '"quem_pede":"<(mestre) quem precisa disto e o que dá em troca, 1 frase; é a quem o grupo volta no fim. '
+        'Vazio, se ninguém pediu>",'
         '"antagonista":{"nome":"","quem_e":"","quer":""'
         + (f',"luta":{{{_COMO_LUTA},"poder":"<o ataque mais forte, até 4 palavras>"}}}},'
            f'"inimigos":[{{"nome":"",{_COMO_LUTA},"forca":"<fraca|media|forte>"}}],' if dnd else '},') +
@@ -335,7 +367,7 @@ def pedido_do_roteiro(missao: dict, genero: str, dnd: bool, tamanho: str, ideia:
            + (", de classes diferentes." if dnd else ".")))
 
 
-def limpar_heroi(dados, dnd: bool) -> dict | None:
+def limpar_heroi(dados, dnd: bool, nivel: int = NIVEL) -> dict | None:
     dados = _dic(dados)
     nome = _texto(dados.get("nome"), 40)
     if not nome:
@@ -346,18 +378,18 @@ def limpar_heroi(dados, dnd: bool) -> dict | None:
         heroi["classe"] = _mais_parecido(dados.get("classe"), CLASSES, "guerreiro")
         heroi["raca"] = _mais_parecido(dados.get("raca"), RACAS, "humano")
         heroi["papel"] = f"{heroi['raca'].capitalize()}, {heroi['classe']}"
-        heroi["magias"] = rapida_kits.padrao(heroi["classe"])
+        heroi["magias"] = rapida_kits.padrao(heroi["classe"], nivel)
     else:
         heroi["papel"] = _texto(dados.get("papel"), 40)
     return heroi
 
 
-def _limpar_grupo(dados, dnd: bool, fora: list | None = None) -> list[dict]:
+def _limpar_grupo(dados, dnd: bool, fora: list | None = None, nivel: int = NIVEL) -> list[dict]:
     """Heróis com nome, sem repetir nome nem os de `fora`."""
     vistos = {locais.norm(n) for n in (fora or [])}
     saida = []
     for h in _lista(dados):
-        heroi = limpar_heroi(h, dnd)
+        heroi = limpar_heroi(h, dnd, nivel)
         if heroi and locais.norm(heroi["nome"]) not in vistos:
             vistos.add(locais.norm(heroi["nome"]))
             saida.append(heroi)
@@ -379,7 +411,7 @@ def _sem_condicao(objetivo: str) -> tuple[str, str]:
 
 
 def limpar_roteiro(dados: dict, tamanho: str, dnd: bool, herois: int = NO_GRUPO,
-                   genero: str = "fantasia", final: str = "") -> dict:
+                   genero: str = "fantasia", final: str = "", nivel: int = NIVEL) -> dict:
     """
     O roteiro pronto para jogar. ValueError quando falta o que a partida não
     dispensa: as etapas com objetivo e o grupo.
@@ -396,7 +428,7 @@ def limpar_roteiro(dados: dict, tamanho: str, dnd: bool, herois: int = NO_GRUPO,
                        "acontece": _sem_marca(" ".join(p for p in (
                            _texto(e.get("acontece"), 700), f"O melhor é {condicao}." if condicao else "") if p)),
                        "pista": _sem_marca(_texto(e.get("pista"), 300))})
-    grupo = _limpar_grupo(dados.get("grupo"), dnd)[:herois]
+    grupo = _limpar_grupo(dados.get("grupo"), dnd, nivel=nivel)[:herois]
     # Duas etapas ainda são uma história; uma só, não.
     if len(etapas) < 2 or not grupo:
         raise ValueError("A IA devolveu um roteiro incompleto. Tente de novo.")
@@ -426,6 +458,7 @@ def limpar_roteiro(dados: dict, tamanho: str, dnd: bool, herois: int = NO_GRUPO,
         # O do sorteio vale mais: o gancho foi escrito para ele.
         "final":        final or rapida_generos.final_valido(genero, dados.get("final")),
         "obstaculo":    _sem_marca(_texto(dados.get("obstaculo"), 300)),
+        "quem_pede":    _sem_marca(_texto(dados.get("quem_pede"), 300)),
         "antagonista":  antagonista,
         "inimigos":     inimigos,
         "etapas":       etapas,
@@ -459,13 +492,13 @@ def pedido_do_grupo(rascunho: dict, trocar: int | None = None) -> str:
 
 def aplicar_grupo(rascunho: dict, dados: dict, trocar: int | None = None) -> None:
     """Põe no rascunho o grupo (ou o herói) novo. ValueError se não veio nenhum."""
-    grupo = rascunho["roteiro"]["grupo"]
+    grupo, nivel = rascunho["roteiro"]["grupo"], nivel_da_missao(rascunho["missao"])
     if trocar is None:
         herois = herois_da_missao(rascunho["missao"].get("herois"), rascunho["dnd"])
-        novos = _limpar_grupo(_dic(dados).get("grupo"), rascunho["dnd"])[:herois]
+        novos = _limpar_grupo(_dic(dados).get("grupo"), rascunho["dnd"], nivel=nivel)[:herois]
     else:
         ficam = [h["nome"] for i, h in enumerate(grupo) if i != trocar]
-        novos = _limpar_grupo(_dic(dados).get("grupo"), rascunho["dnd"], fora=ficam)[:1]
+        novos = _limpar_grupo(_dic(dados).get("grupo"), rascunho["dnd"], fora=ficam, nivel=nivel)[:1]
     if not novos:
         raise ValueError("A IA não devolveu nenhum herói. Tente de novo.")
     rascunho["nomes_vistos"] = (rascunho.get("nomes_vistos") or [h["nome"] for h in grupo]) + [h["nome"] for h in novos]
@@ -477,26 +510,26 @@ def aplicar_grupo(rascunho: dict, dados: dict, trocar: int | None = None) -> Non
 
 def magias_do_heroi(rascunho: dict, i: int) -> dict:
     """O que a tela de trocar magias mostra: tudo o que o herói pode saber."""
-    h = rascunho["roteiro"]["grupo"][i]
-    return {"cota": rapida_kits.limite(h["classe"], NIVEL), "escolhidas": h["magias"],
-            "sugeridas": rapida_kits.padrao(h["classe"]),
-            "catalogo": [rapida_kits.para_a_tela(k) for k in rapida_kits.catalogo(h["classe"], NIVEL)]}
+    h, nivel = rascunho["roteiro"]["grupo"][i], nivel_da_missao(rascunho["missao"])
+    return {"cota": rapida_kits.limite(h["classe"], nivel), "escolhidas": h["magias"],
+            "sugeridas": rapida_kits.padrao(h["classe"], nivel),
+            "catalogo": [rapida_kits.para_a_tela(k) for k in rapida_kits.catalogo(h["classe"], nivel)]}
 
 
 def trocar_magias(rascunho: dict, i: int, chaves) -> str:
     """Grava a escolha do jogador. "" ou o que está errado nela."""
-    h = rascunho["roteiro"]["grupo"][i]
-    erro = rapida_kits.conferir(h["classe"], NIVEL, chaves)
+    h, nivel = rascunho["roteiro"]["grupo"][i], nivel_da_missao(rascunho["missao"])
+    erro = rapida_kits.conferir(h["classe"], nivel, chaves)
     if not erro:
         # Na ordem do livro, e não na dos cliques.
-        h["magias"] = [k for k in rapida_kits.catalogo(h["classe"], NIVEL) if k in set(chaves)]
+        h["magias"] = [k for k in rapida_kits.catalogo(h["classe"], nivel) if k in set(chaves)]
     return erro
 
 
-def _heroi_publico(h: dict) -> dict:
+def _heroi_publico(h: dict, nivel: int) -> dict:
     saida = {k: h.get(k, "") for k in ("nome", "papel", "vinculo")}
     if h.get("classe"):
-        saida["caminho"] = rapida_kits.CAMINHO[h["classe"]]
+        saida["caminho"] = rapida_kits.caminho(h["classe"], nivel)
         saida["magias"] = [rapida_kits.para_a_tela(k)["nome"] for k in h["magias"]]
     return saida
 
@@ -504,12 +537,12 @@ def _heroi_publico(h: dict) -> dict:
 def publico(rascunho: dict) -> dict:
     """O que o jogador pode ver antes de começar: nada da verdade, das etapas
     seguintes nem de quem está por trás."""
-    r = rascunho["roteiro"]
+    r, nivel = rascunho["roteiro"], nivel_da_missao(rascunho["missao"])
     return {"id": rascunho["id"], "titulo": rascunho["missao"]["titulo"], "genero": rascunho["genero"],
             "tamanho": rascunho["tamanho"], "dnd": rascunho["dnd"], "perigo": rascunho["missao"]["perigo"],
             "apresentacao": r["apresentacao"] or rascunho["missao"]["gancho"], "objetivo": r["objetivo"],
             "etapas": len(r["etapas"]), "primeira": r["etapas"][0]["titulo"],
-            "grupo": [_heroi_publico(h) for h in r["grupo"]]}
+            "nivel": nivel if rascunho["dnd"] else 0, "grupo": [_heroi_publico(h, nivel) for h in r["grupo"]]}
 
 
 # ---------------------------------------------------------------------------
@@ -551,12 +584,12 @@ def montar_campanha(rascunho: dict, protagonista: int = 0, semente: str = "") ->
     }
 
 
-def criar_fichas(grupo: list[dict]) -> None:
+def criar_fichas(grupo: list[dict], nivel: int = NIVEL) -> None:
     """As fichas de D&D do grupo, na campanha ativa, pelo motor do jogo, sem
     nada por escolher (rpg/rapida_kits.py)."""
     from rpg import tools_dnd
     for h in grupo:
-        tools_dnd.create_character_sheet(h["nome"], h["classe"], h["raca"], nivel=NIVEL,
+        tools_dnd.create_character_sheet(h["nome"], h["classe"], h["raca"], nivel=nivel,
                                          description=h["descricao"], **atributos_da_classe(h["classe"]))
         rapida_kits.terminar_ficha(memory.campaign["characters"][memory.char_key(h["nome"])], h.get("magias"))
 
@@ -586,6 +619,11 @@ def acabou(camp=None) -> bool:
 
 def ativa(camp=None) -> bool:
     return bool(estado(camp)) and not acabou(camp)
+
+
+def no_desfecho(camp=None) -> bool:
+    """A última etapa se cumpriu e o jogador ainda não encerrou a missão."""
+    return ativa(camp) and bool(estado(camp).get("desfecho"))
 
 
 def missao(camp=None) -> dict:
@@ -690,6 +728,9 @@ def desmarcar(texto: str) -> bool:
     m.update(copy.deepcopy(antes["missao"]))
     r.update(etapa=antes["etapa"], turno_da_etapa=antes["turno_da_etapa"], fim=copy.deepcopy(antes["fim"]),
              marcados=marcados[:i])
+    # Só o objetivo da última etapa abre o desfecho, e é ele que se desfaz.
+    if not antes.get("desfecho"):
+        r.pop("desfecho", None)
     if not i:
         comecar_turno()
     memory.save_campaign()
@@ -722,7 +763,7 @@ def _entrar_na_etapa(n: int) -> None:
 def marcar(objetivo: str, feito: bool = True) -> str:
     """
     update_quest_objective na missão rápida. Cumprido o da etapa, entra a
-    etapa seguinte; cumprido o da última, a missão acaba. Com `feito` falso, o
+    etapa seguinte; cumprido o da última, abre o desfecho. Com `feito` falso, o
     da etapa não se cumpriu: a história segue sem ele, e na última é derrota.
     """
     r, m = estado(), missao()
@@ -742,7 +783,7 @@ def marcar(objetivo: str, feito: bool = True) -> str:
         # O verificador do turno confere com a cena, e pode desfazer.
         r.setdefault("marcados", []).append({"texto": obj["texto"], "antes": {
             "etapa": r["etapa"], "turno_da_etapa": r["turno_da_etapa"], "fim": copy.deepcopy(r["fim"]),
-            "missao": copy.deepcopy(m)}})
+            "desfecho": bool(r.get("desfecho")), "missao": copy.deepcopy(m)}})
     if obj.get("opcional"):
         obj["feito"] = bool(feito)
         memory.save_campaign()
@@ -754,9 +795,13 @@ def marcar(objetivo: str, feito: bool = True) -> str:
     if n >= len(r["roteiro"]["etapas"]):
         if not feito:
             return encerrar_pelo_mestre("falhou")
-        _encerrar("vitoria")
-        return (linha + "\n[[llm]]A MISSÃO TERMINOU: o grupo conseguiu. Nesta mesma resposta, narre o "
-                f"desfecho e feche a história, sem abrir nada novo. {r['roteiro'].get('se_vencer', '')}[[/llm]]")
+        r["desfecho"] = {"turno": memory.turno_atual()}
+        m["status"], m["cap_fim"] = "concluida", memory.campaign.get("chapter", 1)
+        memory.save_campaign()
+        return (linha + "\n[[llm]]O GRUPO CONSEGUIU, e a história ainda NÃO acabou: agora vem o desfecho, jogado em "
+                "poucos turnos. Nesta resposta, narre só o momento em que se resolveu e o que se vê logo depois, e "
+                "devolva a palavra ao jogador. Não conte de uma vez a volta, a recompensa nem o que foi de cada um: "
+                f"isso é dele. {r['roteiro'].get('se_vencer', '')}[[/llm]]")
     _entrar_na_etapa(n)
     memory.save_campaign()
     return (linha + (f"\n[[llm]]Etapa {n} de {len(r['roteiro']['etapas'])} concluída. " if feito else
@@ -771,6 +816,9 @@ def encerrar_pelo_mestre(desfecho: str, notas: str = "") -> str:
     if not ativa():
         return "Aviso: A missão rápida já terminou."
     r = estado()
+    if no_desfecho():
+        return ("[[llm]]Aviso: A missão já está cumprida, e a história está no desfecho. Quem a encerra é o jogador, "
+                "no botão da tela: siga a cena.[[/llm]]")
     if (desfecho or "").lower().strip() == "concluida":
         if r["etapa"] == len(r["roteiro"]["etapas"]) - 1:
             return marcar(_aberto()["texto"])
@@ -781,6 +829,29 @@ def encerrar_pelo_mestre(desfecho: str, notas: str = "") -> str:
     return (f"Missão **{missao()['titulo']}**: perdida.\n[[llm]]A MISSÃO TERMINOU: o grupo não conseguiu. "
             f"Nesta mesma resposta, narre o desfecho e feche a história, sem abrir nada novo. "
             f"{r['roteiro'].get('se_perder', '')}[[/llm]]")
+
+
+def encerrar_pelo_jogador() -> str:
+    """O botão "Encerrar a missão", no desfecho. "" ou por que ainda não dá."""
+    if not no_desfecho():
+        return "A missão ainda não chegou ao desfecho."
+    if _dic(memory.campaign.get("combat_state")).get("is_active"):
+        return "Há uma luta acontecendo. Termine-a antes de encerrar a missão."
+    comecar_turno()
+    _encerrar("vitoria")
+    # Quem encerrou foi ele: não há o que avisar no fim do próximo turno.
+    estado()["fim"]["avisado"] = True
+    memory.save_campaign()
+    return ""
+
+
+def fala_trocada(antes: dict, depois: dict) -> None:
+    """O jogador pediu outro texto para a última fala: o ponto de onde tentar de
+    novo acha a conversa por ela."""
+    for ponto in _dic(estado().get("pontos")).values():
+        fala = _dic(ponto).get("ultima_fala")
+        if fala and (fala.get("role"), fala.get("text")) == (antes.get("role"), antes.get("text")):
+            ponto["ultima_fala"] = copy.deepcopy(depois)
 
 
 def _mortos_do_grupo() -> list[str]:
@@ -804,24 +875,31 @@ def _encerrar(resultado: str, notas: str = "") -> None:
     memory.save_campaign()
 
 
+def comecou_a_luta() -> None:
+    """Conta a luta quando ela começa. Contava quando o resumo dela chegava ao
+    Mestre, e a missão que terminava antes disso mostrava "0 combates"."""
+    r = estado()
+    if r:
+        r["combates"] = int(r.get("combates") or 0) + 1
+
+
 def depois_do_turno(mensagem: str = "") -> dict | None:
     """
-    Fecha o turno da missão rápida: conta a luta, vê se o grupo caiu inteiro e
+    Fecha o turno da missão rápida: vê se o grupo caiu inteiro e
     guarda o ponto de onde tentar de novo. Devolve o que a tela precisa saber
-    ({"tipo": "objetivo" | "etapa" | "fim", ...}), ou None.
+    ({"tipo": "objetivo" | "etapa" | "desfecho" | "fim", ...}), ou None.
     """
     r, feitos = estado(), marcados_no_turno()
     comecar_turno()
     if not r or _dic(r.get("fim")).get("avisado"):
         return None
     _ficha_do_vilao_na_historia()
-    if (mensagem or "").lstrip().startswith("[COMBATE RESOLVIDO"):
-        r["combates"] = int(r.get("combates") or 0) + 1
     grupo = [m for m in memory.campaign.get("party") or [] if isinstance(m, dict) and m.get("name")]
     # A missão é a partida: por onde o grupo passa, ela passou.
     locais.anotar_na_missao(missao())
     if ativa() and grupo and len(_mortos_do_grupo()) == len(grupo):
-        _encerrar("derrota", "O grupo inteiro caiu.")
+        # No desfecho a missão já estava cumprida: vale o que fizeram.
+        _encerrar("vitoria" if no_desfecho() else "derrota", "O grupo inteiro caiu.")
     lutando = _dic(memory.campaign.get("combat_state")).get("is_active")
     if ativa() and not lutando and _aberto() and _atraso() >= _FOLGA:
         # O Mestre teve o aviso e a cobrança, e não decidiu: uma partida ficou 22
@@ -832,6 +910,9 @@ def depois_do_turno(mensagem: str = "") -> dict | None:
         # O último turno conta: o jogador jogou.
         r["fim"]["turno"] = memory.turno_atual()
         return {"tipo": "fim", "resultado": r["fim"]["resultado"], "titulo": r["titulo"]}
+    if no_desfecho() and not r["desfecho"].get("avisado"):
+        r["desfecho"]["avisado"], r["etapa_vista"] = True, r["etapa"]
+        return {"tipo": "desfecho", "titulo": r["titulo"], "feitos": feitos}
     if r["etapa"] == int(r.get("etapa_vista") or 0):
         return {"tipo": "objetivo", "feitos": feitos} if feitos else None
     r["etapa_vista"] = r["etapa"]
@@ -909,6 +990,29 @@ def _ritmo() -> str:
     return linha
 
 
+_DESFECHO = 4   # turnos de desfecho até o Mestre levar a história à despedida
+
+
+def _texto_do_desfecho() -> list[str]:
+    r = estado()
+    turnos = memory.turno_atual() - int(r["desfecho"].get("turno") or 0)
+    quem = r["roteiro"].get("quem_pede")
+    return [
+        "", "O DESFECHO: a missão está CUMPRIDA, e o jogador ainda está na história. Ele quer ver o que mudou.",
+        f"• Como fica: {r['roteiro'].get('se_vencer', '')}",
+        "• Leve o grupo de volta a quem precisava disto" + (f" ({quem})" if quem else "") + ", assim que o jogador "
+        "quiser ir: a pessoa reage ao que ELES fizeram, responde ao que perguntarem, cumpre o que prometeu e entrega "
+        "a recompensa. Se alguém ficou para trás ou morreu, isso pesa na conversa.",
+        "• Um ou dois momentos por resposta, e o jogador fala no meio: não resolva tudo numa narração só.",
+        "• Nenhuma ameaça nova, nenhum mistério novo, nenhuma emboscada na volta. O que ficou em aberto pode se "
+        "explicar agora.",
+        "• Os objetivos já foram: não marque nem cobre nada, a não ser o opcional, se ele se cumprir agora.",
+        (f"• Já são {turnos} turnos de desfecho: leve a cena à despedida, com uma última imagem, e termine sem "
+         "pergunta nova." if turnos >= _DESFECHO else
+         "• Quando não houver mais nada a dizer, feche com uma última imagem. Quem encerra a missão é o jogador."),
+    ]
+
+
 def _o_que_ja_passou() -> list[str]:
     """Os objetivos resolvidos e quem morreu. As feras do celeiro caíram todas
     numa luta, e o Mestre as pôs vivas de novo no fim."""
@@ -933,7 +1037,7 @@ def bloco_de_cena() -> str:
     faixa = "━" * 40
     linhas = [
         "", "", faixa, "MISSÃO RÁPIDA: UMA HISTÓRIA COM COMEÇO, MEIO E FIM", faixa,
-        f"Esta partida é só a missão '{r['titulo']}'. Ela termina quando a última etapa se resolve. "
+        f"Esta partida é só a missão '{r['titulo']}'. Ela se decide na última etapa. "
         "Você conduz; as etapas e o fim são do sistema.",
         f"Objetivo da missão: {rot['objetivo']}",
         "SÓ VOCÊ SABE (nunca diga, nem insinue que existe um roteiro ou uma etapa):",
@@ -954,6 +1058,8 @@ def bloco_de_cena() -> str:
         linhas.append("• Não há ninguém por trás: as coisas estão acontecendo. Não invente vilão, culpado nem chefe.")
     if rot.get("obstaculo"):
         linhas.append(f"• O que torna difícil: {rot['obstaculo']}")
+    if rot.get("quem_pede"):
+        linhas.append(f"• Quem precisa disto: {rot['quem_pede']} Deixe que apareça cedo: é a quem o grupo volta no fim.")
     if _com_fichas() and inimigos_do_roteiro():
         n = len([p for p in memory.campaign.get("party") or [] if isinstance(p, dict) and p.get("name")])
         fracos = "no máximo um dos fracos" if n <= 2 else "no máximo um ou dois dos fracos" if n == 3 else "no máximo dois ou três dos fracos"
@@ -973,6 +1079,8 @@ def bloco_de_cena() -> str:
         linhas.append("Cada um só conjura o que está na linha dele. Ao narrar um companheiro conjurando, use essas "
                       "magias, pelo nome, e as ferramentas de sempre.")
     linhas += _o_que_ja_passou()
+    if no_desfecho():
+        return "\n".join(linhas + _texto_do_desfecho())
     linhas += ["", _texto_da_etapa(r["etapa"]), _ritmo(), ""]
     opcional = next((o for o in missao().get("objetivos") or [] if o.get("opcional") and not o.get("feito")), None)
     if opcional:
@@ -1189,4 +1297,4 @@ def para_a_barra(camp=None) -> dict | None:
     if not r:
         return None
     return {"etapa": r["etapa"] + 1, "total": len(r["roteiro"]["etapas"]), "semente": r.get("semente") or r["titulo"],
-            "fim": _dic(r.get("fim")).get("resultado", "")}
+            "fim": _dic(r.get("fim")).get("resultado", ""), "desfecho": no_desfecho(camp)}
