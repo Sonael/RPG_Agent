@@ -16,6 +16,7 @@ Depende do Playwright, que não está em requirements-dev.txt. Sem ele o arquivo
 
     pip install playwright && playwright install chromium
 """
+import copy
 import json
 import sys
 from pathlib import Path
@@ -499,4 +500,42 @@ def test_passo_3_so_no_romance_e_na_fantasia_e_a_mao_abre_direto(wizard):
     assert not pg.is_visible("#wz-dot-3")
     pg.evaluate("() => wizardGoTo(3)")                 # não existe no horror: fica no 2
     assert pg.evaluate("() => wzStep") == 2 and pg.is_visible("#wz-create-btn")
+    assert not erros, erros[:3]
+
+
+def test_com_regras_a_companheira_de_viagem_entra_no_grupo(wizard):
+    """A IA a marcou como "aliado": ela ficava fora do grupo, e na luta atacava o
+    jogador. Quem não viaja com ele leva para o jogo o lado que a IA disse."""
+    pg, erros, estado = wizard
+    _genero(pg, "fantasia", "dnd")
+    def pessoa(nome, tipo, grupo, **mais):
+        return {"name": nome, "description": "", "traits": "", "notes": "", "role": "", "tipo": tipo, "grupo": grupo,
+                "protagonista": False, "classe": "npc", "raca": "humanoide", **mais}
+    lore = copy.deepcopy(LORE_FANTASIA)
+    lore["characters"] = [
+        pessoa("Ael", "jogador", True, protagonista=True, classe="mago", raca="humano"),
+        pessoa("Lyra", "aliado", True), pessoa("Torbin", "aliado", False), pessoa("Dren", "inimigo", False)]
+    estado["lore"] = {"ok": True, "lore": lore}
+    _gerar(pg)
+    c = _criar(pg, estado)
+    assert [p["name"] for p in c["party"]] == ["Ael", "Lyra"]
+    assert {k: v.get("atitude") for k, v in c["characters"].items()} == {"ael": None, "lyra": None, "torbin": 30, "dren": -30}
+    assert not erros, erros[:3]
+
+
+def test_companheiro_chamado_de_aliado_ganha_classe_e_ficha_de_jogador(wizard):
+    """Mesmo que o servidor deixe passar, a tela não faz NPC de quem é do grupo."""
+    pg, erros, estado = wizard
+    _genero(pg, "fantasia", "dnd")
+    base = {"description": "", "traits": "", "notes": "", "role": "", "raca": "elfo"}
+    estado["lore"] = {"ok": True, "lore": {**LORE_FANTASIA, "characters": [
+        {**base, "name": "Ael", "tipo": "jogador", "protagonista": True, "grupo": True, "classe": "mago"},
+        {**base, "name": "Lyra", "tipo": "aliado", "grupo": True, "classe": "clérigo"},
+        {**base, "name": "Dara", "tipo": "aliado", "grupo": True, "classe": "npc"}]}}
+    _gerar(pg)
+    c = _criar(pg, estado)
+    assert [p["name"] for p in c["party"]] == ["Ael", "Lyra", "Dara"]
+    fichas = {k: v["sheet"]["classe"] for k, v in c["characters"].items()}
+    assert fichas == {"ael": "mago", "lyra": "clérigo", "dara": "guerreiro"}
+    assert c["characters"]["lyra"]["sheet"]["mana_max"] > 0 and c["characters"]["lyra"]["habilidades"]
     assert not erros, erros[:3]

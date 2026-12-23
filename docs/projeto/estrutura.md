@@ -31,6 +31,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── locais.py          Hierarquia de locais, paradeiro e ficha do local
 │   ├── personagens.py     Ficha do personagem: relação, o que o grupo sabe, ligações
 │   ├── saque.py           Tela de saque: offer_loot, divisão e carga prevista
+│   ├── elenco.py          Quem a IA cria com a campanha: quantos são do grupo, com que classe
 │   ├── fichas.py          Quem tem ficha, qual, e a leitura de listas de nomes
 │   ├── dado.py            De quem é o d20: o pedido, a conta e a ferramenta
 │   ├── modelos.py         Quais modelos do Google narram, cota e aposentados

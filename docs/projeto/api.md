@@ -19,6 +19,8 @@ acessam memória):
 - `POST /api/campaigns`, cria (com payload do wizard).
 - `GET /api/campaigns/<name>` / `PUT` / `DELETE` / `POST /rename`.
 - `POST /api/campaigns/generate-lore`, IA gera mundo a partir de uma ideia.
+  Se a ideia diz quantas pessoas são ("crie 3 personagens"), são todas do grupo, com
+  classe de jogador (`rpg/elenco.py` pede e confere); se vierem menos, a resposta traz `aviso`.
 - `POST /api/campaigns/import`, importa JSON gerado por outra IA.
 
 ## Missão rápida
@@ -85,10 +87,10 @@ acessam memória):
 ## Combate em tela
 
 - `GET /api/combat/state` → snapshot completo (inclui `alcance` por arma e
-  alvo e o mapa em `campo` quando o combate tem lugares).
+  alvo e o mapa em `campo` quando o combate tem lugares; cada combatente traz a
+  `figura` das cenas, se é o `chefe` e a `fala` dele).
 - `POST /api/combat/action` `{action, actor, target, weapon, ability, item}`
-  → executa intenção, retorna `{ok, message, snapshot}`. `action: "objeto"` usa um
-  objeto do cenário (`item` é o id dele, `target` a criatura ou o lugar).
+  → executa intenção, retorna `{ok, message, snapshot}`.
 - `GET /api/combat/recap` → texto para a IA narrar a luta + limpa
   `result`.
 - `GET/POST /api/combat/mode` → lê/grava `combat_mode`.

@@ -1974,14 +1974,16 @@ async function generateLore() {
       const regras = wzIsDnd();
       wzChars = lore.characters.map((c, idx) => {
         const tipo    = (c.tipo || 'jogador').toLowerCase().trim();
-        const isPC    = tipo === 'jogador';   // apenas jogadores têm classe PC
-        // Com D&D, o grupo são os jogadores. Sem, quem a IA disse que está com
-        // o protagonista: no romance são as pessoas próximas, que vêm como
-        // "aliado" e antes ficavam fora do grupo (e das Relações).
-        const isParty = c.protagonista === true || (regras || c.grupo === undefined ? isPC : c.grupo === true);
-        // Inimigos e aliados usam 'npc'; jogadores usam a classe gerada (ou guerreiro por padrão)
-        const classeRaw = isPC ? (c.classe || 'guerreiro') : 'npc';
-        const classe  = classeRaw.toLowerCase().trim();
+        // O grupo é quem a IA disse que está com o protagonista: no romance são as
+        // pessoas próximas, que vêm como "aliado" e antes ficavam fora do grupo (e
+        // das Relações). Com D&D, os jogadores também, mesmo sem ela dizer: a
+        // companheira de viagem fora do grupo entrava na luta contra ele.
+        const isParty = c.protagonista === true || c.grupo === true || (tipo === 'jogador' && (regras || c.grupo === undefined));
+        // Quem é do grupo tem classe de jogador, mesmo que a IA o tenha chamado de
+        // aliado: a ficha dele nascia NPC. Quem não é usa 'npc'.
+        const isPC    = tipo === 'jogador' || (regras && isParty);
+        const daIa    = String(c.classe || '').toLowerCase().trim();
+        const classe  = !isPC ? 'npc' : (daIa !== 'npc' && CLASS_DATA_WZ[daIa] ? daIa : 'guerreiro');
         // Para PCs: usa raça de PC se válida, senão 'humano'.
         // Para NPCs: aceita QUALQUER slug não-vazio (o prompt pede slugs SRD
         // do Open5e — treant, bandit-captain, fire-elemental, etc.). O

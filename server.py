@@ -29,6 +29,7 @@ from rpg import dado
 from rpg import ritmo as _ritmo
 from rpg import decisao
 from rpg import eco
+from rpg import elenco
 from rpg import epilogo
 from rpg import chaves
 from rpg import medicao
@@ -4114,7 +4115,8 @@ SEM_CHAVE = "Chave Google API não encontrada. Salve-a nas configurações."
 @require_auth
 def generate_lore():
     """
-    Gera resumo, cena, locais E personagens a partir de uma ideia básica.
+    Gera resumo, cena, locais E personagens a partir de uma ideia básica. Quem é
+    do grupo, e com que classe, é conferido depois (rpg/elenco.py).
     """
     # Rate limit por usuário — geração de lore aciona a LLM (custo alto).
     # 12 gerações / 15 min é folgado para uso legítimo e barra abuso.
@@ -4190,7 +4192,7 @@ def generate_lore():
     #   • aliado/inim → slug SRD em INGLÊS (resolve no Open5e p/ CR/HP/CA reais)
     char_schema = (
         '{"name":"","description":"","traits":"","notes":"","role":"",'
-        '"tipo":"<jogador|aliado|inimigo>","protagonista":<true|false>,'
+        '"tipo":"<jogador|aliado|inimigo>","protagonista":<true|false>,"grupo":<true|false>,'
         '"classe":"<bárbaro|guerreiro|paladino|patrulheiro|bardo|clérigo|druida|monge|ladino|mago|feiticeiro|bruxo|npc>",'
         '"raca":"<PC: humano|elfo|anão|halfling|draconato|gnomo|meio-elfo|meio-orc|tiferino · '
                 'NPC: slug SRD em INGLÊS da lista fornecida no texto>",'
@@ -4231,11 +4233,10 @@ def generate_lore():
         "Marque 'protagonista': true em EXATAMENTE um personagem, quem o jogador vai viver "
         "(se a ideia não disser quem é, crie um); os outros ficam com false. "
     )
-    if not is_dnd:
-        genero_tip += (
-            f"'grupo' é true para quem está com o protagonista ({cfg_genero['party_label']}), "
-            "o protagonista inclusive, e false para os outros. "
-        )
+    genero_tip += (
+        f"'grupo' é true para quem está com o protagonista ({cfg_genero['party_label']}), "
+        "o protagonista inclusive, e false para os outros. "
+    )
     if campos:
         genero_tip += ("Preencha todos os campos de 'extras' de cada personagem; nos que mostram "
                        "opções separadas por |, use EXATAMENTE uma delas. ")
@@ -4260,9 +4261,11 @@ def generate_lore():
     char_tip = (
         'Para D&D use o campo "tipo" para classificar cada personagem: '
         '"jogador" = herói/aventureiro com classe PC (bárbaro, guerreiro, mago, etc.); '
-        '"aliado" = NPC amigável sem classe PC (use classe "npc"); '
+        '"aliado" = NPC amigável que NÃO viaja com o protagonista, sem classe PC (use classe "npc"); '
         '"inimigo" = monstro/antagonista sem classe PC (use classe "npc"). '
         "Apenas personagens do tipo jogador devem ter classes de PC. "
+        "Os companheiros de aventura do protagonista (a sacerdotisa e a guerreira que viajam com ele) "
+        "são do tipo jogador, com 'grupo' true e uma classe de PC. "
         "REGRA CRÍTICA para o campo 'raca' de NPCs (tipo=aliado ou inimigo, classe=npc): "
         "escolha OBRIGATORIAMENTE um slug de monstro SRD em INGLÊS desta lista, "
         "pegando o que melhor representa MECANICAMENTE a criatura — o campo "
@@ -4297,7 +4300,7 @@ def generate_lore():
         "Para NPCs (aliado ou inimigo), preencha 'local' com o nome exato do local gerado "
         "onde ele está; jogadores ficam com 'local' vazio. "
         "Gere 2-3 eventos iniciais importantes na array 'events'. "
-        "Gere TODOS os personagens mencionados na ideia (máximo 4), um por pessoa citada. "
+        f"{elenco.pedido(user_prompt, is_dnd, romance)}"
         "Preencha obrigatoriamente o campo 'notes' dos personagens com o seu histórico ou motivação. "
         f"{char_tip}"
         f"{genero_tip}"
@@ -4318,7 +4321,9 @@ def generate_lore():
         _dbg(f"\n[MENU/LORE] Gerando mundo com o modelo melhor ({MODELO_DO_MUNDO})")
         lore, motivo = _mundo_pelo_modelo_melhor(api_key, full_prompt)
         if lore is not None:
-            return jsonify({"ok": True, "lore": lore, "modelo_usado": MODELO_DO_MUNDO})
+            falta = elenco.arrumar(lore, user_prompt, is_dnd, romance)
+            return jsonify({"ok": True, "lore": lore, "modelo_usado": MODELO_DO_MUNDO,
+                            **({"aviso": falta} if falta else {})})
         aviso = f"Nota: {motivo}; o mundo foi criado com o modelo de sempre."
 
     _dbg("\n" + "=" * 70)
@@ -4330,6 +4335,7 @@ def generate_lore():
     try:
         raw = _texto_do_modelo(model, full_prompt, api_key)
         lore = _extrair_json_da_ia(raw)
+        aviso = " ".join(a for a in (aviso, elenco.arrumar(lore, user_prompt, is_dnd, romance)) if a)
         resposta = {"ok": True, "lore": lore, "modelo_usado": model}
         if aviso:
             resposta["aviso"] = aviso

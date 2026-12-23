@@ -181,10 +181,11 @@ def test_fantasia_com_dnd_pede_o_laco_e_o_mundo(rota):
     # o wizard não os mostra com regras.
     p = _prompt(rota, campaign_type="fantasia", dnd_mode=True, campos=CAMPOS_ROMANCE)
     for trecho in ('"protagonista":<true|false>', '"lealdade":<-100 a 100>', '"objetivo":""', '"arco":""',
+                   '"grupo":<true|false>', "companheiros de aventura do protagonista",
                    '"renome":<0 a 100>', '"faccoes":[', '"lendas":[', '"classe"', '"raca"',
                    "Fantasia / Aventura · D&D"):
         assert trecho in p, trecho
-    for de_outro in ('"extras"', '"grupo"', '"afeto"', '"segredos"', '"tensoes"'):
+    for de_outro in ('"extras"', '"afeto"', '"segredos"', '"tensoes"'):
         assert de_outro not in p, de_outro
 
 
@@ -217,3 +218,24 @@ def test_campos_do_menu_sao_filtrados():
     assert campos[1]["opcoes"] == ["A", "B"]
     assert server._campo_no_schema(campos[0]) == '"creditos":<número, mínimo 0: Créditos>'
     assert server._campos_do_genero("lixo") == []
+
+
+def test_tres_personagens_pedidos_sao_tres_herois(rota):
+    """Só o protagonista vinha com ficha; os outros dois, como NPC."""
+    gerar, estado = rota
+    pessoa = lambda nome, tipo, **m: {"name": nome, "tipo": tipo, "classe": "npc", "raca": "commoner", **m}
+    lore = {**LORE, "characters": [pessoa("Ael", "jogador", protagonista=True, classe="mago", raca="humano"),
+                                   pessoa("Lyra", "aliado", role="sacerdotisa"), pessoa("Dara", "aliado", role="ladra")]}
+    r = gerar(json.dumps(lore), prompt="Crie 3 personagens numa floresta", dnd_mode=True, campaign_type="fantasia")
+    chars = r.get_json()["lore"]["characters"]
+    assert [(c["tipo"], c["grupo"], c["classe"]) for c in chars] == [
+        ("jogador", True, "mago"), ("jogador", True, "clérigo"), ("jogador", True, "ladino")]
+    assert "aviso" not in r.get_json()
+    assert "O jogador pediu 3 personagens: são EXATAMENTE 3 no grupo" in str(estado["pedido"]["contents"])
+
+
+def test_se_a_ia_cria_de_menos_o_jogador_fica_sabendo(rota):
+    gerar, _ = rota
+    lore = {**LORE, "characters": [{"name": "Ael", "tipo": "jogador", "protagonista": True, "classe": "mago", "raca": "elfo"}]}
+    r = gerar(json.dumps(lore), prompt="Crie 3 personagens", dnd_mode=True, campaign_type="fantasia").get_json()
+    assert r["aviso"].startswith("Nota: você pediu 3 personagens e a IA criou 1")
