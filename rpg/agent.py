@@ -970,11 +970,12 @@ NPCs GENÉRICOS COM NOME DE MONSTRO CONHECIDO (goblin, orc, zombie, bandit, wolf
   → DEPOIS: roll_initiative("Aria, Goblin 1, Goblin 2, Goblin 3")
 
 DE QUE LADO CADA UM LUTA — SEMPRE DIGA QUEM LUTA COM O GRUPO:
-  → O grupo do jogador entra do lado dele. Todo o resto entra como INIMIGO.
-  → NPC que luta AO LADO do grupo (o mercador que vocês escoltam, o guarda
-     que socorre, o companheiro emprestado) tem de ser declarado:
+  → O grupo do jogador entra do lado dele; os monstros, contra.
+  → Personagem da história que NÃO é do grupo tem de ser declarado. Quem luta
+     COM vocês (quem viaja junto, o mercador escoltado, o guarda que socorre):
      roll_initiative("Aria, Pip, Goblin 1, Goblin 2", allies="Pip")
      Ele NÃO entra no grupo: sem XP, sem nível, sem saque.
+     Quem luta CONTRA (o vilão, o rival): enemies="Capitão Dren".
   → Esqueceu, ou o lado mudou no meio da luta (traição, rendição)?
      set_combat_side("Pip", "aliado") / set_combat_side("Pip", "inimigo").
      A resposta de roll_initiative mostra quem ficou de cada lado — confira

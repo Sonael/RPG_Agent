@@ -379,7 +379,10 @@ def _mencionado(nome: str, texto: str) -> bool:
 
     alvo = _sem_acento(texto)
     raiz = _NUMERO_FINAL_RE.sub("", nome).strip()
-    for termo in {nome.strip(), raiz}:
+    # "Goblin Batedouro 1" é um dos "dois goblins" da cena: do genérico numerado
+    # basta a espécie. A cobrança errada fazia o Mestre refazer a luta inteira.
+    especie = raiz.split()[0] if raiz and raiz != nome.strip() and len(raiz.split()[0]) > 3 else ""
+    for termo in {nome.strip(), raiz, especie}:
         if not termo:
             continue
         # Casa a expressão inteira e aceita plural na última palavra.

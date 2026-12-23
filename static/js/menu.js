@@ -2007,6 +2007,7 @@ async function generateLore() {
           role:        c.role        || '',
           local:       isParty ? '' : (c.local || ''),
           isParty,
+          _tipoDaIa:   tipo,
           classe,
           raca,
           freeMode:    false,
@@ -3308,6 +3309,9 @@ async function createCampaignFromWizard() {
     }
 
     wzMecanicasNoPersonagem(charObj, char, campaign_type);
+    // De que lado a IA o pôs: o motor lê a atitude para saber com quem ele luta.
+    if (!char.isParty && charObj.atitude === undefined && campaign_type !== 'romance')
+      charObj.atitude = { aliado: 30, inimigo: -30 }[char._tipoDaIa];
     // O que você sabe da pessoa (aparece na ficha), um fato por linha.
     const conhecido = String(char.conhecido || '').split('\n').map(s => s.trim()).filter(Boolean);
     if (conhecido.length) charObj.conhecido = conhecido;

@@ -63,7 +63,10 @@ def lista_de_nomes(texto) -> list[str]:
     if isinstance(texto, (list, tuple)):
         return [str(n).strip() for n in texto if str(n).strip()]
     partes = [p.strip() for p in str(texto or "").split(",") if p.strip()]
-    com_virgula = {norm(n) for n in _conhecidos() if "," in n} if len(partes) > 1 else set()
+    # "Goblin 1, Goblin 2" gravado como uma pessoa só não é o nome de ninguém:
+    # os dois já existem, cada um por si.
+    todos = {norm(n) for n in _conhecidos()} if len(partes) > 1 else set()
+    com_virgula = {n for n in todos if "," in n and not all(p.strip() in todos for p in n.split(","))}
     nomes, i = [], 0
     while i < len(partes):
         fim = next((j for j in range(len(partes), i + 1, -1)
@@ -71,6 +74,27 @@ def lista_de_nomes(texto) -> list[str]:
         nomes.append(", ".join(partes[i:fim]))
         i = fim
     return nomes
+
+
+# "Valen, Senhor das Cinzas" e "Zix, o Rabiscador" são um só; "Marta, Joana" são duas.
+_TITULO = re.compile(r"(?:o|a|os|as|um|uma|de|do|da|dos|das|filh[oa]|senhora?|lorde|lady|dama|re[iy]|rainha|princip\w*|"
+                     r"princes\w*|mestre|mestra|capita\w*|guardi\w*|cavaleir[oa]|herdeir[oa]|duque\w*|conde\w*|barao)\b")
+
+
+def separar_gente(texto: str) -> list[str]:
+    """Os nomes de uma linha do fecho do turno: "Lyra (sacerdotisa), Valéria (guerreira)"
+    → ["Lyra", "Valéria"]. O parêntese diz quem é, e não faz parte do nome."""
+    limpo = re.sub(r"\s*\([^()]*\)", "", str(texto or ""))
+    nomes = []
+    for bloco in limpo.split(";"):
+        for parte in filter(None, (p.strip() for p in bloco.split(","))):
+            if nomes and not nomes[-1].endswith(";") and _TITULO.match(norm(parte)):
+                nomes[-1] += f", {parte}"
+            else:
+                nomes.append(re.sub(r"^e\s+(?=[A-ZÀ-Ý])", "", parte))
+        if nomes:
+            nomes[-1] += ";"
+    return [n.rstrip(";") for n in nomes]
 
 
 def primeiro_nome(texto) -> str:

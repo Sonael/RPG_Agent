@@ -289,15 +289,21 @@ Três decisões que valem registro:
 - **O motor completa o que o Mestre não disse.** Luta aberta sem `set_battlefield`
   ganha um dos 14 campos prontos (`campo.PRONTOS`: taverna, ponte, caverna, nave,
   rua...), escolhido pelo nome do lugar e pela cena; se vieram só os nomes, ele tira
-  os caminhos, os tipos e os objetos da descrição (`campo.completar`). Só na
-  primeira rodada, antes de alguém agir.
-- **O que foi narrado entra no campo.** A mesa em que o grupo estava sentado e que
-  o Mestre esqueceu em `objects` é posta por `campo._da_narracao`: ele lê a resposta
-  que abriu a luta e até três falas anteriores no mesmo lugar (`bastidores.lugar`).
-  Fala de personagem, negação ("não há mesas"), comparação ("como uma estátua") e
-  material ("ponte de pedra") não contam. O que o Mestre pôs nunca sai; os objetos
-  do campo pronto cedem a vaga. No máximo seis, dois por lugar. Combate já em andamento
-  sem zonas segue sem elas e não muda de regra no meio do caminho.
+  os caminhos e os tipos da descrição (`campo.completar`). Só na primeira rodada,
+  antes de alguém agir. Quando o nome do lugar não diz nada, a escolha usa a narração:
+  a resposta que abriu a luta e até três falas anteriores no mesmo lugar
+  (`bastidores.lugar`). Combate já em andamento sem zonas segue sem elas.
+- **O campo tem de caber no lugar.** Numa partida no bosque o Mestre copiou o exemplo
+  das instruções, e a luta abriu numa taverna. As instruções agora mostram só o
+  formato, e `campo.recusa_do_campo` devolve erro quando dois ou mais lugares são
+  cômodos (cozinha, salão, balcão...) e o grupo está ao ar livre, dizendo que lugares
+  caberiam. Se o campo errado já estava lá, `campo.completar` põe o pronto. Lugar que
+  o motor não reconhece vale como o Mestre disse.
+- **Personagem da história sem lado dito: o motor pergunta.** `roll_initiative` recusa
+  uma vez e pede `allies` ou `enemies` (`_sem_lado`), se já há outro inimigo certo na
+  luta. Perguntado e mudo, ele fica com o grupo. Sem outro inimigo é um duelo, e ele é
+  o inimigo. O lado que o motor deduziu numa luta não vale para a seguinte; o que o
+  Mestre disse (`lado_dito`), sim.
 
 #### Dois defeitos que as zonas criaram na tela tática
 

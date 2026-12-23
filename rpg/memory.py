@@ -586,7 +586,8 @@ def lado_no_combate(char: dict) -> str:
          o mercador que o grupo escolta e a rival que veio duelar são
          idênticos, e adivinhar "aliado" transformaria todo duelo numa luta
          sem inimigo. Quem luta ao lado do grupo é declarado: roll_initiative
-         (allies=...) ou set_combat_side.
+         (allies=...) ou set_combat_side. Se há outro inimigo certo na luta,
+         roll_initiative pergunta antes de rolar (tools_dnd._sem_lado).
     """
     if not isinstance(char, dict):
         return "inimigo"

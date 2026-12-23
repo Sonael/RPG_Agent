@@ -4860,6 +4860,10 @@ def set_battlefield(zones: str, description: str = "", links: str = "",
     primeiro lugar e os inimigos no último; quem começa em outro vai em
     positions. Chamar de novo com os mesmos lugares não reposiciona ninguém.
 
+    Os lugares são os da cena que VOCÊ narrou. Os exemplos abaixo mostram só o
+    formato: copiar os nomes deles põe uma taverna no meio da floresta, e o motor
+    recusa.
+
     Args:
         zones:       4 a 6 lugares separados por vírgula, de onde o grupo chega
                      até onde estão os inimigos.
@@ -4883,6 +4887,8 @@ def set_battlefield(zones: str, description: str = "", links: str = "",
         return "No máximo 6 zonas — acima disso a mesa perde o mapa de vista."
     if len({_norm_txt(n) for n in nomes}) != len(nomes):
         return "Há zonas com o mesmo nome. Dê nomes distintos."
+    if _errado := _campo_bt.recusa_do_campo(nomes):
+        return _errado
 
     if not cs.get("is_active"):
         # Descrito antes de rolar: roll_initiative o usa, se vier neste turno.
@@ -5003,7 +5009,7 @@ def set_combat_side(name: str, side: str) -> str:
                 f'lutar ao lado do grupo sem entrar nele, use side="aliado"; para trazer de vez, '
                 f'use recruit_character().')
 
-    char["lado"] = lado
+    char["lado"], char["lado_dito"] = lado, True
     # Status e lado eram a mesma coisa: quem lutava contra o grupo ficava com
     # status "inimigo". Agora o lado é dele; o status volta a ser só o estado
     # (vivo, ferido, morto) de quem não é mais inimigo.
@@ -15700,6 +15706,37 @@ def _marcar_lado_na_entrada(char: dict) -> None:
     char["lado"] = memory.lado_no_combate(char)
 
 
+def _sem_lado(nomes: list[str], outros: list[str]) -> list[str]:
+    """
+    Quem é da história, ninguém disse de que lado luta e entra numa luta que já tem
+    um inimigo certo. Duas companheiras de viagem que a campanha guardava só como
+    personagens atacaram o jogador ao lado dos goblins. Sem outro inimigo não se
+    pergunta: é a rival que veio duelar, e ela é o inimigo.
+    """
+    from rpg import rapida
+    chars = memory.campaign.get("characters") or {}
+    roteiro = {memory.char_key(n) for n in rapida.inimigos_do_roteiro()}
+    duvida, contra = [], False
+    for nome in nomes + outros:
+        ch = chars.get(memory.char_key(nome))
+        if ch and memory.is_party_member(ch):
+            continue
+        status = str((ch or {}).get("status") or "").strip().lower()
+        try:
+            atitude = int((ch or {}).get("atitude") or 0)
+        except (TypeError, ValueError):
+            atitude = 0
+        # O "inimigo" que o motor deduziu numa luta passada não vale para esta.
+        lado = str((ch or {}).get("lado") or "").strip().lower()
+        certo = lado in ("grupo", "aliado") or (lado and (ch or {}).get("lado_dito"))
+        if (nome in outros or not ch or certo or status == "inimigo" or abs(atitude) >= 30
+                or rapida.e_o_vilao(nome) or memory.char_key(nome) in roteiro):
+            contra = contra or memory.lado_no_combate(ch or {}) == "inimigo"
+        else:
+            duvida.append(ch.get("name") or nome)
+    return duvida if contra else []
+
+
 def _combatente_para_a_luta(name: str) -> tuple[dict, bool]:
     """O personagem pronto para lutar: quem não existe ou não tem ficha ganha uma
     que combina com quem ele é (rpg/fichas.py) ou, sem pista nenhuma, a padrão.
@@ -15855,18 +15892,18 @@ def _marcar_surpresos(nomes: list[str], surpresos: str) -> list[str]:
     return escolhidos
 
 
-def roll_initiative(characters_names: str, allies: str = "", surprised: str = "") -> str:
+def roll_initiative(characters_names: str, allies: str = "", surprised: str = "", enemies: str = "") -> str:
     """
     Rola iniciativa para todos os participantes do combate (aliados e inimigos).
     Ordena do maior para o menor resultado e salva no combat_state.
     DEVE ser chamada no INÍCIO de todo combate.
 
-    QUEM LUTA DO LADO DO GRUPO: o grupo do jogador entra sozinho do lado dele.
-    Todo NPC que entrar na luta é tratado como INIMIGO, a não ser que você o
-    cite em `allies` — é assim que o mercador que o grupo escolta, o guarda
-    que socorre ou o companheiro emprestado lutam com vocês em vez de contra.
-    O lado fica gravado; para mudar depois (traição, rendição) use
-    set_combat_side(). A resposta mostra quem entrou de cada lado.
+    DE QUE LADO CADA UM LUTA: o grupo do jogador entra sozinho do lado dele, e os
+    monstros, contra. Todo personagem da história que não é do grupo tem de ser
+    dito: em `allies` se luta COM o grupo (quem viaja junto, o mercador que o
+    grupo escolta, o guarda que socorre), em `enemies` se luta CONTRA. Para mudar
+    depois (traição, rendição) use set_combat_side(). A resposta mostra quem
+    entrou de cada lado.
 
     Para inimigos GENÉRICOS desconhecidos, cria fichas padrão automaticamente
     (HP 12, CA 12). Para CHEFES importantes, chame create_character_sheet()
@@ -15886,6 +15923,8 @@ def roll_initiative(characters_names: str, allies: str = "", surprised: str = ""
                           age, não se move e não reage no primeiro turno. Decida
                           pela Furtividade de quem embosca contra a Percepção
                           passiva de quem é emboscado. O talento Alerta impede.
+        enemies:          Personagens da história que lutam CONTRA o grupo (o vilão,
+                          o rival, o capitão traidor). Monstro genérico não precisa.
     """
     # "Zix, o Rabiscador" é um nome só, e "Zix" é ele: a vírgula o partia em
     # dois inimigos genéricos, e a ficha dele ficava fora da luta.
@@ -15905,6 +15944,27 @@ def roll_initiative(characters_names: str, allies: str = "", surprised: str = ""
             aliado["lado"] = "aliado"
             if (aliado.get("status") or "").lower() == "inimigo":
                 aliado["status"] = "vivo"
+    for nome in map(_fichas.nome_de_quem_luta, _fichas.lista_de_nomes(enemies)):
+        contra = memory.campaign["characters"].get(memory.char_key(nome))
+        if contra and not memory.is_party_member(contra):
+            contra["lado"], contra["lado_dito"] = "inimigo", True
+
+    # Na dúvida, o Mestre diz. Perguntado e mudo, o personagem da história fica com
+    # o grupo: a companheira que ataca o jogador estraga mais do que o contrário.
+    _em_luta = memory.campaign.get("combat_state") or {}
+    _na_ordem = list(_em_luta.get("initiative_order") or []) if _em_luta.get("is_active") else []
+    _ja = {memory.char_key(n) for n in _na_ordem}
+    duvida = _sem_lado([n for n in names if memory.char_key(n) not in _ja], _na_ordem)
+    if duvida:
+        quem = ", ".join(duvida)
+        if memory.campaign.get("_lado_perguntado") != [memory.turno_atual(), sorted(duvida)]:
+            memory.campaign["_lado_perguntado"] = [memory.turno_atual(), sorted(duvida)]
+            return (f"Erro: a iniciativa NÃO foi rolada. De que lado luta(m): {quem}? Chame roll_initiative de novo com os "
+                    f"mesmos nomes e diga: allies=\"{quem}\" para quem luta COM o grupo (quem viaja junto, quem o grupo "
+                    f"protege) ou enemies=\"...\" para quem luta CONTRA.")
+        for nome in duvida:
+            memory.campaign["characters"][memory.char_key(nome)]["lado"] = "aliado"
+    memory.campaign.pop("_lado_perguntado", None)
 
     # Luta já rolando: rolar de novo zerava a ordem, a rodada e o log no meio
     # do combate. Numa campanha o mestre chamou roll_initiative três vezes

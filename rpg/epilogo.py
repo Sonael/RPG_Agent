@@ -556,8 +556,9 @@ def aplicar(campos: dict[str, list[str]], narracao: str) -> dict:
     # "construtos de pergaminho; bestas de papel — guardam o salão" são dois: a
     # linha inteira virava um personagem só, com esse nome.
     from rpg import fichas as _fichas
-    gente = [(n.strip(), desc) for nomes, desc in map(_partes, campos.get("gente", [])[:TETO["gente"]])
-             for n in nomes.split(";") if n.strip()]
+    # Com vírgula também: "Goblin 1, Goblin 2" virou um terceiro goblin na luta.
+    gente = [(n, desc) for nomes, desc in map(_partes, campos.get("gente", [])[:TETO["gente"]])
+             for n in _fichas.separar_gente(nomes)]
     tipos = {_fichas.chave_do_tipo(c.get("name", "")) for c in (memory.campaign.get("characters") or {}).values()}
     for nome, desc in gente:
         if _fichas.chave_do_tipo(nome) in tipos and not _ja_existe("characters", nome):
