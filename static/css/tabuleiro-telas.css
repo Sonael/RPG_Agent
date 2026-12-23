@@ -675,7 +675,7 @@ body.game-page :where(.cbt-fichas) .cbt-card.cbt-em-cima .cbt-balao { bottom: au
 body.game-page :where(.cbt-fichas) .cbt-bar-row { font-size: 13px; }
 body.game-page :where(.cbt-fichas) .cbt-bar { height: 9px; border-radius: 5px; background: var(--tb-linha); }
 body.game-page :where(.cbt-fichas) .cbt-detalhes { font-size: 13px; }
-:where(.cbt-fichas) .cbt-faixa { display: block; position: absolute; left: 50%; bottom: 9px; translate: -50% 0; z-index: 2; max-width: 72%; box-sizing: border-box; padding: 4px 18px; border-radius: 16px; background: var(--tb-aro); color: #fff; font-size: 14.5px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+:where(.cbt-fichas) .cbt-faixa { display: block; position: absolute; left: 50%; bottom: -16px; translate: -50% 0; z-index: 2; max-width: 72%; box-sizing: border-box; padding: 4px 18px; border-radius: 16px; background: var(--tb-aro); color: #fff; font-size: 14.5px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 :where(.cbt-fichas) .cbt-faixa:empty { display: none; }
 
 /* ── O mapa: cenário e lugares ───────────────────────────────── */
@@ -720,6 +720,7 @@ body.game-page .cbt-zona.cbt-zona-fechada { border: 3px dashed #a8322c; backgrou
   .cbt-log-title:has(.cbt-troca) { display: flex; align-items: center; }
 }
 @media (max-width: 1000px) {
+  .cbt-fim { display: contents; }
   .cbt-troca { display: none; }
   :where(.cbt-mapa) .cbt-campo { flex: none; height: max(326px, calc(var(--app-height, 100vh) * .46)); margin: 6px 11px 13px; border-width: 2px; border-radius: 18px; box-shadow: 0 0 0 2px var(--tb-ouro), 0 0 0 4px var(--tb-aro); }
   .cbt-cenario { border-radius: 15px; }
@@ -806,7 +807,20 @@ body.game-page .cbt-em-pe .cbt-cond { font-size: 10.5px; line-height: 14px; padd
   .cbt-acao:disabled .cbt-acao-ic { opacity: .5; }
   body.game-page .cbt-btn-grid .cbt-btn:not(.cbt-acao) { flex: 1 1 calc(33.3% - 12px); min-height: 46px; border-radius: 14px; text-align: center; border-width: 2px; border-color: var(--tb-naval); }
   body.game-page .cbt-btn-grid .cbt-primary { font-family: var(--tb-titulo); font-size: 15.5px; }
-  body.game-page .cbt-reacoes { flex: 1 1 100%; margin: 0; padding: 0; border: 0; max-height: 30px; overflow-y: auto; scrollbar-width: none; }
+  /* As reações dividem a linha com o "Encerrar Turno": numa linha só delas, a
+     caixa não tinha altura e elas saíam por baixo da tela. */
+  body.game-page .cbt-reacoes { margin: 0; padding: 0; border: 0; }
+  .cbt-fim { flex: 1 1 100%; display: flex; gap: 12px; min-width: 0; min-height: 46px; }
+  body.game-page .cbt-fim > .cbt-reacoes { flex: 6 1 0; min-width: 0; flex-wrap: nowrap; align-items: stretch; gap: 8px; }
+  body.game-page .cbt-btn-grid .cbt-fim > .cbt-primary { order: 1; flex: 0 0 clamp(150px, 34%, 260px); padding-inline: 8px; font-size: 14.5px; white-space: nowrap; }
+  .cbt-fim .cbt-reacoes-titulo { align-self: center; flex: none; margin: 0; }
+  body.game-page .cbt-fim .cbt-reacao-chip { flex: 1 1 0; min-width: 0; max-width: 260px; flex-direction: column; align-items: stretch; justify-content: center; gap: 0; min-height: 44px; padding: 2px 12px; border-width: 2px; line-height: 1.25; text-align: left; }
+  .cbt-fim .cbt-reacao-chip > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cbt-fim .cbt-reacao-chip > small { font-size: 12px; line-height: 14px; }
+  /* Com três ou mais, o nome quebra em duas linhas em vez de ser cortado. */
+  .cbt-fim .cbt-reacoes:has(> :nth-child(4)) > .cbt-reacoes-titulo { display: none; }
+  .cbt-fim .cbt-reacoes:has(> :nth-child(4)) > .cbt-reacao-chip > span { white-space: normal; font-size: 12.5px; line-height: 14px; }
+  body.game-page .cbt-fim .cbt-reacoes:has(> :nth-child(4)) > .cbt-reacao-chip { padding-inline: 8px; }
 
   body.game-page .cbt-log-panel { grid-column: 3; display: flex; flex-direction: column; padding: 15px 18px 12px; }
   body.game-page .cbt-log-title { margin: 0 0 7px; padding: 0; border: 0; }
@@ -831,6 +845,13 @@ body.game-page .cbt-em-pe .cbt-cond { font-size: 10.5px; line-height: 14px; padd
   body.game-page .cbt-acao { grid-template-columns: 34px minmax(0, 1fr); flex-basis: calc(33% - 12px); min-height: 52px; padding: 4px 9px; column-gap: 8px; }
   .cbt-acao-ic { width: 34px; height: 34px; }
   .cbt-acao-txt { font-size: 13.5px; }
+  .cbt-fim .cbt-reacoes-titulo { display: none; }
+  .cbt-fim .cbt-reacoes:not(:has(> :nth-child(4))) small::before { content: 'reação '; }
+  body.game-page .cbt-fim > .cbt-reacoes { gap: 6px; }
+  .cbt-vezbox { padding-inline: 14px; column-gap: 10px; }
+  body.game-page .cbt-action-title { font-size: 15px; }
+  body.game-page .cbt-economy { gap: 2px 8px; font-size: 13px; }
+  .cbt-vezbox .cbt-slot { flex-basis: calc(50% - 4px); min-width: 0; white-space: nowrap; }
 }
 @media (min-width: 1001px) and (max-height: 760px) {
   body.game-page .cbt-initiative { min-height: 46px; margin: 2px 0 8px; }
@@ -840,7 +861,8 @@ body.game-page .cbt-em-pe .cbt-cond { font-size: 10.5px; line-height: 14px; padd
   body.game-page .cbt-picker { height: 178px; }
   .cbt-vezbox { padding-block: 8px; row-gap: 3px; }
   .cbt-quem .ms-rosto { --tam: 44px; }
-  body.game-page .cbt-acao { min-height: 52px; }
+  body.game-page .cbt-acao { min-height: 50px; }
+  body.game-page .cbt-btn-grid { row-gap: 8px; }
 }
 @media (max-width: 1000px) {
   body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-battlefield { background: none; }

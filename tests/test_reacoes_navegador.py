@@ -109,3 +109,16 @@ def test_recurso_tambem_pergunta(pagina):
     pg.click(".cbt-reacao-chip:has-text('Indomável')")
     pg.wait_for_selector(".cbt-reacao-chip.pergunta:has-text('Indomável')", timeout=5000)
     assert _estado_no_motor(pg)["indomavel"] == "perguntar"
+
+
+@pytest.mark.parametrize("largura, altura", [(1494, 742), (1440, 900), (1024, 700)])
+def test_as_reacoes_cabem_na_tela(pagina, largura, altura):
+    """Em janela baixa elas saíam por baixo da mesa, e mal se viam."""
+    pg, erros = pagina
+    pg.set_viewport_size({"width": largura, "height": altura})
+    caixas = pg.evaluate("""() => { const r = s => document.querySelector(s).getBoundingClientRect();
+      return ['.cbt-lower', '.cbt-reacoes', '.cbt-primary'].map(s => { const b = r(s); return [b.left, b.top, b.right, b.bottom]; }); }""")
+    baixo, reacoes, encerrar = caixas
+    assert reacoes[3] <= baixo[3] + 1 and encerrar[3] <= baixo[3] + 1, caixas
+    assert reacoes[2] <= encerrar[0], "as reações e o Encerrar Turno se sobrepõem"
+    assert not erros, erros[:3]

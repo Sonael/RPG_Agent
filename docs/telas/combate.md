@@ -333,3 +333,10 @@ reconhecidas pelo prefixo (`_tipo_de_mensagem_interna`), e as rotas que
 entregam o histórico passam por `_historico_para_a_tela`. Ao reabrir,
 `renderHistory` não desenha fechamento de tela nem pedido de comando, e a
 rolagem volta como uma linha curta ("Sua rolagem: 1d20: rolei 14, total 14").
+
+## As reações
+
+No computador, as reações dividem a última linha da caixa de ações com o "Encerrar
+Turno" (`.cbt-fim`, em `combat.js`): numa linha só delas, em janela baixa, saíam por
+baixo da tela. Com três ou mais, o nome quebra em duas linhas. No celular a linha
+continua abaixo do botão, porque a folha rola.

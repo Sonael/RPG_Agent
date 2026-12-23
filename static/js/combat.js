@@ -830,9 +830,9 @@
     // quebrava em duas linhas.
     const sobra = botoes.length % 4;
     const vao = sobra === 0 ? 4 : (4 - sobra >= 2 ? 4 - sobra : 4);
-    btnEl.innerHTML = botoes.join('')
-      + `<button class="cbt-btn cbt-primary" style="--cbt-span:${vao}" ${dis} onclick="window.Combat._act({action:'end_turn',actor:'${actorEsc}'})">Encerrar Turno</button>`
-      + linhaDeReacoes(cur);
+    const encerrar = `<button class="cbt-btn cbt-primary" style="--cbt-span:${vao}" ${dis} onclick="window.Combat._act({action:'end_turn',actor:'${actorEsc}'})">Encerrar Turno</button>`;
+    const reacoes = linhaDeReacoes(cur);
+    btnEl.innerHTML = botoes.join('') + (reacoes ? `<div class="cbt-fim">${encerrar}${reacoes}</div>` : encerrar);
     acompanharAlturaDaBarra();
   }
 
@@ -856,9 +856,9 @@
           const m = modoDe(r);
           const classe = m === 'auto' ? 'ligada' : (m === 'perguntar' ? 'pergunta' : 'desligada');
           return `<button type="button" class="cbt-reacao-chip ${classe}" `
-            + `aria-pressed="${m !== 'desligada' ? 'true' : 'false'}" ${_busy ? 'disabled' : ''} `
+            + `aria-pressed="${m !== 'desligada' ? 'true' : 'false'}" ${_busy ? 'disabled' : ''} title="${esc(r.nome)}: ${MODO_DA_REACAO[m]}" `
             + `onclick="window.Combat._reacao('${jsNome(cur.name)}','${jsNome(r.chave)}','${proximoModo(r)}')">`
-            + `${esc(r.nome)}<small>${MODO_DA_REACAO[m]}</small></button>`;
+            + `<span>${esc(r.nome)}</span><small>${MODO_DA_REACAO[m]}</small></button>`;
         }).join('')
       + `</div>`;
   }
