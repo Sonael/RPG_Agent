@@ -42,6 +42,9 @@ const Anim = (() => {
     const tem = (n) => quadros.some(k => k[n] !== undefined);
     const feitas = [];
     if (tem('transform')) feitas.push(el.animate(parte(['transform']), { ...op, composite: 'add' }));
+    // Soltos, somam-se ao que o CSS já dá (a ficha centrada no lugar dela).
+    const soltas = ['translate', 'rotate', 'scale'].filter(tem);
+    if (soltas.length) feitas.push(el.animate(parte(soltas), { ...op, composite: 'add' }));
     const resto = ['opacity', 'filter', 'clipPath'].filter(tem);
     if (resto.length) feitas.push(el.animate(parte(resto), op));
     feitas.forEach(a => vigiar(a, -1, (op.delay || 0) + op.duration + 600));
@@ -675,10 +678,90 @@ const Anim = (() => {
   }
 
   // O carimbo de "feito" na casa de um passo.
-  function carimbou(el) {
+  function carimbou(el, atraso = 0) {
     if (!el || !ligadas()) return;
-    mover(el, [{ scale: 2.3, rotate: '-22deg', opacity: .2 }, { scale: .88, rotate: '3deg', opacity: 1, offset: .62 }, { scale: 1, rotate: '0deg', opacity: 1 }], { duration: 360 });
-    setTimeout(() => { if (!ligadas() || !aVista(el)) return; const c = centro(el); explodir(c.x, c.y, { n: 14, forca: 240, tam: 8 }); }, 220);
+    mover(el, [{ scale: 2.3, rotate: '-22deg', opacity: .2 }, { scale: .88, rotate: '3deg', opacity: 1, offset: .62 }, { scale: 1, rotate: '0deg', opacity: 1 }], { duration: 360, delay: atraso });
+    setTimeout(() => { if (!ligadas() || !aVista(el)) return; const c = centro(el); explodir(c.x, c.y, { n: 14, forca: 240, tam: 8 }); }, 220 + atraso);
+  }
+
+  // Uma lista (ou um painel) que trocou de conteúdo: entra curta, do lado de
+  // onde veio (-1 esquerda, 1 direita, 0 de baixo).
+  function trazer(raiz, seletor, lado = 0) {
+    if (!raiz || !ligadas()) return;
+    const pecas = (seletor ? [...raiz.querySelectorAll(seletor)] : [raiz]).filter(aVista).slice(0, 18);
+    pecas.forEach((el, i) => mover(el, [{ opacity: 0, translate: lado ? `${lado * 36}px 0` : '0 16px' }, { opacity: 1, translate: '0 0' }], { duration: 250, delay: i * 24 }));
+  }
+
+  // Trocar de aba ou de filtro e escolher na lista: [o que se toca, o que se
+  // redesenha, as peças dele]. Nas abas, o lado é o da aba tocada; tocar na que
+  // já está aberta não anima. As telas não precisam avisar. O cartão que guarda
+  // o painel aberto fica parado (o da missão, o do item): movê-lo levaria o
+  // painel para dentro da lista.
+  const TROCAS = [
+    ['#shop-overlay :is(.shp-aba, .shp-filtro, .shp-quem)', '#shp-lista', '.shp-item', true],
+    ['#shp-lista .shp-item', '#shp-painel', ':scope > *'],
+    ['#msn-abas .msn-aba', '#msn-lista', '.msn-frente', true],
+    ['#msn-lista .msn-frente', '#msn-lista', '.msn-sel .msn-dentro'],
+    ['#rel-abas .elc-filtro', '#rel-lista', '.lcl-item', true],
+    ['#mnd-abas .elc-filtro', '#mnd-lista', '.lcl-item', true],
+    ['#elc-filtros .elc-filtro', '#elc-lista', '.elc-cartao', true],
+    ['#grm-filtros .grm-filtro', '#grm-lista', '.grm-magia', true],
+    ['#map-modo-lista', '#map-arvore', '.map-linha', true],
+    ['#map-modo-desenho', '#map-mesa', '.map-peca', true],
+    ['#map-mesa .map-peca', '#map-painel', ':scope > *'],
+    ['#inv-bolsas .inv-quem-sel', '#inv-itens', '.inv-item:not(.inv-item-on), .inv-item-on > .inv-item-frente', true],
+  ];
+  const LIGADA = '[aria-selected="true"], [aria-pressed="true"], .shp-aba-on, .shp-quem-on, .grm-filtro-on';
+  let _olhoDaTroca = null;
+  function vigiarTrocas() {
+    // Antes do clique: depois dele a aba tocada já é a ligada, e a velha sumiu.
+    document.addEventListener('click', (ev) => {
+      if (_olhoDaTroca) { _olhoDaTroca.disconnect(); _olhoDaTroca = null; }
+      if (!ligadas() || !ev.target.closest) return;
+      for (const [quem, onde, pecas, abas] of TROCAS) {
+        const tocado = ev.target.closest(quem);
+        if (!tocado) continue;
+        const raiz = document.querySelector(onde);
+        if (!raiz) return;
+        const irmas = [...tocado.parentElement.children], ligada = irmas.findIndex(b => b.matches(LIGADA));
+        const lado = abas ? Math.sign(irmas.indexOf(tocado) - ligada) : 0;
+        if (abas && !lado) return;
+        // A lista muda na hora ou quando o servidor responde; "carregando" não conta.
+        const olho = _olhoDaTroca = new MutationObserver(() => { if (!raiz.querySelector(pecas)) return; olho.disconnect(); if (_olhoDaTroca === olho) _olhoDaTroca = null; trazer(raiz, pecas, abas ? lado : 0); });
+        olho.observe(raiz, { childList: true });
+        setTimeout(() => olho.disconnect(), 2500);
+        return;
+      }
+    }, true);
+  }
+
+  // ── A missão rápida ────────────────────────────────────────────────────
+  // O fim: a faixa é carimbada; na derrota, a peça tomba e chove cinza.
+  function missaoAcabou(corpo, desfecho) {
+    if (!corpo || !ligadas()) return;
+    const peca = corpo.querySelector('.mr-centro > .peca'), faixa = corpo.querySelector('.mr-faixa');
+    if (desfecho === 'derrota') {
+      mover(peca, [{ transform: 'none' }, { transform: 'rotate(-9deg)', offset: .22 }, { transform: 'translateY(12px) rotate(19deg)', offset: .55 }, { transform: 'translateY(4px) rotate(11deg)', offset: .75 }, { transform: 'none' }], { duration: 1300, easing: 'ease-in-out' });
+      mover(faixa, [{ opacity: 0, translate: '0 -46px', rotate: '-7deg' }, { opacity: 1, translate: '0 6px', rotate: '4deg', offset: .6 }, { opacity: 1, translate: '0 0', rotate: '0deg' }], { duration: 760, delay: 420 });
+      if (aVista(peca)) setTimeout(() => { if (ligadas() && aVista(peca)) { const c = centro(peca); poeira(c.x, c.y + c.a * .4, c.l, 18); } }, 700);
+      chover({ n: 60, formas: ['ponto', 'caco'], cores: ['#8d8f99', '#5b5d68', '#c9cbd3'], tam: 7, lento: true, g: 12, vida: 5, vento: 30 });
+      corpo.querySelectorAll('.mr-trilha .mal').forEach((c, i) => mover(c, [0, -5, 5, -3, 0].map(v => ({ transform: `translateX(${v}px)` })), { duration: 360, delay: 900 + i * 120, easing: 'linear' }));
+      return;
+    }
+    // A tela ainda está chegando (o gesto dela leva meio segundo): espera pousar.
+    const quadro = corpo.closest('#rapida-fim-overlay')?.firstElementChild, em = quadro && quadro.getAnimations().length ? 520 : 0;
+    carimbou(faixa, em);
+    setTimeout(() => { if (ligadas() && aVista(peca)) { const c = centro(peca); raios(c.x, c.y, c.l * .95, 'rgba(255,214,110,.8)', desfecho === 'custo' ? 1100 : 2000); } }, em + 160);
+    mover(peca, [{ transform: 'none' }, { transform: 'translateY(-22px) scale(1.05)', offset: .4 }, { transform: 'none' }], { duration: 620, delay: em + 160 });
+    if (desfecho !== 'custo') chover({ n: 90 });
+  }
+  // Os segredos que ficaram: cada um vira, como uma ficha de costas.
+  function revelou(linhas) {
+    if (!ligadas()) return;
+    [...linhas].forEach((li, i) => {
+      mover(li, [{ opacity: 0, transform: 'perspective(700px) rotateX(-95deg)' }, { opacity: 1, transform: 'perspective(700px) rotateX(14deg)', offset: .65 }, { opacity: 1, transform: 'perspective(700px)' }], { duration: 480, delay: i * 170 });
+      setTimeout(() => { const s = li.querySelector('.mr-sinal'); if (ligadas() && aVista(s)) { const c = centro(s); onda(c.x, c.y, 34, '#8a70b8'); explodir(c.x, c.y, { n: 10, forca: 150, formas: ['estrela'], cores: ['#b58ae0', '#e6d9ff', '#ffd66e'], tam: 9 }); } }, 260 + i * 170);
+    });
   }
 
   // O dado do Oráculo rola para dentro da mesa quando ela se abre.
@@ -830,6 +913,17 @@ const Anim = (() => {
   }
   // Senha errada: o painel nega com a cabeça. Entrou: as peças comemoram.
   function negado() { tremer(q('auth-painel'), 12, 460); }
+  // Entrar ou criar conta: os campos chegam do lado da aba tocada.
+  function trocouDeAba(lado) { trazer(q('auth-form'), ':scope > *', lado); }
+  // O recado do e-mail: a carta chega voando, a ampulheta vira, o certo é carimbado.
+  function recadoDoEmail(desenho) {
+    const aviso = document.querySelector('#auth-painel .tb-aviso-auth'), svg = aviso && aviso.querySelector('svg');
+    if (!aviso || !ligadas()) return;
+    trazer(aviso, ':scope > :not(svg)');
+    if (desenho === 'certo') { carimbou(svg); return; }
+    mover(svg, desenho === 'carta' ? [{ opacity: 0, transform: 'translate(-220px,-90px) rotate(-28deg) scale(.6)' }, { opacity: 1, transform: 'translate(10px,4px) rotate(5deg) scale(1.08)', offset: .7 }, { opacity: 1, transform: 'none' }]
+      : [{ transform: 'rotate(-180deg)' }, { transform: 'rotate(12deg)', offset: .75 }, { transform: 'none' }], { duration: 640 });
+  }
   function entrou() {
     if (!ligadas()) return Promise.resolve();
     document.querySelectorAll('#mundo .peca-cai').forEach((p, i) => mover(p, [{ transform: 'none' }, { transform: 'translateY(-26px)', offset: .4 }, { transform: 'none' }], { duration: 360, delay: i * 28, easing: 'ease-out' }));
@@ -1067,8 +1161,11 @@ const Anim = (() => {
       attack_hit: golpe, attack_crit: golpe, attack_miss: golpe, attack_fumble: golpe,
       ability: magia, item_attack: magia, item_buff: reforco, temp_hp: reforco, defend: defesa, cover: defesa, stabilize: reforco,
       death_save: marcaDoAutor, condition: marca, burning: queima, legendary: marcaDoAutor, reaction: marcaDoAutor, surrender: marcaDoAutor, flee: foge,
+      combat_join: chega, concentration_break: perdeAConcentracao, legendary_resistance: resiste, condition_end: passouACondicao,
+      wake: acorda, stand: levanta, recharge: recarrega, mount: monta, dismount: monta, pass: passaAVez, ready_lost: seDesfaz,
+      area_dano: fere, item_heal: magia,
     };
-    const lista = (eventos || []).filter(e => CENA[e.type] && (P(e.actor) || P(e.target))).slice(-7);
+    const lista = (eventos || []).filter(e => CENA[e.type] && (P(e.actor) || P(e.target) || (e.names || []).some(P))).slice(-7);
     const passo = lista.length > 3 ? 430 : 620;
     for (const e of lista) {
       // A mesma magia em vários alvos é uma explosão só.
@@ -1235,6 +1332,122 @@ const Anim = (() => {
     function queima(e, em) {
       const B = P(e.target);
       if (B) depois(em, () => { const b = centro(B); for (let i = 0; i < 4; i++) explodir(b.x, b.y + b.r * .6, { n: 9, forca: 170, g: -260, abre: 1.6, formas: ['brasa'], cores: ['#ffb054', '#ff6a2a', '#ffe08a'], tam: 12, atraso: i * 90, encolhe: true, raio: 0 }); });
+      return 160;
+    }
+    // Reforço no meio da luta: cada um cai na mesa, um depois do outro.
+    function chega(e, em) {
+      (e.names || []).forEach((nome, i) => {
+        const el = P(nome);
+        if (!el) return;
+        const k = em + i * 130;
+        mover(el, [{ opacity: 0, transform: 'translateY(-150px) scale(1.25)' }, { opacity: 1, transform: 'translateY(5px) scale(.96)', offset: .6, easing: 'ease-out' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: k, easing: 'ease-in' });
+        depois(k + 310, () => { const p = centro(el); poeira(p.x, p.y + p.r, p.l * 1.3, 14); onda(p.x, p.y, p.r * 1.9, '#e2b04c'); });
+      });
+      return undefined;
+    }
+    // O anel da magia que ele sustentava racha e cai em cacos.
+    function perdeAConcentracao(e, em) {
+      const A = P(e.actor);
+      if (!A) return undefined;
+      depois(em, () => {
+        const a = centro(A), R = a.r * 1.5;
+        traco(520, (c, k) => {
+          c.translate(a.x, a.y); c.strokeStyle = '#8a70b8'; c.lineWidth = 5 * (1 - k * .6); c.globalAlpha = 1 - k;
+          for (let i = 0; i < 7; i++) { const g = i * .898 + k * .5, s = R * (1 + k * .45); c.beginPath(); c.arc(0, 0, s, g, g + .898 * (1 - .25 - k * .5)); c.stroke(); }
+        });
+        explodir(a.x, a.y, { n: 18, forca: 210, raio: R, g: 420, formas: ['caco'], cores: ['#b58ae0', '#6f58a8', '#e6d9ff'], tam: 9 });
+        palavra(a.x, a.y - a.r, 'Perdeu a concentração', 'errou miudo');
+      });
+      return undefined;
+    }
+    // Resistência lendária: o efeito bate no escudo dourado e se desfaz.
+    function resiste(e, em) {
+      const A = P(e.actor);
+      if (!A) return undefined;
+      mover(A, [{ transform: 'none' }, { transform: 'scale(1.16)', offset: .3 }, { transform: 'none' }], { duration: 460, delay: em });
+      depois(em, () => {
+        const a = centro(A);
+        [1.35, 1.75].forEach((v, i) => onda(a.x, a.y, a.r * v * 1.2, '#ffd66e', { de: .8, dur: 620, grosso: 10 - i * 4, atraso: i * 110 }));
+        explodir(a.x, a.y, { n: 20, forca: 260, raio: a.r * 1.3, g: 60, formas: ['estrela', 'risco'], cores: ['#ffd66e', '#fff3cf', '#c9a64a'], tam: 10 });
+        palavra(a.x, a.y - a.r, 'Resistiu!', 'ouro');
+      });
+      return undefined;
+    }
+    // A condição acabou: o anel dela se abre e sobe, leve.
+    function passouACondicao(e, em) {
+      const B = P(e.target);
+      if (!B) return undefined;
+      depois(em, () => {
+        const b = centro(B);
+        traco(700, (c, k) => { c.translate(b.x, b.y - k * b.r * 1.1); c.globalAlpha = (1 - k) * .9; c.strokeStyle = '#a894d0'; c.lineWidth = 5 * (1 - k); c.beginPath(); c.ellipse(0, 0, b.r * (1.3 + k * .4), b.r * (1.3 - k * .8), 0, 0, 7); c.stroke(); });
+        explodir(b.x, b.y, { n: 9, forca: 70, raio: b.r, g: -110, formas: ['ponto'], cores: ['#e6d9ff', '#ffffff'], tam: 7 });
+        if (e.condicao) palavra(b.x, b.y - b.r, `${e.condicao} passou`, 'cura miudo');
+      });
+      return undefined;
+    }
+    function acorda(e, em) {
+      const A = P(e.actor), B = P(e.target);
+      if (A && B && A !== B) { const a = centro(A), b = centro(B), d = Math.hypot(b.x - a.x, b.y - a.y) || 1; mover(A, [{ transform: 'none' }, { transform: `translate(${(b.x - a.x) / d * 22}px,${(b.y - a.y) / d * 22}px)`, offset: .4 }, { transform: 'none' }], { duration: 380, delay: em }); }
+      if (B) {
+        mover(B, [0, -9, 9, -6, 5, 0].map(v => ({ transform: `translateX(${v}px) rotate(${v}deg)` })), { duration: 420, delay: em + 140, easing: 'linear' });
+        depois(em + 300, () => { const b = centro(B); onda(b.x, b.y, b.r * 1.7, '#ffe08a'); palavra(b.x, b.y - b.r, 'Acordou!', 'ouro miudo'); });
+      }
+      return undefined;
+    }
+    // Estava caído: a ficha se ergue da mesa. Na linha do celular, só um pulo.
+    function levanta(e, em) {
+      const A = P(e.actor);
+      if (!A) return undefined;
+      const deitada = A.classList.contains('cbt-ficha') ? 'translateY(8px) rotate(78deg) scale(.94)' : 'translateY(8px) rotate(1.6deg)';
+      mover(A, [{ transform: deitada }, { transform: 'translateY(-12px) rotate(-9deg) scale(1.06)', offset: .6 }, { transform: 'none' }], { duration: 560, delay: em, fill: 'none' });
+      depois(em + 60, () => { const a = centro(A); poeira(a.x, a.y + a.r, a.l * 1.2, 12); });
+      return undefined;
+    }
+    // O sopro voltou: a força se junta em volta dele.
+    function recarrega(e, em) {
+      const A = P(e.actor);
+      if (!A) return undefined;
+      const el = elementoDe(e);
+      mover(A, [{ transform: 'none' }, { transform: 'scale(.93)', offset: .55 }, { transform: 'scale(1.14)', offset: .75 }, { transform: 'none' }], { duration: 720, delay: em });
+      depois(em, () => {
+        const a = centro(A);
+        for (let i = 0; i < 18; i++) { const g = i * .349, r = a.r * sorte(2, 2.8); soltar({ x: a.x + Math.cos(g) * r, y: a.y + Math.sin(g) * r, vx: -Math.cos(g) * r * 2, vy: -Math.sin(g) * r * 2, g: 0, arr: 0, vida: .48, tam: 11, forma: el.forma, cor: umDe(el.cores), encolhe: true }); }
+        abrirTela();
+      });
+      depois(em + 500, () => { const a = centro(A); clarao(a.x, a.y, a.r * 2.2, el.luz, 420); onda(a.x, a.y, a.r * 2, el.cores[0]); palavra(a.x, a.y - a.r, 'Recarregou', 'errou'); });
+      return undefined;
+    }
+    function monta(e, em) {
+      const A = P(e.actor), B = P(e.target), sobe = e.type === 'mount';
+      if (A) mover(A, [{ transform: 'none' }, { transform: `translateY(${sobe ? -46 : -26}px) rotate(${sobe ? -7 : 7}deg)`, offset: .45 }, { transform: 'translateY(4px)', offset: .82 }, { transform: 'none' }], { duration: 560, delay: em });
+      if (B && B !== A) mover(B, [{ transform: 'none' }, { transform: 'scale(1.08, .9)', offset: .3 }, { transform: 'none' }], { duration: 320, delay: em + 430 });
+      if (A) depois(em + 440, () => { const a = centro(A); poeira(a.x, a.y + a.r, a.l * 1.3, 12); });
+      return undefined;
+    }
+    function passaAVez(e, em) {
+      const A = P(e.actor);
+      if (!A) return undefined;
+      mover(A, [{ transform: 'none' }, { transform: 'rotate(-6deg)', offset: .3 }, { transform: 'rotate(5deg)', offset: .65 }, { transform: 'none' }], { duration: 620, delay: em, easing: 'ease-in-out' });
+      depois(em, () => { const a = centro(A); palavra(a.x, a.y - a.r, 'Não age', 'errou miudo'); });
+      return undefined;
+    }
+    // A magia preparada não saiu: vira fumaça.
+    function seDesfaz(e, em) {
+      const A = P(e.actor);
+      if (!A) return undefined;
+      depois(em, () => {
+        const a = centro(A);
+        explodir(a.x, a.y - a.r * .6, { n: 14, forca: 90, g: -90, vento: 40, formas: ['nevoa'], cores: ['#8a70b8', '#a9adba'], tam: 20, vida: 1.1 });
+        palavra(a.x, a.y - a.r, 'A magia se perdeu', 'errou miudo');
+      });
+      return undefined;
+    }
+    // O dano da área ou do efeito que continua, na cor dele.
+    function fere(e, em) {
+      const B = P(e.target);
+      if (!B) return 0;
+      const el = elementoDe(e);
+      depois(em, () => { const b = centro(B); clarao(b.x, b.y, b.r * 1.9, el.luz, 380); explodir(b.x, b.y, { n: 16, forca: 220, g: 120, formas: [el.forma, 'ponto'], cores: el.cores, tam: 11, vida: .75, encolhe: true }); tremer(B, 7, 300); });
       return 160;
     }
     function foge(e, em) {
@@ -1426,9 +1639,24 @@ const Anim = (() => {
     setTimeout(() => { if (ligadas()) { explodir(b.x, b.y, { n: 16, forca: 260, formas: ['moeda', 'estrela'], cores: ['#ffd66e', '#c9a64a'] }); mover(comprou ? balcao : bolsa, [{ transform: 'none' }, { transform: 'scale(1.09)', offset: .35 }, { transform: 'none' }], { duration: 360 }); } }, 560);
   }
 
+  // Pechinchar: o lojista cede, balança a cabeça, ou se ofende. `pct` é o do motor.
+  function pechinchou(pct) {
+    const alvo = q('shp-pechinchar');
+    if (!ligadas() || !aVista(alvo)) return;
+    const c = centro(alvo);
+    if (pct < 0) {
+      mover(alvo, [{ transform: 'none' }, { transform: 'translateY(7px) rotate(4deg)', offset: .3 }, { transform: 'translateY(-3px)', offset: .6 }, { transform: 'none' }], { duration: 520 });
+      explodir(c.x, c.y, { n: 18, forca: 260, formas: ['moeda', 'estrela'], cores: ['#ffd66e', '#c9a64a'] });
+      palavra(c.x, c.y - c.a / 2, `${Math.abs(pct)}% a menos`, 'ouro miudo');
+    } else {
+      tremer(alvo, pct > 0 ? 11 : 6, 420);
+      palavra(c.x, c.y - c.a / 2, pct > 0 ? 'Ofendeu-se' : 'Não cedeu', pct > 0 ? 'dano miudo' : 'errou miudo');
+    }
+  }
+
   // A mochila: o item salta da lista para o corpo. `foto` é tirada antes.
   function fotoDoItem(raiz, seletor, nome, atributo) {
-    const el = achar(raiz, seletor, nome, atributo), ic = el && (el.querySelector('.inv-item-icone, .shp-item-icone') || el);
+    const el = achar(raiz, seletor, nome, atributo), ic = el && (el.querySelector('.inv-item-icone, .shp-item-icone, .inv-slot-disco') || el);
     return aVista(ic) ? { ...centro(ic), html: (ic.querySelector('svg') || { outerHTML: '' }).outerHTML } : null;
   }
   function vestiu(foto, nome) {
@@ -1439,6 +1667,36 @@ const Anim = (() => {
     const b = centro(disco);
     mover(disco, [{ opacity: 0 }, { opacity: 0, offset: .9 }, { opacity: 1 }], { duration: 500, easing: 'linear' });
     voar(foto, b, `<span class="fx-item">${foto.html}</span>`, () => { onda(b.x, b.y, b.r * 2, '#c9a64a'); explodir(b.x, b.y, { n: 14, forca: 230, formas: ['risco', 'ponto'], cores: ['#ffffff', '#ffd66e'], vida: .6 }); mover(disco, [{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 320, easing: PULO }); });
+  }
+  // O que mais se faz com um item. `foto` é de onde ele saiu, tirada antes.
+  function mexeu(acao, foto, nome, quem) {
+    if (!ligadas()) return;
+    const linha = achar('#inventory-overlay', '.inv-item', nome), icone = linha && (linha.querySelector('.inv-item-icone') || linha);
+    const peca = foto && `<span class="fx-item">${foto.html}</span>`;
+    if (acao === 'desequipar') {
+      if (foto && aVista(icone)) { const b = centro(icone); voar(foto, b, peca, () => { onda(b.x, b.y, b.r * 2, '#c9a64a'); mover(linha, [{ transform: 'none' }, { transform: 'scale(1.02)', offset: .4 }, { transform: 'none' }], { duration: 260 }); }); }
+    } else if (acao === 'dar') {
+      const c = achar('#inventory-overlay', '.inv-quem-sel', quem), r = c && (c.querySelector('.ms-rosto') || c);
+      if (foto && aVista(r)) { const b = centro(r); voar(foto, b, peca, () => { explodir(b.x, b.y, { n: 12, forca: 200, formas: ['estrela', 'ponto'], cores: ['#ffd66e', '#c9a64a'] }); mover(c, [{ transform: 'none' }, { transform: 'translateY(-5px) scale(1.03)', offset: .35 }, { transform: 'none' }], { duration: 340 }); }); }
+    } else if (acao === 'largar') {
+      if (!foto) return;
+      const el = solto('fx-voo', foto.x, foto.y, peca);
+      eSome(el, el.animate([{ opacity: 1, transform: 'translate(-50%,-50%)' }, { opacity: 1, transform: 'translate(-50%,-50%) translate(18px,-26px) rotate(-20deg)', offset: .25 }, { opacity: 0, transform: 'translate(-50%,-50%) translate(44px,190px) rotate(130deg) scale(.8)' }], { duration: 620, easing: 'ease-in', fill: 'both' }), 900);
+      setTimeout(() => poeira(foto.x + 44, foto.y + 180, 60, 8), 520);
+    } else if (acao === 'guardar' || acao === 'tirar') {
+      // Entra na bolsa ou sai dela: encolhe e volta no próprio lugar.
+      if (aVista(icone)) { mover(icone, acao === 'guardar' ? [{ scale: 1 }, { scale: 1.3, offset: .3 }, { scale: .3, offset: .7 }, { scale: 1 }] : [{ scale: .2 }, { scale: 1.3, offset: .6 }, { scale: 1 }], { duration: 460 }); poeiraDaqui(icone, 260, 6); }
+    } else if (acao === 'sintonizar' || acao === 'dessintonizar') {
+      const liga = acao === 'sintonizar', contas = [...document.querySelectorAll('#inv-sintonia .inv-sintonia-conta i')];
+      const conta = liga ? contas.filter(i => i.classList.contains('cheia')).pop() : contas.find(i => !i.classList.contains('cheia'));
+      if (aVista(icone)) { const c = centro(icone); if (liga) { clarao(c.x, c.y, 90, 'rgba(160,120,240,.8)', 600); explodir(c.x, c.y, { n: 18, forca: 190, g: -40, formas: ['estrela'], cores: ['#b58ae0', '#e6d9ff', '#ffd66e'] }); } else onda(c.x, c.y, 60, '#a894d0', { de: 1.6 }); }
+      if (aVista(conta)) { mover(conta, [{ scale: 1 }, { scale: 2, offset: .4 }, { scale: 1 }], { duration: 420, delay: 180 }); }
+    } else if (acao === 'identificar') {
+      if (aVista(icone)) { const c = centro(icone); raios(c.x, c.y, 130, 'rgba(255,214,110,.85)', 1000); explodir(c.x, c.y, { n: 16, forca: 220, formas: ['estrela'], cores: ['#ffd66e', '#fff3cf', '#b58ae0'] }); mover(icone, [{ transform: 'perspective(400px) rotateY(180deg)' }, { transform: 'perspective(400px)' }], { duration: 520 }); }
+    } else if (acao === 'usar') {
+      const c = foto || (aVista(icone) ? centro(icone) : null), el = elementoDe({ item: nome });
+      if (c) { clarao(c.x, c.y, 100, el.luz, 460); explodir(c.x, c.y, { n: 18, forca: 240, formas: [el.forma, 'ponto'], cores: el.cores, encolhe: true }); }
+    }
   }
   function bebeu(nome) {
     const c = document.querySelector('#inventory-overlay .inv-boneco, #inv-frame .inv-slots') || q('inv-frame');
@@ -1524,12 +1782,13 @@ const Anim = (() => {
   // ── Ligação ────────────────────────────────────────────────────────────
   document.addEventListener('DOMContentLoaded', () => {
     vigiarTelas();
+    vigiarTrocas();
     if (document.body.classList.contains('game-page')) chegarNaMesa();
   });
 
   return {
     ligadas, trocarTema, explodir, chover, poeira, onda, raios, tremer, palavra, mover, voar, deslizar,
-    virarPeca, virarPagina, pularCasa, fichaChega, pecaNova, carimbou,
+    virarPeca, virarPagina, pularCasa, fichaChega, pecaNova, carimbou, trazer, missaoAcabou, revelou, mexeu, pechinchou, trocouDeAba, recadoDoEmail,
     mergulhar, cobrirMesa, limpar, entrada, negado, entrou, palco, tirarPeca,
     virarPlaca, passarODia, virarOCeu, mudou, dado,
     eventosNovos, lutar, comecoDoCombate, seguirAbertura, montarCenario, fimDoCombate, pararLuta, centro, pecaDe,

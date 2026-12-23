@@ -709,8 +709,14 @@ async function confirmImport() {
     const data = await res.json();
     if (!res.ok) { await showAlert('Erro ao importar', data.error||'Erro desconhecido.','danger'); btn.textContent='Importar'; btn.disabled=false; return; }
     closeImportModal();
-    loadCampaigns();
     showToast(`Campanha "${data.name}" importada.`);
+    await loadCampaigns();
+    // A peça dela é posta na mesa, já escolhida.
+    const nova = _campanhas.findIndex(c => c.name === data.name);
+    if (nova >= 0) {
+      selectCampaign(data.name);
+      window.Anim?.pecaNova(document.querySelectorAll('#campaign-list .campaign-item')[nova]);
+    }
   } catch (e) {
     await showAlert('Erro ao importar', e.message, 'danger');
     btn.textContent = 'Importar Campanha'; btn.disabled = false;

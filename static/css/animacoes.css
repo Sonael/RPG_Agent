@@ -376,3 +376,11 @@ html.anim-on body.tabuleiro :is(.tb-botao, .tb-pilula, .aviso-botoes > button, .
 html.anim-on .settings-theme-option .tema-mesa { transition: transform .22s cubic-bezier(.2,1.6,.4,1); }
 html.anim-on .settings-theme-option:hover .tema-mesa { transform: translateY(-4px) rotate(-1.2deg); }
 html.anim-on .settings-theme-option.active .settings-theme-check { animation: seloPrega .4s cubic-bezier(.2,1.6,.4,1) backwards; }
+
+/* ── As janelinhas do campo de escrever ───────────────────────────────── */
+/* Sobem do campo ao abrir. Digitar com a lista de comandos aberta não repete:
+   a caixa é a mesma. */
+html.anim-on :is(#cmd-menu, #sug-painel, .fala-acoes.aberta) { animation: janelinhaSobe .26s cubic-bezier(.2,1.1,.4,1) backwards; transform-origin: 30% 100%; }
+@keyframes janelinhaSobe { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+html.anim-on .campo-recebeu { animation: campoRecebeu .6s ease-out; }
+@keyframes campoRecebeu { 30% { box-shadow: 0 0 0 4px var(--tb-ouro); } }

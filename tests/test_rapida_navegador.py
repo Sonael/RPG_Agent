@@ -358,6 +358,7 @@ def test_o_fim_nao_cobre_a_ultima_narracao(mesa):
     from rpg import memory, rapida
     import capturar_telas as cap
     _entrar(pg, _partida(pg))
+    pg.evaluate("() => { window.__fins = []; window.Anim.missaoAcabou = (corpo, d) => window.__fins.push(corpo.querySelector('.mr-faixa') ? d : 'cedo'); }")
     assert not pg.locator(".mr-acabou").count() and pg.locator("#chat-input").is_visible()
     if not pg.celular:
         assert "etapa 3" in pg.locator("#sb-missao").inner_text().lower()
@@ -384,6 +385,8 @@ def test_o_fim_nao_cobre_a_ultima_narracao(mesa):
     pg.get_by_role("button", name="Encerrar", exact=True).click()
     pg.wait_for_selector(".mr-fim", timeout=8000)
     assert not pg.locator(".mr-desfecho").count() and not pg.locator("#chat-input").is_visible()
+    # O epílogo chegou depois de a tela abrir, e o carimbo esperou por ele.
+    assert pg.evaluate("() => window.__fins") == ["vitoria"]
     tela = pg.locator("#rapida-fim-corpo").inner_text()
     assert "Tomé voltou" in tela and "prefeito" not in tela
     _nada_sai_da_tela(pg, "rapida-fim-corpo")

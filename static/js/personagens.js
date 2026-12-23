@@ -554,6 +554,7 @@
       const r = await f(`${window.API || ''}/api/memory/characters/${encodeURIComponent(nome)}`,
                         { method: 'DELETE' });
       if (!r.ok) { mensagem('O servidor não apagou. Tente de novo.', true); return; }
+      if (window.Anim) await window.Anim.tirarPeca(document.querySelector('#pessoa-overlay .ms-rosto'));
       fechar();
       if (typeof window.refreshMemory === 'function') window.refreshMemory();
       if (window.Elenco && typeof window.Elenco.sync === 'function') window.Elenco.sync();

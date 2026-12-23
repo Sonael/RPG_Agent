@@ -4,6 +4,7 @@
 let _authMode = 'login';
 
 function switchTab(mode) {
+  const mudou = mode !== _authMode;
   _authMode = mode;
   const isLogin = mode === 'login';
   document.getElementById('tab-login').classList.toggle('active', isLogin);
@@ -14,6 +15,7 @@ function switchTab(mode) {
   document.getElementById('auth-password').autocomplete = isLogin ? 'current-password' : 'new-password';
   document.getElementById('auth-submit-btn').textContent = isLogin ? 'Entrar' : 'Criar conta';
   document.getElementById('auth-error').textContent = '';
+  if (mudou && window.Anim) window.Anim.trocouDeAba(isLogin ? -1 : 1);
 }
 
 async function submitAuth() {
@@ -95,6 +97,7 @@ function _recadoNoPainel(desenho, titulo, corpo) {
       <h2>${titulo}</h2>
       ${corpo}
     </div>`;
+  if (window.Anim) window.Anim.recadoDoEmail(desenho);
 }
 
 function showPendingConfirmation(email) {

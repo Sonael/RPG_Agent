@@ -64,6 +64,7 @@ window.Sugestoes = (() => {
     buscando = false;
     if (veio) lista = veio;
     desenhar();
+    if (veio) window.Anim?.trazer(el('sug-painel'), '.sug-item');
   }
 
   function escolher(i) {
@@ -77,6 +78,7 @@ window.Sugestoes = (() => {
     autoResize(campo);
     if (typeof focarNoCampo === 'function') focarNoCampo();
     campo.setSelectionRange(campo.value.length, campo.value.length);
+    if (typeof destacar === 'function') destacar(campo.closest('#input-row') || campo, 'campo-recebeu');
   }
 
   document.addEventListener('click', (e) => {

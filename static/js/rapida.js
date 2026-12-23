@@ -110,10 +110,12 @@ window.Rapida = (() => {
   function voltar() {
     if (ocupado) return;
     if (!aberta) { fechar(); return; }
-    if (livro) { livro = null; recado = null; desenhar(); return; }
+    if (livro) { livro = null; recado = null; desenhar(); chegar('.mr-missaozona, .mr-heroi', -1); return; }
     aberta = null; recado = null;
     desenhar();
+    chegar('.mr-missao, .mr-lugar, .mr-denovo', -1);
   }
+  const chegar = (pecas, lado) => window.Anim?.trazer(el('rapida-corpo'), pecas, lado);
 
   function falhou(e) {
     recado = { texto: e.message, chave: !!e.falta_chave };
@@ -180,8 +182,12 @@ window.Rapida = (() => {
     m.mesa[lugar] = { ...volta, nova: false };
     recado = null; verVistas = false;
     guardar(); desenhar();
+    window.Anim?.virarPeca(document.querySelectorAll('#rapida-corpo .mr-missao > .peca')[lugar]);
   }
-  function prender(i) { m.mesa[i].fica = !m.mesa[i].fica; recado = null; guardar(); desenhar(); }
+  function prender(i) {
+    m.mesa[i].fica = !m.mesa[i].fica; recado = null; guardar(); desenhar();
+    if (m.mesa[i].fica) window.Anim?.carimbou(document.querySelectorAll('#rapida-corpo .mr-missao')[i]?.querySelector('.mr-guardar svg'));
+  }
 
   // ── O pedido ──
   function mudar(campo, valor) {
@@ -214,6 +220,7 @@ window.Rapida = (() => {
     aberta = r; eu = 0; recado = null; livro = null;
     desenhar();
     el('rapida-corpo').scrollTop = 0;
+    chegar('.mr-missaozona, .mr-casa, .mr-heroi', 1);
   }
   // O servidor reiniciou e o roteiro se foi: escreve outro, sem o jogador ter
   // de entender por quê.
@@ -238,6 +245,10 @@ window.Rapida = (() => {
     } catch (e) { if (await perdeu(e)) return; falhou(e); }
     ocupado = '';
     desenhar();
+    // Quem chegou agora vira, como uma peça nova.
+    if (!recado) document.querySelectorAll('#rapida-corpo .mr-heroi .ms-rosto').forEach((r, i) => {
+      if (trocar === undefined || trocar === i) window.Anim?.virarPeca(r);
+    });
   }
   // As magias vêm prontas; trocar é para quem quer. Não gasta pedido da IA.
   async function abrirMagias(i) {
@@ -250,7 +261,7 @@ window.Rapida = (() => {
     } catch (e) { if (await perdeu(e)) return; falhou(e); }
     ocupado = '';
     desenhar();
-    if (livro) el('rapida-corpo').scrollTop = 0;
+    if (livro) { el('rapida-corpo').scrollTop = 0; chegar('.mr-livro header, .mr-magia', 1); }
   }
   const contar = (truque) => livro.catalogo.filter(x => (x.circulo === 0) === truque && livro.tem.has(x.id)).length;
   function marcarMagia(id) {
@@ -261,6 +272,8 @@ window.Rapida = (() => {
     else if (contar(truque) < livro.cota[truque ? 'truques' : 'magias']) livro.tem.add(id);
     else recado = { texto: truque ? 'Os truques já estão completos. Tire um para pôr outro.' : 'As magias já estão completas. Tire uma para pôr outra.' };
     desenhar();
+    if (livro.tem.has(id) && !recado) window.Anim?.carimbou(document.querySelector(`#mg-${CSS.escape(id)} > i`));
+    else if (recado) window.Anim?.tremer(document.querySelector('#rapida-corpo .mr-recado'), 7);
   }
   function magiasSugeridas() { livro.tem = new Set(livro.sugeridas); recado = null; desenhar(); }
   async function guardarMagias() {
@@ -274,8 +287,13 @@ window.Rapida = (() => {
     } catch (e) { if (await perdeu(e)) return; falhou(e); }
     ocupado = '';
     desenhar();
+    if (!livro) chegar('.mr-missaozona, .mr-heroi', -1);
   }
-  function jogarCom(i) { if (!ocupado) { eu = i; desenhar(); } }
+  function jogarCom(i) {
+    if (ocupado) return;
+    eu = i; desenhar();
+    window.Anim?.carimbou(document.querySelector('#rapida-corpo .of-selo.voce'));
+  }
   async function jogar() {
     if (ocupado) return;
     ocupado = 'jogar'; recado = null;
@@ -408,7 +426,7 @@ window.Rapida = (() => {
   }
 
   // ═══ NO JOGO ═════════════════════════════════════════════════════════════
-  let acabou = false, primeira = true, resultado = null, buscando = null, aviso = '', revelados = null, indo = '';
+  let acabou = false, primeira = true, resultado = null, buscando = null, aviso = '', revelados = null, indo = '', festejou = false;
 
   // Chamado a cada estado novo (game.js). A tela do resultado não pula na
   // frente da última narração: o campo de escrever dá lugar ao botão. Só quem
@@ -451,14 +469,15 @@ window.Rapida = (() => {
   function abrirFim() {
     el('rapida-fim-overlay').classList.remove('hidden');
     if (!resultado && !buscando) buscar();
+    festejou = false;
     desenharFim();
-    if (resultado && resultado.resultado !== 'derrota') window.Anim?.carimbou?.(document.querySelector('#rapida-fim-corpo .mr-faixa'));
   }
   function fecharFim() { el('rapida-fim-overlay').classList.add('hidden'); }
 
   async function revelar() {
     try { revelados = (await pedir('acao', { acao: 'revelar' })).segredos; } catch (e) { aviso = e.message; }
     desenharFim();
+    if (revelados) window.Anim?.revelou(document.querySelectorAll('#rapida-fim-corpo .mr-revelados li'));
   }
   async function acao(qual) {
     if (indo) return;
@@ -517,6 +536,9 @@ window.Rapida = (() => {
       <div class="mr-col dir">${painel('O destino de cada um', `<div class="mr-lista">${r.grupo.map(h => `<div class="mr-quem${h.caiu ? ' caiu' : ''}">${window.Mesa.rosto(h.nome)}<div><b>${esc(h.nome)}</b><span>${esc(h.destino || (h.caiu ? 'Não voltou desta missão.' : 'Voltou desta missão.'))}</span></div></div>`).join('')}</div>`)}
         ${r.segredos.total ? painel('Os segredos', segredos, 'cresce') : ''}</div>
       <footer class="mr-botoes">${botoes.join('')}</footer></div>`;
+    // Uma vez por abertura, quando o resultado aparece: ele pode chegar depois
+    // de a tela abrir, enquanto o Mestre escreve o epílogo.
+    if (!festejou) { festejou = true; window.Anim?.missaoAcabou(corpo, r.resultado); }
   }
 
   // "Outra missão", no fim do jogo, volta ao menu com esta tela já aberta.

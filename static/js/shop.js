@@ -611,7 +611,10 @@
                    : linhas[0],
                  res.ok !== false);
         if (res.snapshot) render(res.snapshot);
-        if (window.Anim && res.ok !== false && action !== 'pechinchar') window.Anim.negocio(action === 'buy');
+        if (window.Anim && res.ok !== false) {
+          if (action !== 'pechinchar') window.Anim.negocio(action === 'buy');
+          else if (_last.pechincha) window.Anim.pechinchou(_last.pechincha.pct);
+        }
       }
     } catch (_) {
       _busy = false;

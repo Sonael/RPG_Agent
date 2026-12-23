@@ -471,7 +471,10 @@
     _busy = true;
     ocupar(true);
     if (opts.aoComecar) opts.aoComecar();
-    const foto = window.Anim && payload.action === 'equipar' ? window.Anim.fotoDoItem('#inventory-overlay', '.inv-item', payload.item) : null;
+    // De onde o item sai: do corpo, ao tirar; da lista, no resto.
+    const vestido = payload.action === 'desequipar' && (p.equipados || []).find(e => e.slot === payload.slot);
+    const foto = !window.Anim ? null : vestido ? window.Anim.fotoDoItem('#inventory-overlay', '.inv-slot', payload.slot, 'slot')
+      : window.Anim.fotoDoItem('#inventory-overlay', '.inv-item', payload.item);
     try {
       const res = await doAction({ char: p.nome, ...payload });
       _busy = false;
@@ -491,6 +494,7 @@
       if (window.Anim && res.ok !== false) {
         if (payload.action === 'equipar') window.Anim.vestiu(foto, payload.item);
         else if (payload.action === 'usar' && /cura|recuper|vida|PV/i.test(texto[0] || '')) window.Anim.bebeu();
+        else window.Anim.mexeu(payload.action, foto, vestido ? vestido.item : payload.item, payload.alvo);
       }
       if (res.ok !== false && typeof window.refreshMemory === 'function') window.refreshMemory();
     } catch (_) {

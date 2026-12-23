@@ -617,7 +617,8 @@ def test_o_que_ha_de_novo_no_log(abrir):
 
 EVENTOS = ["attack_hit", "attack_crit", "attack_miss", "attack_fumble", "ability", "item_attack", "item_buff", "temp_hp",
            "defend", "cover", "stabilize", "condition", "burning", "legendary", "reaction", "surrender", "flee", "death",
-           "down", "um_tipo_que_nao_existe"]
+           "down", "combat_join", "concentration_break", "legendary_resistance", "condition_end", "wake", "stand", "recharge",
+           "mount", "dismount", "pass", "ready_lost", "area_dano", "item_heal", "um_tipo_que_nao_existe"]
 
 
 def test_todo_evento_do_motor_e_encenado_sem_quebrar(combate):
@@ -628,7 +629,7 @@ def test_todo_evento_do_motor_e_encenado_sem_quebrar(combate):
         const vida = (v) => ({Stelar: {hp: v, max: 31, fora: false}, Victoria: {hp: v, max: 30, fora: v === 0}});
         const dura = {};
         for (const type of tipos) for (const extra of [{weapon: 'Espada'}, {weapon: 'Arco longo'}, {ability: 'Raio Elétrico'}, {target: ''}, {actor: 'Ninguém'}]) {
-            const ev = {type, actor: 'Stelar', target: 'Victoria', msg: type, round: 1, ...extra};
+            const ev = {type, actor: 'Stelar', target: 'Victoria', msg: type, round: 1, condicao: 'Envenenado', names: ['Victoria', 'Ninguém'], ...extra};
             dura[type] = Math.max(dura[type] || 0, Anim.lutar({antes: vida(20), agora: vida(0), eventos: [ev], moveu: {Stelar: [40, 0]},
                 cartaoDe, quadro: document.getElementById('cbt-campo'), vez: 'Stelar', vezAntes: 'Victoria', doGrupo: () => true}));
             await new Promise(r => setTimeout(r, 30));
@@ -639,6 +640,51 @@ def test_todo_evento_do_motor_e_encenado_sem_quebrar(combate):
     }""", EVENTOS)
     assert all(0 < ms < 4000 for ms in r[0].values()), r[0]
     assert set(r[1]) == {"none"} and r[2] == 0, r[1:]
+    assert not erros, erros[:3]
+
+
+def test_o_que_muda_na_luta_sem_golpe_tambem_se_ve(combate):
+    """A concentração perdida, a condição que passa, quem se levanta, quem chega:
+    sem vida perdida, a mesa ficava parada e só o diário contava."""
+    pg, erros, _ = combate()
+    encena = """(ev) => { const cartaoDe = (n) => [...document.querySelectorAll('.cbt-card[data-nome]')].find(e => e.dataset.nome === n);
+        const vida = {Stelar: {hp: 9, max: 31, fora: false}, Victoria: {hp: 9, max: 30, fora: false}};
+        return Anim.lutar({antes: vida, agora: vida, eventos: [{round: 1, msg: '', ...ev}], moveu: {}, cartaoDe,
+                           quadro: document.getElementById('cbt-campo'), vez: 'Stelar', vezAntes: 'Stelar', doGrupo: () => true}); }"""
+    for ev, dito in [({"type": "concentration_break", "actor": "Stelar"}, "Perdeu a concentração"),
+                     ({"type": "legendary_resistance", "actor": "Stelar"}, "Resistiu!"),
+                     ({"type": "condition_end", "target": "Victoria", "condicao": "Envenenado"}, "Envenenado passou"),
+                     ({"type": "wake", "actor": "Stelar", "target": "Victoria"}, "Acordou!"),
+                     ({"type": "recharge", "actor": "Stelar"}, "Recarregou"),
+                     ({"type": "pass", "actor": "Stelar"}, "Não age"),
+                     ({"type": "ready_lost", "actor": "Stelar"}, "A magia se perdeu")]:
+        assert pg.evaluate(encena, ev) > 0, ev
+        _solto(pg, "fx-palavra", dito)
+    # Sem palavra: é a ficha que se move.
+    for ev in ({"type": "combat_join", "names": ["Victoria"]}, {"type": "stand", "actor": "Victoria"},
+               {"type": "mount", "actor": "Victoria", "target": "Stelar"}, {"type": "area_dano", "target": "Victoria"}):
+        pg.wait_for_function("() => !document.querySelector('.cbt-card[data-nome=Victoria]').getAnimations({subtree: true}).some(a => a.effect.getTiming().iterations === 1)", timeout=6000)
+        assert pg.evaluate(encena, ev) > 0, ev
+        pg.wait_for_function("() => document.querySelector('.cbt-card[data-nome=Victoria]').getAnimations({subtree: true}).some(a => a.effect.getTiming().iterations === 1)", timeout=3000)
+    assert not erros, erros[:3]
+
+
+def test_deslocar_girar_e_escalar_soltos_se_movem_e_voltam(abrir):
+    """`mover` jogava fora translate, rotate e scale: o carimbo e a queda dos itens
+    só esmaeciam."""
+    pg, erros = abrir("/game.html")
+    r = pg.evaluate("""() => { const d = document.createElement('div');
+        d.style.cssText = 'position:fixed;left:300px;top:300px;width:100px;height:100px;translate:-50% 0;';
+        document.body.appendChild(d);
+        const caixa = () => { const b = d.getBoundingClientRect(); return [b.left, b.top, b.width].map(Math.round); };
+        const parada = caixa();
+        Anim.mover(d, [{ translate: '40px -30px', scale: 2 }, { translate: '0 0', scale: 1 }], { duration: 1000, easing: 'linear' });
+        const as = d.getAnimations(); as.forEach(a => { a.pause(); a.currentTime = 0; });
+        const saida = caixa(); as.forEach(a => { a.currentTime = 999.9; });
+        const chegada = caixa(); as.forEach(a => a.finish());
+        return [parada, saida, chegada, caixa()]; }""")
+    assert r[0] == [250, 300, 100] and r[1] == [240, 220, 200], r
+    assert r[2] == r[0] == r[3], r
     assert not erros, erros[:3]
 
 
@@ -908,6 +954,105 @@ def test_loja_as_moedas_descem_ao_comprar(app_no_ar, abrir):
     finally:
         voltar()
 
+
+@pytest.mark.parametrize("acao, chama", [
+    ("Inventory._desequipar('arma_principal')", "desequipar"), ("Inventory._largar('Espada Longa')", "largar"),
+])
+def test_mochila_o_que_se_faz_com_o_item_se_ve(app_no_ar, abrir, acao, chama):
+    pg, erros, voltar = _na_tela(app_no_ar, abrir, "MOCHILA")
+    try:
+        pg.evaluate("() => window.Inventory._abrir('Stelar')")
+        pg.wait_for_selector("#inventory-overlay:not(.hidden) .inv-item", timeout=8000)
+        pg.evaluate(GUARDA_SOLTOS)
+        _espiar(pg, "mexeu")
+        pg.evaluate(f"() => window.{acao}")
+        pg.wait_for_function("() => window.__cenas.length || document.querySelector('.inv-msg-erro')", timeout=8000)
+        assert [c[:3] for c in _cenas(pg)] == [["mexeu", chama, True]], pg.inner_text("#inv-msg")
+        pg.wait_for_function("() => window.__soltos.some(([c]) => c.includes('fx-voo'))", timeout=3000)
+        assert not erros, erros[:3]
+    finally:
+        voltar()
+
+
+def test_pechinchar_mostra_a_resposta_do_lojista(abrir):
+    pg, erros = abrir("/game.html")
+    pg.evaluate("() => { document.getElementById('shop-overlay').classList.remove('hidden'); }")
+    pg.evaluate(GUARDA_SOLTOS)
+    for pct, dito in ((-10, "10% a menos"), (0, "Não cedeu"), (5, "Ofendeu-se")):
+        pg.evaluate("p => Anim.pechinchou(p)", pct)
+        _solto(pg, "fx-palavra", dito)
+    assert not erros, erros[:3]
+
+
+# Toca em cada aba e diz, para as que têm o que mostrar, se as peças chegaram
+# andando, e de que lado.
+TOCAR_ABAS = """async ([abas, pecas]) => { const saida = [];
+    const n = document.querySelectorAll(abas).length;
+    const ligada = () => [...document.querySelectorAll(abas)].findIndex(b => b.matches('[aria-selected=true], [aria-pressed=true], .shp-aba-on, .grm-filtro-on'));
+    for (const i of [...Array(n).keys(), 0]) {
+        const antes = ligada();
+        if (i === antes) continue;
+        document.querySelectorAll(abas)[i].click();
+        let p = null;
+        for (let k = 0; k < 20 && !p; k++) {
+            await new Promise(r => setTimeout(r, k ? 25 : 0));
+            p = [...document.querySelectorAll(pecas)].filter(e => e.getClientRects().length)[0];
+        }
+        if (!p) continue;
+        const a = p.getAnimations().find(a => a.effect.getKeyframes().some(k => k.translate));
+        const x = a ? parseFloat(a.effect.getKeyframes()[0].translate) : 0;
+        saida.push(Math.sign(x) === Math.sign(i - antes));
+    } return saida; }"""
+
+
+@pytest.mark.parametrize("estado, abrir_tela, abas, pecas", [
+    ("MUNDO_FANTASIA", "Mundo._abrir()", "#mnd-abas .elc-filtro", "#mnd-lista .lcl-item"),
+    ("RELACOES", "Relacoes._abrir()", "#rel-abas .elc-filtro", "#rel-lista .lcl-item"),
+    ("MISSOES", "Missoes._abrir()", "#msn-abas .msn-aba", "#msn-lista .msn-frente"),
+    ("DIARIO", "Elenco._abrir()", "#elc-filtros .elc-filtro", "#elc-lista .elc-cartao"),
+    ("LOJA", "Shop._abrir()", "#shop-overlay .shp-aba", "#shp-lista .shp-item"),
+    ("LOJA", "Shop._abrir()", "#shp-filtros .shp-filtro", "#shp-lista .shp-item"),
+    ("GRIMORIO", "Grimoire._abrir()", "#grm-filtros .grm-filtro", "#grm-lista .grm-magia"),
+])
+def test_trocar_de_aba_traz_a_lista_do_lado_tocado(app_no_ar, abrir, estado, abrir_tela, abas, pecas):
+    pg, erros, voltar = _na_tela(app_no_ar, abrir, estado)
+    try:
+        pg.evaluate(f"() => {{ window.{abrir_tela}; }}")
+        pg.wait_for_selector(pecas, timeout=8000)
+        pg.wait_for_timeout(2300)                 # a entrada da tela já passou
+        r = pg.evaluate(TOCAR_ABAS, [abas, pecas])
+        assert r and all(r), r
+        # Desligadas, a lista só troca.
+        pg.evaluate("() => applyAnimacoes('desligadas')")
+        assert not any(pg.evaluate(TOCAR_ABAS, [abas, pecas]))
+        assert not erros, erros[:3]
+    finally:
+        voltar()
+
+
+def test_buscar_nao_faz_a_lista_dancar(app_no_ar, abrir):
+    pg, erros, voltar = _na_tela(app_no_ar, abrir, "DIARIO")
+    try:
+        pg.evaluate("() => { window.Elenco._abrir(); }")
+        pg.wait_for_selector("#elc-lista .elc-cartao", timeout=8000)
+        pg.wait_for_timeout(2300)                 # a entrada da tela já passou
+        _espiar(pg, "trazer")
+        assert pg.evaluate("""() => { window.Elenco._buscar('a');
+            return [...document.querySelectorAll('#elc-lista .elc-cartao')].flatMap(e => e.getAnimations()).length; }""") == 0
+        assert not erros, erros[:3]
+    finally:
+        voltar()
+
+
+def test_login_a_aba_traz_os_campos_e_o_recado_do_email_chega(abrir):
+    pg, erros = abrir("/login.html")
+    lado = """(m) => { switchTab(m); const a = document.querySelector('#auth-form > *').getAnimations().filter(a => a.effect.getKeyframes().some(k => k.translate)).pop();
+                      return a ? parseFloat(a.effect.getKeyframes()[0].translate) : 0; }"""
+    assert pg.evaluate(lado, "register") > 0 and pg.evaluate(lado, "login") < 0
+    assert pg.evaluate("() => { showPendingConfirmation('x@y.z'); return document.querySelector('.tb-aviso-auth svg').getAnimations().length > 0; }")
+    _terminar(pg)
+    assert pg.locator(".tb-aviso-auth h2").is_visible()
+    assert not erros, erros[:3]
 
 
 # --- Romance e fantasia -------------------------------------------------------

@@ -134,14 +134,21 @@ tombam, e o que voa pelo ar é o material do tema (pétala, brasa, floco, moeda)
 
 | Onde | O que acontece |
 | --- | --- |
-| Login | as peças caem na mesa, o d20 rola até o 20 (clicar rola de novo), a recusa balança o painel |
+| Login | as peças caem na mesa, o d20 rola até o 20 (clicar rola de novo), a recusa balança o painel; trocar entre entrar e criar conta traz os campos do lado da aba, e a carta do e-mail chega voando |
 | Menu | a peça escolhida bate na mesa e os peões pulam nela; iniciar mergulha na peça |
 | Jogo | a mesa é posta; o dado rola de verdade até o número; os peões pulam enquanto o Mestre escreve; o capítulo novo chega numa casa do tabuleiro; a placa vira quando o lugar muda; o sol ou a lua cruza a mesa quando amanhece, anoitece ou passa um dia |
 | Acontecimentos | o que muda no meio do turno é encenado na peça: pode subir de nível, XP, condição que chega ou passa, queda, morte, quem entra ou sai do grupo, item, ouro, missão, objetivo, lugar, pessoa e diário |
-| Combate | as espadas se cruzam e as fichas são postas; cada evento do log é encenado (golpe, flecha, magia na cor do elemento, cura, defesa, queda); vitória com confete do tema |
+| Combate | as espadas se cruzam e as fichas são postas; cada evento do log é encenado (golpe, flecha, magia na cor do elemento, cura, defesa, queda); também o que não tira vida: concentração perdida, resistência lendária, condição que passa, quem acorda, se levanta, monta, chega ou perde a vez; vitória com confete do tema |
 | Mapa | as peças saem do centro; "Ir até lá" leva os peões até o lugar, e a mensagem segue quando eles chegam |
+| Missão rápida | a missão, os heróis e as magias chegam ao abrir; o herói trocado vira; no fim, a faixa é carimbada (na derrota, a peça tomba e cai cinza) e cada segredo revelado vira |
 | Criar e editar | o tabuleiro se desdobra e os hexágonos caem; o peão pula de casa a cada passo; a peça da placa vira quando o gênero muda; a ficha desliza do lado de quem foi escolhido; o dado do Oráculo gira enquanto a IA escreve; o JSON que serve ganha um carimbo; o guia vira a página |
-| Outras telas | cada uma abre do seu jeito (o mapa desenrola, o grimório abre com o círculo mágico, o saque estoura em moedas); comprar, vestir, dar, aprender, subir de nível e cumprir objetivo têm a sua cena; no espólio concluído cada um recolhe o que ganhou, e o que fica para trás cai no pó |
+| Outras telas | cada uma abre do seu jeito (o mapa desenrola, o grimório abre com o círculo mágico, o saque estoura em moedas); comprar, pechinchar, vestir, tirar, dar, largar, identificar, sintonizar, aprender, subir de nível e cumprir objetivo têm a sua cena; no espólio concluído cada um recolhe o que ganhou, e o que fica para trás cai no pó |
+
+**Trocar de aba ou de filtro** traz a lista do lado da aba tocada. As telas não
+avisam: `TROCAS`, em `animacoes.js`, diz o que se toca, que lista muda e quais são
+as peças dela. Tela nova com abas entra com uma linha ali. Digitar na busca não
+anima. O cartão que guarda um painel aberto (o da missão, o do item) fica parado:
+movê-lo levaria o painel junto para dentro da lista.
 
 **Os acontecimentos** moram em `static/js/acontecimentos.js`. A barra, depois de
 desenhar, chama `Acontecimentos.ver(mem, grupo)`; `comparar` acha o que mudou
