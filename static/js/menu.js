@@ -789,7 +789,7 @@ const CLASS_EQUIPMENT_WZ = {
     {nome:'Virotes',           qtd:20, descricao:'Munição para besta leve.'},
     {nome:'Poção de Cura',     qtd:1,  descricao:'Restaura 1d8+2 de vida.'},
   ]},
-  feiticeiro:  { arm:'armadura de couro',    arma:'adaga',              esc:null,              inv:[
+  feiticeiro:  { arm:null,                   arma:'adaga',              esc:null,              inv:[
     {nome:'Adaga',             qtd:2,  descricao:'Dano: 1d4 perfurante. Arma leve.'},
     {nome:'Bolsa de Componentes', qtd:1, descricao:'Componentes para magia inata.'},
     {nome:'Besta Leve',        qtd:1,  descricao:'Dano: 1d8 perfurante. Alcance 24m.'},
@@ -1124,7 +1124,8 @@ const CLASS_EQUIP_CHOICES_WZ = {
     ],
   },
   feiticeiro: {
-    arm:'armadura de couro', esc:null,
+    // Sem armadura: a classe não sabe usar nenhuma, e com ela não conjura.
+    arm:null, esc:null,
     fixed:[
       {nome:'Adaga',         qtd:2, descricao:'1d4 perfurante. Leve.'},
       {nome:'Poção de Cura', qtd:1, descricao:'Restaura 1d8+2 de vida.'},

@@ -327,9 +327,46 @@ def test_armadura_sem_proficiencia(mago, monkeypatch):
 
 def test_clerigo_com_treinamento_veste_armadura_pesada(heroi):
     heroi["sheet"]["classe"] = "clérigo"
-    assert not td._proficiente_com_armadura(heroi, "Cota de Malha")
+    assert not td._proficiente_com_armadura(heroi, "Armadura de Placas")
     heroi["habilidades"] = [{"nome": "Treinamento em Armadura Pesada", "descricao": ""}]
-    assert td._proficiente_com_armadura(heroi, "Cota de Malha")
+    assert td._proficiente_com_armadura(heroi, "Armadura de Placas")
+
+
+def test_a_cleriga_conjura_com_a_cota_de_malha_que_o_jogo_lhe_deu(heroi):
+    """Ela nascia de cota de malha, e a Chama Sagrada era recusada por causa dela."""
+    heroi["sheet"]["classe"] = "clérigo"
+    _vestir(heroi, "Cota de Malha")
+    assert td._armadura_sem_proficiencia(heroi) == ""
+    heroi["habilidades"] = [{"nome": "Chama Sagrada", "descricao": "", "custo_mana": 0, "dado": "1d8"}]
+    assert "sem proficiência" not in td.use_ability("Brynn", "Chama Sagrada", "Alvo", _skip_turn_check=True)
+
+
+def _do_assistente():
+    """(classe, 'armadura'|'arma', nome) de tudo o que o assistente de criação pode vestir."""
+    import re
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "static" / "js" / "menu.js").read_text(encoding="utf-8")
+    for tabela in ("CLASS_EQUIPMENT_WZ", "CLASS_EQUIP_CHOICES_WZ"):
+        ini = js.index(f"const {tabela} = {{")
+        partes = re.split(r"\n  ([^\W\d_]+): *\{", js[ini:js.index("\n};", ini)])
+        for classe, corpo in zip(partes[1::2], partes[2::2]):
+            for chave, nome in re.findall(r"\b(arm|esc|arma|arma_sec):'([^']+)'", corpo):
+                if classe != "npc":
+                    yield classe, ("arma" if chave.startswith("arma") else "armadura"), nome
+
+
+def test_ninguem_nasce_vestindo_o_que_a_classe_nao_sabe_usar(heroi):
+    pecas = set(_do_assistente()) | {
+        (classe, "armadura" if slot in ("armadura", "escudo") else "arma", nome)
+        for classe, kit in td.KIT_INICIAL.items() for nome, slot in kit["vestir"]}
+    assert len(pecas) > 40 and ("clérigo", "armadura", "cota de malha") in pecas
+    erradas = []
+    for classe, tipo, nome in sorted(pecas):
+        heroi["sheet"]["classe"] = classe
+        sabe = td._proficiente_com_armadura if tipo == "armadura" else td._proficiente_com_arma
+        if not sabe(heroi, nome):
+            erradas.append((classe, nome))
+    assert not erradas
 
 
 def test_cota_elfica_e_proficiente_para_qualquer_um(mago):

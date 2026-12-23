@@ -10782,13 +10782,18 @@ _ARMADURAS_DA_CLASSE = {
     "paladino": {"leve", "media", "pesada", "escudo"},
     "patrulheiro": {"leve", "media", "escudo"}, "arcanista": {"leve", "media", "escudo"},
 }
+# O que o jogo mesmo entrega na criação, a classe sabe usar. No 5e a cota de malha
+# (e o martelo de guerra, abaixo) do clérigo é "se for proficiente", e depende do
+# domínio; aqui ela já vem vestida, e a clériga nascia sem poder conjurar. O couro
+# do feiticeiro saiu do assistente, mas quem foi criado com ele continua jogando.
+_ARMADURA_DO_KIT = {"clerigo": {"chain mail", "ring mail"}, "feiticeiro": {"leather armor", "leather"}}
 _SIMPLES_E_MARCIAIS = {"simples", "marcial"}
 _ARMAS_DA_CLASSE = {
     "barbaro": _SIMPLES_E_MARCIAIS, "guerreiro": _SIMPLES_E_MARCIAIS,
     "paladino": _SIMPLES_E_MARCIAIS, "patrulheiro": _SIMPLES_E_MARCIAIS,
     "bardo": {"simples", "crossbow-hand", "longsword", "rapier", "shortsword"},
     "ladino": {"simples", "crossbow-hand", "longsword", "rapier", "shortsword"},
-    "bruxo": {"simples"}, "clerigo": {"simples"}, "arcanista": {"simples"},
+    "bruxo": {"simples"}, "clerigo": {"simples", "warhammer"}, "arcanista": {"simples"},
     "monge": {"simples", "shortsword"},
     "druida": {"club", "dagger", "dart", "javelin", "mace", "quarterstaff", "scimitar",
                "sickle", "sling", "spear"},
@@ -10819,7 +10824,8 @@ def _proficiente_com_armadura(char: dict, nome: str) -> bool:
     if not dados or dados.get("proficiente"):
         return True                        # desconhecida, ou a Cota Élfica
     tipo = _TIPO_DA_ARMADURA.get(dados["dex_bonus"], "")
-    if tipo in _ARMADURAS_DA_CLASSE[_classe_com_tabela(char)]:
+    classe = _classe_com_tabela(char)
+    if tipo in _ARMADURAS_DA_CLASSE[classe] or dados["srd"] in _ARMADURA_DO_KIT.get(classe, ()):
         return True
     # Domínio da Vida, da Guerra...: a pesada. Colégio da Coragem: a média e o escudo.
     diz = {"pesada": ("armadura pesada", "armaduras pesadas"), "media": ("armaduras medias",),
