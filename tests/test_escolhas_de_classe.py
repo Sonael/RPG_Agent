@@ -129,7 +129,9 @@ def test_matador_de_colossos_so_no_ferido_e_uma_vez_por_turno(campanha, povoar, 
     assert ["Matador de Colossos" in g for g in golpes] == [False, True, False]
 
 
-def test_destruidor_de_hordas_pega_outro_na_mesma_zona(campanha, povoar):
+def test_destruidor_de_hordas_pega_outro_na_mesma_zona(campanha, povoar, monkeypatch):
+    # O golpe tem de acertar: com o dado solto, um d20 baixo derrubava o teste.
+    monkeypatch.setattr(random, "randint", lambda a, b: min(b, 15))
     c = _heroi("Cac", "patrulheiro", escolhas={"Presa do Caçador": "Destruidor de Hordas"}, habs=["Presa do Caçador"])
     a, b, longe = (criar_ficha(n, vida=300) for n in ("Orc A", "Orc B", "Orc C"))
     _luta(povoar, c, a, b, longe, zonas={"Cac": "Salão", "Orc A": "Salão", "Orc B": "Salão", "Orc C": "Porta"})
