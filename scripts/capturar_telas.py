@@ -957,7 +957,7 @@ COMBATE_ITENS["characters"]["stelar"] = {
         {"nome": "Poção de Cura", "qtd": 2, "descricao": "2d4+2 PV"},
         {"nome": "Frasco de Ácido", "qtd": 1, "descricao": ""},
         {"nome": "Água Benta", "qtd": 1, "descricao": ""},
-        {"nome": "Poção de Força de Gigante", "qtd": 1, "descricao": ""},
+        {"nome": "Poção do Lago Escuro", "qtd": 1, "descricao": ""},
     ],
 }
 

@@ -172,8 +172,8 @@ def sofrer(ch: dict, entrando: bool = False) -> list[str]:
             continue
         if not _cobre(e, chave, zona):
             continue
-        if e["tipo"] == "espinhos" and not entrando:
-            continue                       # Crescer Espinhos só fere quem anda
+        if (e["tipo"] == "espinhos" or e.get("so_entrando")) and not entrando:
+            continue                       # Crescer Espinhos e os estrepes só ferem quem anda
         if chave in (e.get("ja_pegou") or []) and not entrando:
             e["ja_pegou"].remove(chave)
             continue
@@ -220,6 +220,13 @@ def _ferir(ch: dict, e: dict, quem: dict) -> str:
         texto += ": nenhum dano"
     if e.get("condicao") and e.get("save") and not passou and int(ch["sheet"].get("vida_atual", 0) or 0) > 0:
         texto += por_condicao(ch, e["condicao"], e, quem)
+    cs = memory.campaign.get("combat_state") or {}
+    if e.get("para") and not passou:
+        texto += " — para de andar neste turno"
+        eco = cs.get("turn_economy") or {}
+        eco.update(movimento_usado=True, movimento_extra=0)
+    if e.get("uma_vez") and not passou:
+        cs["efeitos_de_zona"] = [x for x in cs.get("efeitos_de_zona") or [] if x is not e]
     td._log_combat_event("area_dano", quem.get("name", ""), ch["name"], msg=texto, dano=dano,
                          hp=ch["sheet"].get("vida_atual"))
     return texto
@@ -233,6 +240,8 @@ def por_condicao(ch: dict, nome: str, e: dict, quem: dict) -> str:
     if any(td._norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c)) == td._norm_txt(nome) for c in conds):
         return ""
     c = {"nome": nome, "duracao": None, "por": quem.get("name", ""), "magia": e.get("magia", "")}
+    if e.get("escapa_cd"):
+        c.update(da_rede=True, escapa_cd=int(e["escapa_cd"]), preso_em=e.get("magia", ""))
     if nome == "Enjoado":
         c["duracao"] = 1                   # perde a ação deste turno; no próximo, outro teste
     if e.get("concentracao_de") and nome != "Caído":

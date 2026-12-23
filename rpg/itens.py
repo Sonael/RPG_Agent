@@ -87,6 +87,9 @@ def magicos() -> dict[str, dict]:
 
 
 def _singular_palavra(p: str) -> str:
+    # "Anel da Ação Livre" e "Anel de Ação Livre" são o mesmo anel.
+    if p in ("do", "da", "dos", "das"):
+        return "de"
     if len(p) <= 3:
         return p
     for fim, troca in (("oes", "ao"), ("aes", "ao"), ("ais", "al"), ("eis", "el"), ("ns", "m")):
@@ -278,7 +281,26 @@ def _arma_de(entrada: dict, bonus: int, magica: dict | None) -> dict:
                   "peso_kg": entrada["peso_kg"], "bonus": bonus,
                   "magica": bool(magica or bonus),
                   "item_magico": (magica or {}).get("chave", "")})
+    if (magica or {}).get("tipo_dano"):
+        dados["tipo_dano"] = magica["tipo_dano"]
+    # O Martelo de Arremesso Anão se arremessa; o de guerra, não.
+    longe = ((magica or {}).get("efeito") or {}).get("arremesso")
+    if longe:
+        dados["propriedades"] = sorted({*dados["propriedades"], "arremesso"})
+        dados["alcance_m"] = list(longe)
     return dados
+
+
+@lru_cache(maxsize=512)
+def _de_qualquer_arma(nome: str) -> dict | None:
+    """"Espada Longa Matadora de Gigantes": o item mágico que o SRD deixa ser de qualquer arma, dentro do nome."""
+    alvo = f" {_singular(norm(nome))} "
+    for e in magicos().values():
+        if e.get("qualquer_arma") and not e.get("sintetico"):
+            for n in (e["nome"], e["nome_srd"], *e.get("aliases", [])):
+                if any(f" {_singular(f)} " in alvo for f in _formas(n)):
+                    return e
+    return None
 
 
 def arma(nome: str) -> dict | None:
@@ -316,7 +338,7 @@ def arma_do_srd(nome: str) -> dict | None:
         return None
     fonte, e = achado
     if fonte == "comum":
-        return _arma_de(e, bonus, None)
+        return _arma_de(e, bonus, _de_qualquer_arma(base))
     return _arma_de(comuns()[e["base_arma"]], max(bonus, int(e.get("bonus", 0) or 0)), e)
 
 

@@ -233,6 +233,11 @@ def na_salvaguarda(alvo: dict, atributo: str, contra: str = "") -> tuple[int, bo
             if e.get("vantagem_save_magia"):
                 vantagem = True
                 notas.append(f"vantagem contra magia: {e.get('nome', 'efeito')}")
+        from rpg import itens_em_uso
+        aura = itens_em_uso.aura_contra_magia(alvo)
+        if aura:
+            vantagem = True
+            notas.append(f"vantagem contra magia: {aura}")
     from rpg import escolhidas
     if contra == "amedrontado" and escolhidas.escolheu(alvo, "Tática Defensiva", "Vontade de Aço"):
         vantagem = True
@@ -328,7 +333,8 @@ def fator_de_dano(alvo: dict, tipo: str, arma_magica: bool) -> tuple[float, str]
         return 0.5, "Ancestral Dracônico: metade"
     if tracos._magias_em_curso > 0 and quem_da_aura(alvo, "aura de combate"):
         return 0.5, "Aura de Combate: metade do dano de magia"
-    return 1.0, ""
+    from rpg import itens_em_uso
+    return itens_em_uso.fator_de_dano(alvo, tipo, arma_magica)
 
 
 def resistencia_brutal(alvo: dict, fisico: int) -> tuple[int, str]:
@@ -409,7 +415,7 @@ def vantagem_na_iniciativa(ch: dict) -> str:
     for nome, rotulo in (("instinto selvagem", "Instinto Selvagem"), ("resposta tatica", "Resposta Tática")):
         if tem(ch, nome):
             return rotulo
-    return ""
+    return next((e["nome"] for e in _td()._efeitos_de(ch) if e.get("vantagem_iniciativa")), "")
 
 
 def ao_rolar_iniciativa(ch: dict) -> list[str]:

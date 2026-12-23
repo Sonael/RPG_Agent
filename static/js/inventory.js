@@ -180,6 +180,7 @@
     const u = i.uso;
     if (!u) return '';
     const dica = u.detalhe ? ` title="${esc(u.detalhe)}"` : '';
+    if ((u.poderes || []).length) return '';      // moram no miolo: poderes()
     if (!u.pode) {
       return `<button class="inv-btn inv-btn-usar" disabled data-travado="1"${dica}>${esc(u.rotulo)}</button>`
         + `<small class="inv-uso-motivo">${esc(u.motivo)}</small>`;
@@ -193,6 +194,47 @@
                     onclick="window.Inventory._usar('${aspas(i.nome)}','${aspas(eu)}')">${esc(u.rotulo)}</button>`
       + outros.map(n => `<button class="inv-btn inv-btn-dar"${dica}
                     onclick="window.Inventory._usar('${aspas(i.nome)}','${aspas(n)}')">Dar a ${esc(n)}</button>`).join('');
+  }
+
+  function poderes(i) {
+    const lista = (i.uso || {}).poderes || [];
+    return lista.length ? `<div class="inv-poderes">${lista.map(p => poder(i, p)).join('')}</div>` : '';
+  }
+
+  // Uma linha por poder do item (rpg/itens_em_uso.py), com o que ele faz: no
+  // celular não há `title` para ler. O que o motor resolve age aqui; o que muda
+  // a cena vira uma frase no chat, para o Mestre narrar.
+  function poder(i, p) {
+    const linha = (rotulo, texto, resto, classe = '') =>
+      `<button class="inv-btn inv-btn-usar inv-poder ${classe}" ${resto}><b>${esc(rotulo)}</b>`
+      + `${classe ? '<em>na cena</em>' : ''}${texto ? `<small>${esc(texto)}</small>` : ''}</button>`;
+    if (!p.pode) {
+      return linha(p.rotulo, p.detalhe, 'disabled data-travado="1"')
+        + `<small class="inv-uso-motivo">${esc(p.motivo)}</small>`;
+    }
+    if (p.cena) {
+      return linha(p.rotulo, p.detalhe,
+                   `onclick="window.Inventory._naCena('${aspas(i.nome)}','${aspas(p.rotulo)}')"`, 'inv-btn-cena');
+    }
+    const clique = (id, alvo) => `onclick="window.Inventory._usar('${aspas(i.nome)}','${aspas(alvo)}','${aspas(id)}')"`;
+    const [eu, ...outros] = p.alvos || [];
+    const jeitos = (p.modos || []).length ? p.modos.map(m => [m.texto, `${p.id}|${m.id}`]) : [[p.detalhe, p.id]];
+    return jeitos.map(([texto, id]) => linha(p.rotulo, texto, clique(id, eu || ''))
+      + (outros.length ? `<div class="inv-poder-em">${outros.map(n =>
+          `<button class="inv-btn inv-btn-dar" ${clique(id, n)}>em ${esc(n)}</button>`).join('')}</div>` : '')).join('');
+  }
+
+  // Escreve a intenção no campo da conversa; quem envia é o jogador.
+  function naCena(item, rotulo) {
+    const campo = document.getElementById('chat-input');
+    if (!campo) return;
+    fechar();
+    const dele = campo.value.trim();
+    const quem = ((_last || {}).grupo || []).length > 1 ? `${_quem} usa` : 'Uso';
+    campo.value = `${dele ? dele + ' ' : ''}${quem} ${item}: ${rotulo.toLowerCase()}.`;
+    if (typeof autoResize === 'function') autoResize(campo);
+    if (typeof focarNoCampo === 'function') focarNoCampo();
+    campo.setSelectionRange(campo.value.length, campo.value.length);
   }
 
   // Sintonizar é um descanso curto (uma hora) com o item; desfazer é de graça.
@@ -270,6 +312,7 @@
               ${par((f.propriedades || []).length > 1 ? 'Propriedades' : 'Propriedade', (f.propriedades || []).join(', '))}
               ${i.qtd > 1 ? par('Quantidade', String(i.qtd)) + par('Peso', `${numero(i.peso)} kg cada`) : ''}
             </dl>
+            ${poderes(i)}
           </div>
         <div class="inv-item-acoes">
           ${usos(i)}
@@ -495,7 +538,8 @@
     _equipar: (item, slot) => agir({ action: 'equipar', item, slot }),
     _desequipar: (slot) => agir({ action: 'desequipar', slot }),
     _largar: (item) => agir({ action: 'largar', item }),
-    _usar: (item, alvo) => agir({ action: 'usar', item, alvo }),
+    _usar: (item, alvo, poder) => agir({ action: 'usar', item, alvo, slot: poder || '' }),
+    _naCena: naCena,
     _identificar: identificar,
     _sintonizar: (item) => agir({ action: 'sintonizar', item }),
     _dar: (item, alvo) => agir({ action: 'dar', item, alvo }),

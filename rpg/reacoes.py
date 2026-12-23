@@ -297,6 +297,15 @@ def _pode_reagir(char: dict, chave: str) -> dict | None:
     return habilidade_da_reacao(char, chave)
 
 
+def _reacao_livre(char: dict) -> bool:
+    """Pode reagir com o que um ITEM dá (sem habilidade na ficha): consciente, solto e com a reação."""
+    from rpg import tools_dnd as td
+    s = (char or {}).get("sheet") or {}
+    return bool(s and (char.get("status") or "").lower() not in td.OUT_OF_COMBAT_STATUSES
+                and int(s.get("vida_atual", 0) or 0) > 0 and not td._impedido_de_agir(char)
+                and td.reacao_automatica(char, "apanhar projeteis") and td._reaction_available(char))
+
+
 def _custo_de_mana(hab: dict) -> int:
     from rpg import resolucao, tools_dnd as td
     custo = int(hab.get("custo_mana", 0) or 0)
@@ -519,6 +528,22 @@ def reduzir_dano(atacante: dict, alvo: dict, componentes: list, a_distancia: boo
         msg = (f"{alvo['name']} usa Defletir Projéteis: reduz {min(reducao, total)} do dano "
                f"(1d10={d10} + DES + nível = {reducao}).")
         _registrar(alvo, "Defletir Projéteis", atacante.get("name", ""), msg)
+        return novos, [msg]
+    # Luvas de Apanhar Projéteis: 1d10 + DES, com a mão livre.
+    from rpg import itens_em_uso
+    luvas = itens_em_uso.apanhar(alvo) if (a_distancia and com_arma and not hab and _reacao_livre(alvo)) else None
+    if luvas and _confirmar(alvo, "apanhar projeteis", f"{atacante['name']} acerta {alvo['name']} à distância "
+                                                       f"({total} de dano). Usar {luvas['nome']}?"):
+        d10 = random.randint(1, 10)
+        reducao = max(0, d10 + td._modifier(int(alvo["sheet"].get("destreza", 10) or 10)))
+        resto, novos = reducao, []
+        for v, t in componentes:
+            corte = min(max(0, int(v or 0)), resto)
+            resto -= corte
+            novos.append((int(v or 0) - corte, t))
+        msg = (f"{alvo['name']} usa {luvas['nome']}: reduz {min(reducao, total)} do dano (1d10={d10} + DES)"
+               + (" e apanha o projétil." if reducao >= total else "."))
+        _registrar(alvo, luvas["nome"], atacante.get("name", ""), msg)
         return novos, [msg]
     if not a_distancia and _pode_reagir(alvo, "aparar"):
         from rpg import superioridade

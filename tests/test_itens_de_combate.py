@@ -26,7 +26,7 @@ def campo(povoar):
     alden["inventario"] = [_item("Poção de Cura", 2), _item("Frasco de Ácido", 2),
                            _item("Fogo Alquímico"), _item("Água Benta"),
                            _item("Antitoxina"), _item("Poção de Resistência ao Fogo"),
-                           _item("Poção de Força de Gigante"), _item("Pergaminho Misterioso")]
+                           _item("Poção do Lago Escuro"), _item("Pergaminho Misterioso")]
     povoar(alden,
            criar_ficha("Lyra", grupo=True, vida=5, vida_max=20),
            criar_ficha("Goblin", vida=30, destreza=10),
@@ -66,7 +66,7 @@ def test_fichas_dos_itens():
     assert td._efeito_de_item("Antídoto")["efeito"] == "antitoxina"
     assert td._efeito_de_item("Poção de Resistência ao Fogo")["tipo_dano"] == "fire"
     assert td._efeito_de_item("Poção de Resistência")["efeito"] == "desconhecido"
-    assert td._efeito_de_item("Poção de Força de Gigante")["efeito"] == "desconhecido"
+    assert td._efeito_de_item("Poção do Lago Escuro")["efeito"] == "desconhecido"
     assert td._efeito_de_item("Espada Longa") is None
     assert td._efeito_de_item("Corda") is None
 
@@ -74,8 +74,8 @@ def test_fichas_dos_itens():
 def test_snapshot_lista_os_desconhecidos_travados(campo):
     alden = next(c for c in td.combat_snapshot()["combatants"] if c["name"] == "Alden")
     por_nome = {i["nome"]: i for i in alden["itens_combate"]}
-    assert por_nome["Poção de Força de Gigante"]["usavel"] is False
-    assert "Ação Livre" in por_nome["Poção de Força de Gigante"]["motivo"]
+    assert por_nome["Poção do Lago Escuro"]["usavel"] is False
+    assert "Ação Livre" in por_nome["Poção do Lago Escuro"]["motivo"]
     assert por_nome["Frasco de Ácido"]["kind"] == "arremesso"
     assert por_nome["Antitoxina"]["kind"] == "si"
     assert por_nome["Poção de Cura"]["tipo_acao"] == "bonus"
@@ -90,10 +90,10 @@ def test_snapshot_lista_os_desconhecidos_travados(campo):
 # ---------------------------------------------------------------------------
 
 def test_item_desconhecido_e_recusado_sem_gastar(campo):
-    r = td.combat_action("item", actor="Alden", item="Poção de Força de Gigante")
+    r = td.combat_action("item", actor="Alden", item="Poção do Lago Escuro")
     assert r["ok"] is False and r["message"].startswith("Aviso:")
     assert "não foi gasto" in r["message"]
-    assert _qtd("Poção de Força de Gigante") == 1
+    assert _qtd("Poção do Lago Escuro") == 1
     assert _eco()["acao_usada"] is False
 
 

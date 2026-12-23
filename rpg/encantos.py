@@ -44,6 +44,8 @@ ENCANTOS = {
     "Dominate Person":   {"tipo": "dominado", "concentracao": True, "percebe": True},
     "Dominate Beast":    {"tipo": "dominado", "concentracao": True, "percebe": False},
     "Dominate Monster":  {"tipo": "dominado", "concentracao": True, "percebe": True},
+    # Não é magia: o Cetro do Domínio (rpg/itens_em_uso.py).
+    "Rod of Rulership":  {"tipo": "enfeitiçado", "horas": 8, "percebe": True},
 }
 
 ATITUDE_ENFEITICADO = 40   # "amistoso" (tools._FAIXAS_ATITUDE)

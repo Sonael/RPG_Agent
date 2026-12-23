@@ -265,7 +265,7 @@ def _mochila_com_consumiveis():
     estado = copy.deepcopy(cap.MOCHILA)
     estado["characters"]["stelar"]["inventario"] += [
         {"nome": "Frasco de Ácido", "qtd": 1, "descricao": ""},
-        {"nome": "Poção de Força de Gigante", "qtd": 1, "descricao": ""},
+        {"nome": "Poção do Lago Escuro", "qtd": 1, "descricao": ""},
     ]
     estado["characters"]["helena"] = {"sheet": {"vida_atual": 5}, "status": "vivo"}
     estado["combat_state"] = {"is_active": False, "initiative_order": []}
@@ -298,8 +298,8 @@ def test_o_que_nao_da_para_usar_fica_travado_com_o_motivo_escrito(navegador):
     _abrir_item(pg, "Frasco de Ácido")
     assert pg.is_disabled(f"{acido} .inv-btn-usar")
     assert "só em combate" in pg.inner_text(f"{acido} .inv-uso-motivo")
-    _abrir_item(pg, "Poção de Força de Gigante")
-    assert "mestre" in pg.inner_text(f"{_item('Poção de Força de Gigante')} .inv-uso-motivo")
+    _abrir_item(pg, "Poção do Lago Escuro")
+    assert "mestre" in pg.inner_text(f"{_item('Poção do Lago Escuro')} .inv-uso-motivo")
     # Outra ação na tela reabilita os botões ao terminar; o travado não pode voltar.
     _clicar(pg, f"{_item('Tocha')} .inv-btn-largar")
     assert pg.is_disabled(f"{acido} .inv-btn-usar"), "o botão travado voltou a funcionar"
@@ -442,3 +442,56 @@ def test_guardar_na_bolsa_tira_o_peso(navegador):
     assert 'deixa de pesar' in pg.inner_text('#inv-msg')
     assert 'na Bolsa de Contenção' in pg.inner_text(cota)
     assert pg.is_visible(f"{cota} .inv-btn-tirar-bolsa")
+
+
+# ── Os poderes dos itens (rpg/itens_em_uso.py) ────────────────────────────
+
+def _com_itens(*itens, sintonizados=(), viewport=None):
+    import capturar_telas as cap
+    estado = copy.deepcopy(cap.MOCHILA)
+    stelar = estado["characters"]["stelar"]
+    stelar["inventario"] = [{"nome": n, "qtd": 1, "descricao": "", "identificado": True} for n in itens]
+    stelar.setdefault("sheet", {})["sintonizados"] = list(sintonizados)
+    estado["combat_state"] = {"is_active": False, "initiative_order": []}
+    return estado
+
+
+def test_poder_de_cena_vai_escrito_para_a_conversa(navegador):
+    pg, erros = navegador(_com_itens("Cubo de Força", sintonizados=["Cubo de Força"]))
+    _abrir_item(pg, "Cubo de Força")
+    poder = pg.locator(f"{_item('Cubo de Força')} .inv-poder", has_text="Barreira contra Magia")
+    assert "na cena" in poder.inner_text()
+    poder.click()
+    pg.wait_for_selector("#inventory-overlay.hidden", state="attached", timeout=5000)
+    assert pg.input_value("#chat-input") == "Stelar usa Cubo de Força: barreira contra magia."
+    assert not erros, erros
+
+
+def test_poder_que_o_motor_resolve_age_na_mochila(navegador):
+    pg, erros = navegador(_com_itens("Unguento Restaurador"))
+    _abrir_item(pg, "Unguento Restaurador")
+    poderes = pg.locator(f"{_item('Unguento Restaurador')} .inv-poder:not(.inv-btn-cena):not(:disabled)")
+    assert poderes.count()
+    poderes.first.click()
+    pg.wait_for_function("document.getElementById('inv-msg').textContent.trim() !== ''", timeout=5000)
+    msg = pg.inner_text("#inv-msg")
+    assert "Unguento" in msg and not msg.startswith(("Erro:", "Aviso:")), msg
+    assert pg.input_value("#chat-input") == ""
+    assert not erros, erros
+
+
+def test_sem_sintonia_o_poder_aparece_travado_e_diz_por_que(navegador):
+    pg, _ = navegador(_com_itens("Cubo de Força"))
+    _abrir_item(pg, "Cubo de Força")
+    caixa = pg.locator(f"{_item('Cubo de Força')} .inv-poderes")
+    assert caixa.locator(".inv-poder").count() == caixa.locator(".inv-poder:disabled").count() > 0
+    assert "sintonizado" in caixa.inner_text()
+
+
+def test_no_celular_os_poderes_cabem_na_largura(navegador):
+    pg, _ = navegador(_com_itens("Cajado do Mago", sintonizados=["Cajado do Mago"]),
+                      viewport={"width": 360, "height": 723})
+    _abrir_item(pg, "Cajado do Mago")
+    fora = pg.evaluate("""[...document.querySelectorAll('.inv-item-on .inv-poder')].filter(b => {
+        const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.height < 40; }).length""")
+    assert pg.locator(".inv-item-on .inv-poder").count() > 5 and fora == 0

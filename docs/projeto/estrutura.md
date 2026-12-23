@@ -49,6 +49,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── escolhidas.py      O que o jogador marca no nível: totem, técnica, especialização, invocações
 │   ├── reacoes.py         Reações que o motor usa sozinho
 │   ├── sustentadas.py     Magias que voltam a agir sem mana, e áreas que ficam no chão
+│   ├── itens_em_uso.py    O que cada item faz ao ser usado, ao golpear e ao ser vestido
 │   ├── criaturas.py       Formas de fera, polimorfia e invocações
 │   ├── tracos.py          Em que tipo de criatura a magia pega
 │   ├── memory.py          Estado por sessão, proxy, persistência
@@ -68,6 +69,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── test_docs.py       Links da documentação e tamanho do README
 │   ├── test_docs_das_habilidades.py  Toda magia, habilidade e condição tem linha no documento
 │   ├── test_revisao_do_combate.py    A revisão regra por regra: ataque, magia, condição, alcance
+│   ├── test_itens_um_a_um.py         Todo poder de todo item, na luta e fora, e a regra de cada um
 │   ├── test_sustentadas.py           Magias sustentadas e áreas
 │   ├── test_consequencias_das_magias.py  O que a magia deixa depois
 │   ├── test_escolhas_de_classe.py    Totem, técnica do caçador, especialização

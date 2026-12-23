@@ -331,7 +331,29 @@
    "nome": "Rolamentos (saco com 1.000)",
    "aliases": [
     "esferas de metal"
-   ]
+   ],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Espalha no chão da zona: quem entra testa DES (CD 10) ou cai.",
+    "poderes": [
+     {
+      "nome": "Espalhar",
+      "texto": "quem entrar na sua zona testa DES (CD 10) ou fica Caído",
+      "mira": "area_em_si",
+      "quando": "luta",
+      "sem_magia": true,
+      "zona": {
+       "save": {
+        "atributo": "destreza",
+        "cd": 10
+       },
+       "condicao": {
+        "nome": "Caído"
+       }
+      }
+     }
+    ]
+   }
   },
   "barrel": {
    "nome": "Barril",
@@ -382,7 +404,31 @@
   },
   "caltrops-bag-of-20": {
    "nome": "Estrepes (saco com 20)",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Espalha no chão da zona: quem entra testa DES (CD 15) ou sofre 1 e para.",
+    "poderes": [
+     {
+      "nome": "Espalhar",
+      "texto": "quem entrar na sua zona testa DES (CD 15) ou sofre 1 de dano e para de andar",
+      "mira": "area_em_si",
+      "quando": "luta",
+      "sem_magia": true,
+      "zona": {
+       "save": {
+        "atributo": "destreza",
+        "cd": 15
+       },
+       "dano": {
+        "dado": "0d1+1",
+        "tipo": "piercing"
+       },
+       "para": true
+      }
+     }
+    ]
+   }
   },
   "candle": {
    "nome": "Vela",
@@ -492,7 +538,36 @@
   },
   "hunting-trap": {
    "nome": "Armadilha de Caça",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Arma no chão da zona: o primeiro que entra testa DES (CD 13) ou sofre 1d4 e fica preso (FOR CD 13).",
+    "poderes": [
+     {
+      "nome": "Armar",
+      "texto": "o primeiro a entrar na sua zona testa DES (CD 13) ou sofre 1d4 e fica Contido (FOR CD 13)",
+      "mira": "area_em_si",
+      "max": 1,
+      "quando": "luta",
+      "sem_magia": true,
+      "zona": {
+       "save": {
+        "atributo": "destreza",
+        "cd": 13
+       },
+       "dano": {
+        "dado": "1d4",
+        "tipo": "piercing"
+       },
+       "condicao": {
+        "nome": "Contido",
+        "escapa_cd": 13
+       },
+       "uma_vez": true
+      }
+     }
+    ]
+   }
   },
   "ink-1-ounce-bottle": {
    "nome": "Tinta (vidro)",
@@ -553,7 +628,26 @@
    "nome": "Algemas",
    "aliases": [
     "grilhões"
-   ]
+   ],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Prende quem já está dominado, rendido ou incapaz: Contido, FOR CD 20 para se soltar.",
+    "poderes": [
+     {
+      "nome": "Algemar",
+      "texto": "prende quem já está dominado, rendido ou incapaz; escapa com FOR CD 20",
+      "mira": "inimigo",
+      "passos": 0,
+      "so_indefeso": true,
+      "sem_magia": true,
+      "condicao": {
+       "nome": "Contido",
+       "escapa_cd": 20,
+       "fica": true
+      }
+     }
+    ]
+   }
   },
   "mess-kit": {
    "nome": "Kit de Refeição",
@@ -995,63 +1089,437 @@
   },
   "assassins-blood": {
    "nome": "Sangue de Assassino",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Ingerido: CON (CD 10), 1d12 de veneno e Envenenado por 24 horas; passando, só metade do dano.",
+    "poderes": [
+     {
+      "nome": "Pôr na Comida",
+      "texto": "1d12 de veneno e Envenenado por 24 horas; CON (CD 10): só metade do dano",
+      "mira": "inimigo",
+      "passos": 0,
+      "quando": "fora",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 10
+      },
+      "dano": {
+       "dado": "1d12",
+       "tipo": "poison",
+       "metade": true
+      },
+      "condicao": {
+       "nome": "Envenenado",
+       "horas": "24"
+      }
+     }
+    ]
+   }
   },
   "burnt-othur-fumes": {
    "nome": "Fumaça de Othur Queimado",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Inalado: CON (CD 13) ou 3d6 de veneno, e mais 1d6 por turno até passar três vezes.",
+    "poderes": [
+     {
+      "nome": "Lançar no Rosto",
+      "texto": "CON (CD 13) ou 3d6 de veneno, e mais 1d6 no começo de cada turno até passar três vezes",
+      "mira": "inimigo",
+      "passos": 1,
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 13
+      },
+      "dano": {
+       "dado": "3d6",
+       "tipo": "poison"
+      },
+      "efeito": {
+       "veneno_por_turno": {
+        "dado": "1d6",
+        "cd": 13,
+        "sucessos": 3
+       }
+      },
+      "nome_do_efeito": "Fumaça de Othur"
+     }
+    ]
+   }
   },
   "crawler-mucus": {
    "nome": "Muco de Rastejador",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Cobre uma arma: no acerto, CON (CD 13) ou Envenenado e Paralisado por um minuto (repete).",
+    "poderes": [
+     {
+      "nome": "Passar na Lâmina",
+      "texto": "no próximo acerto, CON (CD 13) ou Envenenado e Paralisado por um minuto, repetindo no fim do turno",
+      "mira": "nenhum",
+      "especial": "cobrir",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 13
+      },
+      "condicao": {
+       "nome": "Paralisado",
+       "repete": true,
+       "junto": [
+        "Envenenado"
+       ]
+      }
+     }
+    ]
+   }
   },
   "drow-poison": {
    "nome": "Veneno Drow",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Cobre uma arma: no acerto, CON (CD 13) ou Envenenado por 1 hora; falhando por 5, também desmaia.",
+    "poderes": [
+     {
+      "nome": "Passar na Lâmina",
+      "texto": "no próximo acerto, CON (CD 13) ou Envenenado por 1 hora; falhando por 5 ou mais, desmaia até levar dano",
+      "mira": "nenhum",
+      "especial": "cobrir",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 13
+      },
+      "condicao": {
+       "nome": "Envenenado",
+       "horas": "1",
+       "se_por_5": [
+        {
+         "nome": "Inconsciente",
+         "acaba_com_dano": true
+        }
+       ]
+      }
+     }
+    ]
+   }
   },
   "essense-of-either": {
    "nome": "Essência de Éter",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Inalado: CON (CD 15) ou Envenenado por 8 horas e desmaiado até levar dano.",
+    "poderes": [
+     {
+      "nome": "Lançar no Rosto",
+      "texto": "CON (CD 15) ou Envenenado por 8 horas e desmaiado até levar dano",
+      "mira": "inimigo",
+      "passos": 1,
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Envenenado",
+       "horas": "8",
+       "junto": [
+        {
+         "nome": "Inconsciente",
+         "acaba_com_dano": true
+        }
+       ]
+      }
+     }
+    ]
+   }
   },
   "malice": {
    "nome": "Malícia",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Inalado: CON (CD 15) ou Envenenado e Cego por 1 hora.",
+    "poderes": [
+     {
+      "nome": "Lançar no Rosto",
+      "texto": "CON (CD 15) ou Envenenado e Cego por 1 hora",
+      "mira": "inimigo",
+      "passos": 1,
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Envenenado",
+       "horas": "1",
+       "junto": [
+        "Cego"
+       ]
+      }
+     }
+    ]
+   }
   },
   "midnight-tears": {
    "nome": "Lágrimas da Meia-Noite",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Ingerido: age à meia-noite, 9d6 de veneno, CON (CD 17) metade.",
+    "poderes": [
+     {
+      "nome": "Pôr na Comida",
+      "texto": "à meia-noite, 9d6 de veneno; CON (CD 17) reduz à metade",
+      "mira": "inimigo",
+      "passos": 0,
+      "quando": "fora",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 17
+      },
+      "dano": {
+       "dado": "9d6",
+       "tipo": "poison",
+       "metade": true
+      }
+     }
+    ]
+   }
   },
   "oil-of-taggit": {
    "nome": "Óleo de Taggit",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Cobre uma arma: no acerto, CON (CD 13) ou Envenenado por 24 horas e desmaiado até levar dano.",
+    "poderes": [
+     {
+      "nome": "Passar na Lâmina",
+      "texto": "no próximo acerto, CON (CD 13) ou Envenenado por 24 horas e desmaiado até levar dano",
+      "mira": "nenhum",
+      "especial": "cobrir",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 13
+      },
+      "condicao": {
+       "nome": "Envenenado",
+       "horas": "24",
+       "junto": [
+        {
+         "nome": "Inconsciente",
+         "acaba_com_dano": true
+        }
+       ]
+      }
+     }
+    ]
+   }
   },
   "pale-tincture": {
    "nome": "Tintura Pálida",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Ingerido: CON (CD 16) ou 1d6 de veneno e Envenenado, repetindo a cada 24 horas até passar sete vezes.",
+    "poderes": [
+     {
+      "nome": "Pôr na Comida",
+      "texto": "CON (CD 16) ou 1d6 de veneno e Envenenado; repete a cada 24 horas até passar sete vezes",
+      "mira": "inimigo",
+      "passos": 0,
+      "quando": "fora",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 16
+      },
+      "dano": {
+       "dado": "1d6",
+       "tipo": "poison"
+      },
+      "condicao": {
+       "nome": "Envenenado",
+       "horas": "168"
+      }
+     }
+    ]
+   }
   },
   "poison-basic": {
    "nome": "Veneno Básico (frasco)",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Cobre uma arma por um minuto: cada acerto pede CON (CD 10) ou 1d4 de veneno.",
+    "poderes": [
+     {
+      "nome": "Passar na Lâmina",
+      "texto": "por um minuto, cada acerto pede CON (CD 10) ou 1d4 de veneno",
+      "mira": "nenhum",
+      "especial": "cobrir",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 10
+      },
+      "fica": true,
+      "veneno": {
+       "dado": "1d4",
+       "tipo": "poison",
+       "so_no_save": true,
+       "metade": false
+      }
+     }
+    ]
+   }
   },
   "purple-worm-poison": {
    "nome": "Veneno de Verme Púrpura",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Cobre uma arma: no acerto, 12d6 de veneno, CON (CD 19) metade.",
+    "poderes": [
+     {
+      "nome": "Passar na Lâmina",
+      "texto": "no próximo acerto, 12d6 de veneno; CON (CD 19) reduz à metade",
+      "mira": "nenhum",
+      "especial": "cobrir",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 19
+      },
+      "veneno": {
+       "dado": "12d6",
+       "tipo": "poison",
+       "so_no_save": true,
+       "metade": true
+      }
+     }
+    ]
+   }
   },
   "serpent-venom": {
    "nome": "Veneno de Serpente",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Cobre uma arma: no acerto, 3d6 de veneno, CON (CD 11) metade.",
+    "poderes": [
+     {
+      "nome": "Passar na Lâmina",
+      "texto": "no próximo acerto, 3d6 de veneno; CON (CD 11) reduz à metade",
+      "mira": "nenhum",
+      "especial": "cobrir",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 11
+      },
+      "veneno": {
+       "dado": "3d6",
+       "tipo": "poison",
+       "so_no_save": true,
+       "metade": true
+      }
+     }
+    ]
+   }
   },
   "torpor": {
    "nome": "Torpor",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Ingerido: CON (CD 15) ou Envenenado e Incapacitado por 4d6 horas.",
+    "poderes": [
+     {
+      "nome": "Pôr na Comida",
+      "texto": "CON (CD 15) ou Envenenado e Incapacitado por 4d6 horas",
+      "mira": "inimigo",
+      "passos": 0,
+      "quando": "fora",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Envenenado",
+       "horas": "4d6",
+       "junto": [
+        "Incapacitado"
+       ]
+      }
+     }
+    ]
+   }
   },
   "truth-serum": {
    "nome": "Soro da Verdade",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Ingerido: CON (CD 11) ou Envenenado por 1 hora, sem conseguir mentir de propósito.",
+    "poderes": [
+     {
+      "nome": "Pôr na Comida",
+      "texto": "CON (CD 11) ou Envenenado por 1 hora, e não consegue mentir de propósito",
+      "mira": "inimigo",
+      "passos": 0,
+      "quando": "fora",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 11
+      },
+      "condicao": {
+       "nome": "Envenenado",
+       "horas": "1"
+      }
+     }
+    ]
+   }
   },
   "wyvern-poison": {
    "nome": "Veneno de Serpe",
-   "aliases": []
+   "aliases": [],
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Cobre uma arma: no acerto, 7d6 de veneno, CON (CD 15) metade.",
+    "poderes": [
+     {
+      "nome": "Passar na Lâmina",
+      "texto": "no próximo acerto, 7d6 de veneno; CON (CD 15) reduz à metade",
+      "mira": "nenhum",
+      "especial": "cobrir",
+      "sem_magia": true,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      },
+      "veneno": {
+       "dado": "7d6",
+       "tipo": "poison",
+       "so_no_save": true,
+       "metade": true
+      }
+     }
+    ]
+   }
   },
   "carriage": {
    "nome": "Carruagem",
@@ -1188,25 +1656,97 @@
   },
   "Amulet of Proof against Detection and Location": {
    "nome": "Amuleto contra Detecção e Localização",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Esconde quem o usa de magias de adivinhação e de sensores mágicos (o Mestre aplica)."
+   }
   },
   "Amulet of the Planes": {
    "nome": "Amuleto dos Planos",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Viagem Planar, com um teste de INT (CD 15); na falha, o destino é ao acaso."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Viagem Planar, com um teste de INT (CD 15); na falha, o destino é ao acaso.",
+    "poderes": [
+     {
+      "nome": "Viajar entre Planos",
+      "texto": "Viagem Planar: teste de INT (CD 15); na falha, o grupo cai num plano ao acaso",
+      "cena": true
+     }
+    ]
+   }
   },
   "Animated Shield": {
    "nome": "Escudo Animado",
    "aliases": [],
-   "base_armadura": "shield"
+   "base_armadura": "shield",
+   "efeito": {
+    "nota": "Ação bônus: o escudo flutua e protege sozinho (+2 na CA) com as mãos livres."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Ação bônus: o escudo flutua e protege sozinho (+2 na CA) com as mãos livres.",
+    "poderes": [
+     {
+      "nome": "Animar",
+      "texto": "o escudo flutua ao lado: +2 na CA até o fim da luta, com as mãos livres",
+      "acao": "bonus",
+      "mira": "si",
+      "quando": "luta",
+      "solto": true,
+      "efeito": {
+       "ca": 2
+      }
+     }
+    ]
+   }
   },
   "Apparatus of the Crab": {
    "nome": "Aparato do Caranguejo",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Um barril que vira submarino em forma de caranguejo (CA 20, 200 PV), para duas pessoas."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Um barril que vira submarino em forma de caranguejo (CA 20, 200 PV), para duas pessoas.",
+    "poderes": [
+     {
+      "nome": "Entrar e Operar",
+      "texto": "as alavancas o fazem andar, nadar e atacar com as garras (+8, 2d6)",
+      "cena": true
+     }
+    ]
+   }
   },
   "Armor of Invulnerability": {
    "nome": "Armadura da Invulnerabilidade",
    "aliases": [],
-   "base_armadura": "plate"
+   "base_armadura": "plate",
+   "efeito": {
+    "nota": "Resistência a dano não mágico; uma vez por dia, imunidade a ele por 10 minutos.",
+    "resiste_nao_magico": true
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Resistência a dano não mágico; uma vez por dia, imunidade a ele por 10 minutos.",
+    "poderes": [
+     {
+      "nome": "Invulnerável",
+      "texto": "imune a dano não mágico até o fim da luta",
+      "mira": "si",
+      "vestido": true,
+      "quando": "luta",
+      "por_dia": 1,
+      "efeito": {
+       "imune_nao_magico": true
+      }
+     }
+    ]
+   }
   },
   "Armor of Resistance": {
    "nome": "Armadura de Resistência",
@@ -1220,42 +1760,282 @@
   "Armor of Vulnerability": {
    "nome": "Armadura da Vulnerabilidade",
    "aliases": [],
-   "base_armadura": "plate"
+   "base_armadura": "plate",
+   "efeito": {
+    "nota": "Amaldiçoada: resistência a um dos danos físicos (o nome diz qual) e vulnerabilidade aos outros dois. Não sai sem Remover Maldição.",
+    "maldita": true,
+    "resistencias": [
+     "bludgeoning"
+    ],
+    "vulnerabilidades": [
+     "slashing",
+     "piercing"
+    ],
+    "por_nome": {
+     "cortante": {
+      "efeito": {
+       "resistencias": [
+        "slashing"
+       ],
+       "vulnerabilidades": [
+        "piercing",
+        "bludgeoning"
+       ]
+      }
+     },
+     "perfurante": {
+      "efeito": {
+       "resistencias": [
+        "piercing"
+       ],
+       "vulnerabilidades": [
+        "slashing",
+        "bludgeoning"
+       ]
+      }
+     },
+     "contundente": {
+      "efeito": {
+       "resistencias": [
+        "bludgeoning"
+       ],
+       "vulnerabilidades": [
+        "slashing",
+        "piercing"
+       ]
+      }
+     }
+    }
+   }
   },
   "Arrow-Catching Shield": {
    "nome": "Escudo Apanha-Flechas",
    "aliases": [
     "escudo apanha flechas"
    ],
-   "base_armadura": "shield"
+   "base_armadura": "shield",
+   "efeito": {
+    "nota": "+2 na CA contra ataques à distância, além do bônus do escudo; reação para receber a flecha que ia num vizinho (o Mestre aplica).",
+    "ca_distancia": 2
+   }
   },
   "Arrow of Slaying": {
    "nome": "Flecha Assassina",
    "aliases": [
     "flecha da morte"
-   ]
+   ],
+   "efeito": {
+    "nota": "CON (CD 17) ou 6d10 perfurante a mais (metade se passar), só no tipo de criatura do nome (\"Flecha Assassina de Dragões\"). Depois vira flecha comum.",
+    "municao": "arrow-bow",
+    "golpe": {
+     "dado": "6d10",
+     "tipo": "piercing",
+     "save": {
+      "atributo": "constituicao",
+      "cd": 17
+     },
+     "so_no_save": true,
+     "metade": true
+    }
+   }
   },
   "Bag of Beans": {
    "nome": "Bolsa de Feijões",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3d4 feijões: despejar todos explode (5d4 de fogo, DES CD 15); plantar um dá um efeito ao acaso."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3d4 feijões: despejar todos explode (5d4 de fogo, DES CD 15); plantar um dá um efeito ao acaso.",
+    "cargas_iniciais": "3d4",
+    "acaba": true,
+    "unidade": "feijões",
+    "poderes": [
+     {
+      "nome": "Despejar Tudo",
+      "texto": "5d4 de fogo na zona do alvo, DES (CD 15) reduz à metade; gasta todos",
+      "mira": "area",
+      "passos": 1,
+      "todos": true,
+      "quando": "luta",
+      "cargas": 1,
+      "tudo": true,
+      "save": {
+       "atributo": "destreza",
+       "cd": 15
+      },
+      "dano": {
+       "dado": "5d4",
+       "tipo": "fire",
+       "metade": true
+      }
+     },
+     {
+      "nome": "Plantar um Feijão",
+      "texto": "em um minuto brota um efeito ao acaso (o Mestre rola 1d100)",
+      "cena": true,
+      "cargas": 1
+     }
+    ]
+   }
   },
   "Bag of Devouring": {
    "nome": "Bolsa Devoradora",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Parece uma Bolsa de Contenção, mas é uma boca: come o que é orgânico."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Parece uma Bolsa de Contenção, mas é uma boca: come o que é orgânico.",
+    "poderes": [
+     {
+      "nome": "Pôr Algo Dentro",
+      "texto": "a bolsa pode puxar a mão de quem mexe (FOR CD 15 para sair)",
+      "cena": true
+     }
+    ]
+   }
   },
   "Bag of Holding": {
    "nome": "Bolsa de Contenção",
    "aliases": [
     "bolsa sem fundo"
-   ]
+   ],
+   "efeito": {
+    "nota": "Leva até 225 kg e pesa 7: o que vai dentro não conta na carga."
+   }
   },
   "Bag of Tricks": {
    "nome": "Bolsa de Truques",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Três vezes por dia, tira uma bola de pelo que vira uma fera ao acaso (cinza, ferrugem ou castanha: cada bolsa tem as suas).",
+    "por_nome": {
+     "cinza": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Tirar uma Bola de Pelo",
+         "texto": "a bola vira uma fera ao acaso, que obedece a você até o amanhecer",
+         "cargas": 1,
+         "invocar": {
+          "sorteio": [
+           "rato",
+           "javali",
+           "pantera",
+           "lobo atroz"
+          ],
+          "horas": 24
+         }
+        }
+       ]
+      }
+     },
+     "ferrugem": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Tirar uma Bola de Pelo",
+         "texto": "a bola vira uma fera ao acaso, que obedece a você até o amanhecer",
+         "cargas": 1,
+         "invocar": {
+          "sorteio": [
+           "rato",
+           "coruja",
+           "mastim",
+           "cabra",
+           "leao",
+           "urso pardo"
+          ],
+          "horas": 24
+         }
+        }
+       ]
+      }
+     },
+     "castanh|marrom": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Tirar uma Bola de Pelo",
+         "texto": "a bola vira uma fera ao acaso, que obedece a você até o amanhecer",
+         "cargas": 1,
+         "invocar": {
+          "sorteio": [
+           "macaco",
+           "urso negro",
+           "lobo",
+           "tigre"
+          ],
+          "horas": 24
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "Três vezes por dia, tira uma bola de pelo que vira uma fera ao acaso (cinza, ferrugem ou castanha: cada bolsa tem as suas).",
+    "cargas": 3,
+    "recarga": "3",
+    "unidade": "usos",
+    "poderes": [
+     {
+      "nome": "Tirar uma Bola de Pelo",
+      "texto": "a bola vira uma fera ao acaso, que obedece a você até o amanhecer",
+      "cargas": 1,
+      "invocar": {
+       "sorteio": [
+        "rato",
+        "javali",
+        "pantera",
+        "lobo atroz"
+       ],
+       "horas": 24
+      }
+     }
+    ]
+   }
   },
   "Bead of Force": {
    "nome": "Conta de Força",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Arremesso: 5d4 de força na zona do alvo, e quem falha (DES CD 15) fica preso numa esfera por um minuto."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Arremesso: 5d4 de força na zona do alvo, e quem falha (DES CD 15) fica preso numa esfera por um minuto.",
+    "poderes": [
+     {
+      "nome": "Arremessar",
+      "texto": "5d4 de força e preso na esfera; DES (CD 15) evita os dois",
+      "mira": "area",
+      "passos": 2,
+      "todos": true,
+      "quando": "luta",
+      "save": {
+       "atributo": "destreza",
+       "cd": 15
+      },
+      "dano": {
+       "dado": "5d4",
+       "tipo": "force"
+      },
+      "condicao": {
+       "nome": "Na esfera",
+       "turnos": 10
+      }
+     }
+    ]
+   }
   },
   "Belt of Cloud Giant Strength": {
    "nome": "Cinto de Força do Gigante das Nuvens",
@@ -1271,7 +2051,30 @@
    "nome": "Cinto dos Anões",
    "aliases": [
     "cinto anão"
-   ]
+   ],
+   "efeito": {
+    "nota": "+2 em Constituição (até 20). Quem não é anão ganha resistência a veneno, vantagem contra Envenenado e visão no escuro de 18 m.",
+    "atributo_mais": {
+     "constituicao": {
+      "mais": 2,
+      "max": 20
+     }
+    },
+    "condicao_raca": {
+     "menos": [
+      "anao"
+     ],
+     "efeito": {
+      "vantagem_save_contra": [
+       "envenenado"
+      ],
+      "resistencias": [
+       "poison"
+      ],
+      "visao_no_escuro": 18
+     }
+    }
+   }
   },
   "Belt of Fire Giant Strength": {
    "nome": "Cinto de Força do Gigante do Fogo",
@@ -1337,11 +2140,46 @@
   },
   "Boots of Levitation": {
    "nome": "Botas da Levitação",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Levitação em si mesmo, à vontade."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Levitação em si mesmo, à vontade.",
+    "magias": [
+     {
+      "magia": "Levitate"
+     }
+    ]
+   }
   },
   "Boots of Speed": {
    "nome": "Botas da Velocidade",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Ação bônus: dobra o deslocamento, e os ataques de oportunidade contra você têm desvantagem. Dez minutos por dia."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Ação bônus: dobra o deslocamento, e os ataques de oportunidade contra você têm desvantagem. Dez minutos por dia.",
+    "poderes": [
+     {
+      "nome": "Bater os Calcanhares",
+      "texto": "mais uma zona de movimento por turno, e desvantagem nos ataques de oportunidade contra você, até o fim da luta",
+      "acao": "bonus",
+      "mira": "si",
+      "vestido": true,
+      "quando": "luta",
+      "por_dia": 1,
+      "efeito": {
+       "movimento_por_turno": 1,
+       "desvantagem_de_oportunidade": true
+      },
+      "movimento_agora": true
+     }
+    ]
+   }
   },
   "Boots of Striding and Springing": {
    "nome": "Botas de Passos Largos e Saltos",
@@ -1353,11 +2191,36 @@
   },
   "Boots of the Winterlands": {
    "nome": "Botas das Terras Invernais",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Resistência a frio; neve e gelo não atrapalham.",
+    "resistencias": [
+     "cold"
+    ]
+   }
   },
   "Bowl of Commanding Water Elementals": {
    "nome": "Tigela de Comandar Elementais da Água",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma vez por dia, invoca um elemental da água por 1 hora (concentração)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia, invoca um elemental da água por 1 hora (concentração).",
+    "poderes": [
+     {
+      "nome": "Invocar o Elemental",
+      "texto": "um elemental da água obedece a você enquanto durar a concentração",
+      "por_dia": 1,
+      "invocar": {
+       "chave": "elemental da agua",
+       "horas": 1,
+       "concentracao": true
+      }
+     }
+    ]
+   }
   },
   "Bracers of Archery": {
    "nome": "Braçadeiras de Arquearia",
@@ -1381,7 +2244,26 @@
   },
   "Brazier of Commanding Fire Elementals": {
    "nome": "Braseiro de Comandar Elementais do Fogo",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma vez por dia, invoca um elemental do fogo por 1 hora (concentração)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia, invoca um elemental do fogo por 1 hora (concentração).",
+    "poderes": [
+     {
+      "nome": "Invocar o Elemental",
+      "texto": "um elemental do fogo obedece a você enquanto durar a concentração",
+      "por_dia": 1,
+      "invocar": {
+       "chave": "elemental do fogo",
+       "horas": 1,
+       "concentracao": true
+      }
+     }
+    ]
+   }
   },
   "Brooch of Shielding": {
    "nome": "Broche Protetor",
@@ -1389,47 +2271,173 @@
     "broche de blindagem"
    ],
    "efeito": {
-    "nota": "Resistência a dano de força.",
+    "nota": "Resistência a dano de força. Mísseis Mágicos não ferem você.",
     "resistencias": [
      "force"
-    ]
+    ],
+    "imune_misseis": true
    }
   },
   "Broom of Flying": {
    "nome": "Vassoura Voadora",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Voa com quem a monta (até 180 kg), a 15 m; vai e volta sozinha a até 1,5 km."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Voa com quem a monta (até 180 kg), a 15 m; vai e volta sozinha a até 1,5 km.",
+    "poderes": [
+     {
+      "nome": "Voar",
+      "texto": "a vassoura leva quem a monta pelo ar",
+      "cena": true
+     }
+    ]
+   }
   },
   "Candle of Invocation": {
    "nome": "Vela da Invocação",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Queima por 4 horas; abençoa quem é da índole dela e pode abrir um Portal."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Queima por 4 horas; abençoa quem é da índole dela e pode abrir um Portal.",
+    "poderes": [
+     {
+      "nome": "Acender",
+      "texto": "vantagem a quem é da índole da vela, ou um Portal que a consome",
+      "cena": true
+     }
+    ]
+   }
   },
   "Cape of the Mountebank": {
    "nome": "Capa do Charlatão",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Porta Dimensional uma vez por dia, numa nuvem de fumaça."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Porta Dimensional uma vez por dia, numa nuvem de fumaça.",
+    "magias": [
+     {
+      "magia": "Dimension Door",
+      "por_dia": 1
+     }
+    ]
+   }
   },
   "Carpet of Flying": {
    "nome": "Tapete Voador",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Voa com o grupo em cima, conforme o tamanho."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Voa com o grupo em cima, conforme o tamanho.",
+    "poderes": [
+     {
+      "nome": "Voar",
+      "texto": "o tapete sobe com quem está em cima dele",
+      "cena": true
+     }
+    ]
+   }
   },
   "Censer of Controlling Air Elementals": {
    "nome": "Incensário de Controlar Elementais do Ar",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma vez por dia, invoca um elemental do ar por 1 hora (concentração)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia, invoca um elemental do ar por 1 hora (concentração).",
+    "poderes": [
+     {
+      "nome": "Invocar o Elemental",
+      "texto": "um elemental do ar obedece a você enquanto durar a concentração",
+      "por_dia": 1,
+      "invocar": {
+       "chave": "elemental do ar",
+       "horas": 1,
+       "concentracao": true
+      }
+     }
+    ]
+   }
   },
   "Chime of Opening": {
    "nome": "Sino da Abertura",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Dez toques: abre fechaduras, portas e tampas."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Dez toques: abre fechaduras, portas e tampas.",
+    "poderes": [
+     {
+      "nome": "Tocar",
+      "texto": "uma fechadura, trava ou tampa a até 36 m se abre",
+      "cena": true,
+      "estoque": "10"
+     }
+    ]
+   }
   },
   "Circlet of Blasting": {
    "nome": "Diadema Explosivo",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Raio Ardente (+5 no ataque) uma vez por dia."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Raio Ardente (+5 no ataque) uma vez por dia.",
+    "magias": [
+     {
+      "magia": "Scorching Ray",
+      "por_dia": 1,
+      "ataque": 5
+     }
+    ]
+   }
   },
   "Cloak of Arachnida": {
    "nome": "Manto da Aranha",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Resistência a veneno; anda por paredes e tetos; conjura Teia (CD 13) uma vez por dia.",
+    "resistencias": [
+     "poison"
+    ]
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Resistência a veneno; anda por paredes e tetos; conjura Teia (CD 13) uma vez por dia.",
+    "magias": [
+     {
+      "magia": "Web",
+      "por_dia": 1,
+      "cd": 13
+     }
+    ]
+   }
   },
   "Cloak of Displacement": {
    "nome": "Manto do Deslocamento",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Ataques contra quem o veste têm desvantagem. Apaga ao sofrer dano, até o começo do próximo turno, e enquanto a pessoa estiver presa ou incapaz.",
+    "desvantagem_contra_mim": true,
+    "apaga_com_dano": true
+   }
   },
   "Cloak of Elvenkind": {
    "nome": "Manto Élfico",
@@ -1457,35 +2465,179 @@
   },
   "Cloak of the Bat": {
    "nome": "Manto do Morcego",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Vantagem em Furtividade; no escuro, voa (o Mestre narra) e vira morcego uma vez por dia.",
+    "vantagem_pericias": [
+     "furtividade"
+    ]
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Vantagem em Furtividade; no escuro, voa (o Mestre narra) e vira morcego uma vez por dia.",
+    "poderes": [
+     {
+      "nome": "Virar Morcego",
+      "texto": "assume a forma de um morcego",
+      "mira": "si",
+      "especial": "transformar",
+      "forma": "morcego",
+      "por_dia": 1
+     }
+    ]
+   }
   },
   "Cloak of the Manta Ray": {
    "nome": "Manto da Arraia",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Respira debaixo d'água e nada a 18 m com o capuz posto."
+   }
   },
   "Crystal Ball": {
    "nome": "Bola de Cristal",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Vidência (CD 17), à vontade."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Vidência (CD 17), à vontade.",
+    "cd": 17,
+    "magias": [
+     {
+      "magia": "Scrying"
+     }
+    ]
+   }
   },
   "Crystal Ball of Mind Reading": {
    "nome": "Bola de Cristal da Leitura da Mente",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Vidência (CD 17), e lê os pensamentos de quem vê."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Vidência (CD 17), e lê os pensamentos de quem vê.",
+    "cd": 17,
+    "magias": [
+     {
+      "magia": "Scrying"
+     },
+     {
+      "magia": "Detect Thoughts"
+     }
+    ]
+   }
   },
   "Crystal Ball of Telepathy": {
    "nome": "Bola de Cristal da Telepatia",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Vidência (CD 17), fala por telepatia com quem vê, e Sugestão uma vez por dia."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Vidência (CD 17), fala por telepatia com quem vê, e Sugestão uma vez por dia.",
+    "cd": 17,
+    "magias": [
+     {
+      "magia": "Scrying"
+     },
+     {
+      "magia": "Suggestion",
+      "por_dia": 1
+     }
+    ]
+   }
   },
   "Crystal Ball of True Seeing": {
    "nome": "Bola de Cristal da Visão Verdadeira",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Vidência (CD 17) com visão da verdade."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Vidência (CD 17) com visão da verdade.",
+    "cd": 17,
+    "magias": [
+     {
+      "magia": "Scrying"
+     }
+    ]
+   }
   },
   "Cube of Force": {
    "nome": "Cubo de Força",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "36 cargas: uma barreira em volta de você por um minuto, contra gases, matéria, criaturas ou magia (1 a 5 cargas). Recupera 1d20 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "36 cargas: uma barreira em volta de você por um minuto, contra gases, matéria, criaturas ou magia (1 a 5 cargas). Recupera 1d20 ao amanhecer.",
+    "cargas": 36,
+    "recarga": "1d20",
+    "poderes": [
+     {
+      "nome": "Barreira contra Gases",
+      "texto": "nada gasoso passa por um minuto",
+      "cena": true,
+      "cargas": 1
+     },
+     {
+      "nome": "Barreira contra Matéria",
+      "texto": "nada sem vida passa por um minuto",
+      "cena": true,
+      "cargas": 2
+     },
+     {
+      "nome": "Barreira contra Criaturas",
+      "texto": "nada vivo passa por um minuto",
+      "cena": true,
+      "cargas": 3
+     },
+     {
+      "nome": "Barreira contra Magia",
+      "texto": "nenhum efeito de magia passa por um minuto",
+      "cena": true,
+      "cargas": 4
+     },
+     {
+      "nome": "Barreira Total",
+      "texto": "nada passa por um minuto",
+      "cena": true,
+      "cargas": 5
+     }
+    ]
+   }
   },
   "Cubic Gate": {
    "nome": "Portão Cúbico",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas (CD 17): Portal ou Viagem Planar para um de seis planos. Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas (CD 17): Portal ou Viagem Planar para um de seis planos. Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "cd": 17,
+    "sem_desfazer": true,
+    "magias": [
+     {
+      "magia": "Plane Shift",
+      "cargas": 1
+     },
+     {
+      "magia": "Gate",
+      "cargas": 2
+     }
+    ]
+   }
   },
   "Dagger of Venom": {
    "nome": "Adaga Venenosa",
@@ -1493,28 +2645,138 @@
     "adaga do veneno"
    ],
    "base_arma": "dagger",
-   "bonus": 1
+   "bonus": 1,
+   "efeito": {
+    "nota": "+1. Ação, uma vez por dia: a lâmina se cobre de veneno (CON CD 15 ou 2d10 e Envenenado)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "+1. Ação, uma vez por dia: a lâmina se cobre de veneno (CON CD 15 ou 2d10 e Envenenado).",
+    "poderes": [
+     {
+      "nome": "Cobrir de Veneno",
+      "texto": "o próximo acerto pede CON (CD 15): 2d10 de veneno e Envenenado por um minuto",
+      "mira": "nenhum",
+      "especial": "cobrir",
+      "propria": true,
+      "rotulo": "veneno",
+      "por_dia": 1,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      },
+      "veneno": {
+       "dado": "2d10",
+       "tipo": "poison",
+       "so_no_save": true
+      },
+      "condicao": {
+       "nome": "Envenenado"
+      }
+     }
+    ]
+   }
   },
   "Dancing Sword": {
    "nome": "Espada Dançante",
    "aliases": [],
-   "base_arma": "longsword"
+   "base_arma": "longsword",
+   "efeito": {
+    "nota": "Ação bônus: a espada voa e ataca sozinha, até na zona vizinha."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Ação bônus: a espada voa e ataca sozinha, até na zona vizinha.",
+    "poderes": [
+     {
+      "nome": "Dançar",
+      "texto": "a espada voa e faz um ataque, até na zona vizinha",
+      "acao": "bonus",
+      "mira": "inimigo",
+      "passos": 1,
+      "quando": "luta",
+      "empunhada": true,
+      "especial": "atacar",
+      "voa": true
+     }
+    ]
+   }
   },
   "Decanter of Endless Water": {
    "nome": "Decantador de Água Infinita",
    "aliases": [
     "jarro de água infinita"
-   ]
+   ],
+   "efeito": {
+    "nota": "Jorra água sem fim. Gêiser: FOR (CD 13) ou 1d4 e Caído."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Jorra água sem fim. Gêiser: FOR (CD 13) ou 1d4 e Caído.",
+    "poderes": [
+     {
+      "nome": "Gêiser",
+      "texto": "o alvo testa FOR (CD 13) ou sofre 1d4 e cai",
+      "mira": "inimigo",
+      "passos": 1,
+      "quando": "luta",
+      "save": {
+       "atributo": "forca",
+       "cd": 13
+      },
+      "dano": {
+       "dado": "1d4",
+       "tipo": "bludgeoning"
+      },
+      "condicao": {
+       "nome": "Caído"
+      }
+     },
+     {
+      "nome": "Jorrar Água",
+      "texto": "de 4 a 120 litros por rodada, doce ou salgada",
+      "cena": true
+     }
+    ]
+   }
   },
   "Deck of Illusions": {
    "nome": "Baralho das Ilusões",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Cada carta jogada vira a ilusão de uma criatura."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Cada carta jogada vira a ilusão de uma criatura.",
+    "poderes": [
+     {
+      "nome": "Jogar uma Carta",
+      "texto": "a ilusão da criatura desenhada aparece e obedece",
+      "cena": true
+     }
+    ]
+   }
   },
   "Deck of Many Things": {
    "nome": "Baralho das Muitas Coisas",
    "aliases": [
     "baralho do destino"
-   ]
+   ],
+   "efeito": {
+    "nota": "Cada carta muda uma vida, para o bem ou para a ruína."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Cada carta muda uma vida, para o bem ou para a ruína.",
+    "poderes": [
+     {
+      "nome": "Tirar uma Carta",
+      "texto": "diga quantas vai tirar antes de começar; o Mestre resolve cada uma",
+      "cena": true
+     }
+    ]
+   }
   },
   "Defender": {
    "nome": "Defensora",
@@ -1522,19 +2784,99 @@
     "espada defensora"
    ],
    "base_arma": "longsword",
-   "bonus": 3
+   "bonus": 3,
+   "efeito": {
+    "nota": "+3. No começo do turno, passe parte do bônus do ataque para a CA."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "+3. No começo do turno, passe parte do bônus do ataque para a CA.",
+    "poderes": [
+     {
+      "nome": "Defender",
+      "texto": "troca bônus de ataque e dano por CA até o próximo turno",
+      "acao": "livre",
+      "mira": "si",
+      "quando": "luta",
+      "empunhada": true,
+      "dura": "turno",
+      "modos": {
+       "m1": {
+        "texto": "+1 na CA, +2 no ataque",
+        "efeito": {
+         "ca": 1,
+         "atk_bonus": -1,
+         "dano_fixo": -1,
+         "so_com_arma": "@arma"
+        }
+       },
+       "m2": {
+        "texto": "+2 na CA, +1 no ataque",
+        "efeito": {
+         "ca": 2,
+         "atk_bonus": -2,
+         "dano_fixo": -2,
+         "so_com_arma": "@arma"
+        }
+       },
+       "m3": {
+        "texto": "+3 na CA, +0 no ataque",
+        "efeito": {
+         "ca": 3,
+         "atk_bonus": -3,
+         "dano_fixo": -3,
+         "so_com_arma": "@arma"
+        }
+       }
+      }
+     }
+    ]
+   }
   },
   "Demon Armor": {
    "nome": "Armadura Demoníaca",
    "aliases": [],
    "base_armadura": "plate",
-   "bonus": 1
+   "bonus": 1,
+   "efeito": {
+    "nota": "+1 na CA; os punhos viram garras mágicas (1d8+1 cortante). Amaldiçoada: não sai sem Remover Maldição.",
+    "maldita": true,
+    "punhos": {
+     "dado": [
+      1,
+      8
+     ],
+     "tipo": "slashing",
+     "bonus": 1
+    }
+   }
   },
   "Dimensional Shackles": {
    "nome": "Grilhões Dimensionais",
    "aliases": [
     "algemas dimensionais"
-   ]
+   ],
+   "efeito": {
+    "nota": "Ação: prende quem já está dominado; Contido (FOR CD 30), e sem magia que o tire dali."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Ação: prende quem já está dominado; Contido (FOR CD 30), e sem magia que o tire dali.",
+    "poderes": [
+     {
+      "nome": "Algemar",
+      "texto": "prende quem está dominado, rendido ou incapaz; nem teletransporte o tira dali",
+      "mira": "inimigo",
+      "passos": 0,
+      "so_indefeso": true,
+      "condicao": {
+       "nome": "Contido",
+       "escapa_cd": 30,
+       "fica": true
+      }
+     }
+    ]
+   }
   },
   "Dragon Scale Mail": {
    "nome": "Cota de Escamas de Dragão",
@@ -1542,7 +2884,55 @@
     "armadura de escamas de dragão"
    ],
    "base_armadura": "scale mail",
-   "bonus": 1
+   "bonus": 1,
+   "efeito": {
+    "nota": "+1 na CA; vantagem contra a presença e o sopro dos dragões; resistência pela cor escrita no nome (vermelha: fogo).",
+    "vantagem_save_contra": [
+     "amedrontado"
+    ],
+    "por_nome": {
+     "pret|negr|cobre": {
+      "efeito": {
+       "nota": "+1 na CA, resistência a ácido, e vantagem contra a presença dos dragões.",
+       "resistencias": [
+        "acid"
+       ]
+      }
+     },
+     "azul|bronze": {
+      "efeito": {
+       "nota": "+1 na CA, resistência a elétrico, e vantagem contra a presença dos dragões.",
+       "resistencias": [
+        "lightning"
+       ]
+      }
+     },
+     "latao|dourad|ouro|vermelh": {
+      "efeito": {
+       "nota": "+1 na CA, resistência a fogo, e vantagem contra a presença dos dragões.",
+       "resistencias": [
+        "fire"
+       ]
+      }
+     },
+     "verde": {
+      "efeito": {
+       "nota": "+1 na CA, resistência a veneno, e vantagem contra a presença dos dragões.",
+       "resistencias": [
+        "poison"
+       ]
+      }
+     },
+     "pratead|prata|branc": {
+      "efeito": {
+       "nota": "+1 na CA, resistência a frio, e vantagem contra a presença dos dragões.",
+       "resistencias": [
+        "cold"
+       ]
+      }
+     }
+    }
+   }
   },
   "Dragon Slayer": {
    "nome": "Matadora de Dragões",
@@ -1564,15 +2954,96 @@
   },
   "Dust of Disappearance": {
    "nome": "Pó do Desaparecimento",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Você e quem está perto ficam invisíveis por alguns minutos (até atacar ou conjurar)."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Você e quem está perto ficam invisíveis por alguns minutos (até atacar ou conjurar).",
+    "poderes": [
+     {
+      "nome": "Soprar o Pó",
+      "texto": "o grupo por perto fica Invisível até atacar ou conjurar",
+      "mira": "grupo",
+      "condicao": {
+       "nome": "Invisível",
+       "some_ao_atacar": true
+      }
+     }
+    ]
+   }
   },
   "Dust of Dryness": {
    "nome": "Pó da Secura",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "1d6+4 pitadas: seca até 420 litros de água, ou 10d6 num elemental da água (CON CD 13, metade)."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "1d6+4 pitadas: seca até 420 litros de água, ou 10d6 num elemental da água (CON CD 13, metade).",
+    "cargas_iniciais": "1d6+4",
+    "acaba": true,
+    "unidade": "pitadas",
+    "poderes": [
+     {
+      "nome": "Secar um Elemental",
+      "texto": "10d6 necrótico num elemental, CON (CD 13) reduz à metade",
+      "mira": "inimigo",
+      "passos": 0,
+      "quando": "luta",
+      "cargas": 1,
+      "contra": [
+       "elemental"
+      ],
+      "save": {
+       "atributo": "constituicao",
+       "cd": 13
+      },
+      "dano": {
+       "dado": "10d6",
+       "tipo": "necrotic",
+       "metade": true
+      }
+     },
+     {
+      "nome": "Secar a Água",
+      "texto": "um cubo de água de até 4,5 m vira uma bolinha",
+      "cena": true,
+      "cargas": 1
+     }
+    ]
+   }
   },
   "Dust of Sneezing and Choking": {
    "nome": "Pó de Espirro e Engasgo",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Parece o Pó do Desaparecimento, mas faz todos na zona, você também, espirrar sem parar (CON CD 15 ou Incapacitado)."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Parece o Pó do Desaparecimento, mas faz todos na zona, você também, espirrar sem parar (CON CD 15 ou Incapacitado).",
+    "poderes": [
+     {
+      "nome": "Soprar o Pó",
+      "texto": "todos na zona, você também, testam CON (CD 15) ou ficam Incapacitados, repetindo no fim do turno",
+      "mira": "area_em_si",
+      "todos": true,
+      "inclui_a_si": true,
+      "quando": "luta",
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Incapacitado",
+       "repete": true
+      }
+     }
+    ]
+   }
   },
   "Dwarven Plate": {
    "nome": "Placas Anãs",
@@ -1580,7 +3051,10 @@
     "armadura de placas anã"
    ],
    "base_armadura": "plate",
-   "bonus": 2
+   "bonus": 2,
+   "efeito": {
+    "nota": "+2 na CA; quem a veste reduz em até 3 m qualquer empurrão (o Mestre aplica)."
+   }
   },
   "Dwarven Thrower": {
    "nome": "Arremessador Anão",
@@ -1588,19 +3062,137 @@
     "martelo arremessador anão"
    ],
    "base_arma": "warhammer",
-   "bonus": 3
+   "bonus": 3,
+   "efeito": {
+    "nota": "+3. Arremessa a até 18 m e volta à mão; arremessado, +1d8 (+2d8 contra gigantes).",
+    "arremesso": [
+     6,
+     18
+    ],
+    "volta": true,
+    "arremessado": {
+     "dado": "1d8",
+     "contra": [
+      [
+       "gigante"
+      ],
+      "2d8"
+     ]
+    }
+   }
   },
   "Efficient Quiver": {
    "nome": "Aljava Eficiente",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Leva 60 flechas, 18 azagaias e 6 arcos ou bastões sem pesar mais por isso."
+   }
   },
   "Efreeti Bottle": {
    "nome": "Garrafa de Efreeti",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Um efreeti preso: pode atacar, servir ou conceder desejos."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Um efreeti preso: pode atacar, servir ou conceder desejos.",
+    "poderes": [
+     {
+      "nome": "Destampar",
+      "texto": "o Mestre rola 1d100 para saber o que o efreeti faz",
+      "cena": true
+     }
+    ]
+   }
   },
   "Elemental Gem": {
    "nome": "Gema Elemental",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Quebrada, invoca um elemental por 1 hora (concentração): azul do ar, amarela da terra, vermelha do fogo, verde da água.",
+    "por_nome": {
+     "azul|safira|ar": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Quebrar a Gema",
+         "texto": "um elemental do ar obedece a você enquanto durar a concentração",
+         "invocar": {
+          "chave": "elemental do ar",
+          "horas": 1,
+          "concentracao": true
+         }
+        }
+       ]
+      }
+     },
+     "amarel|diamante|terra": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Quebrar a Gema",
+         "texto": "um elemental da terra obedece a você enquanto durar a concentração",
+         "invocar": {
+          "chave": "elemental da terra",
+          "horas": 1,
+          "concentracao": true
+         }
+        }
+       ]
+      }
+     },
+     "vermelh|corindo|fogo": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Quebrar a Gema",
+         "texto": "um elemental do fogo obedece a você enquanto durar a concentração",
+         "invocar": {
+          "chave": "elemental do fogo",
+          "horas": 1,
+          "concentracao": true
+         }
+        }
+       ]
+      }
+     },
+     "verde|esmeralda|agua": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Quebrar a Gema",
+         "texto": "um elemental da água obedece a você enquanto durar a concentração",
+         "invocar": {
+          "chave": "elemental da agua",
+          "horas": 1,
+          "concentracao": true
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Quebrada, invoca um elemental por 1 hora (concentração): azul do ar, amarela da terra, vermelha do fogo, verde da água.",
+    "poderes": [
+     {
+      "nome": "Quebrar a Gema",
+      "texto": "um elemental do fogo obedece a você enquanto durar a concentração",
+      "invocar": {
+       "chave": "elemental do fogo",
+       "horas": 1,
+       "concentracao": true
+      }
+     }
+    ]
+   }
   },
   "Elven Chain": {
    "nome": "Cota Élfica",
@@ -1616,15 +3208,52 @@
   },
   "Eversmoking Bottle": {
    "nome": "Garrafa Fumegante",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Solta fumaça densa que esconde tudo a até 18 m."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Solta fumaça densa que esconde tudo a até 18 m.",
+    "poderes": [
+     {
+      "nome": "Destampar",
+      "texto": "a fumaça encobre o lugar e cresce a cada minuto",
+      "cena": true
+     }
+    ]
+   }
   },
   "Eyes of Charming": {
    "nome": "Olhos do Encanto",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas: Enfeitiçar Pessoa (CD 13). Voltam todas ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: Enfeitiçar Pessoa (CD 13). Voltam todas ao amanhecer.",
+    "cargas": 3,
+    "recarga": "3",
+    "cd": 13,
+    "sem_desfazer": true,
+    "magias": [
+     {
+      "magia": "Charm Person",
+      "cargas": 1
+     }
+    ]
+   }
   },
   "Eyes of Minute Seeing": {
    "nome": "Olhos da Visão Minuciosa",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Vantagem em Investigação para examinar de perto.",
+    "vantagem_pericias": [
+     "investigacao"
+    ]
+   }
   },
   "Eyes of the Eagle": {
    "nome": "Olhos da Águia",
@@ -1640,11 +3269,199 @@
    "nome": "Pena Mágica",
    "aliases": [
     "símbolo de pena"
-   ]
+   ],
+   "efeito": {
+    "nota": "Pena de um uso: Âncora, Pássaro, Leque, Barco-Cisne, Árvore ou Chicote, conforme o nome."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Pena de um uso: Âncora, Pássaro, Leque, Barco-Cisne, Árvore ou Chicote, conforme o nome.",
+    "poderes": [
+     {
+      "nome": "Usar a Pena",
+      "texto": "a pena vira o que o nome diz (âncora, pássaro, leque, barco-cisne, árvore ou chicote)",
+      "cena": true
+     }
+    ]
+   }
   },
   "Figurine of Wondrous Power": {
    "nome": "Figura de Poder Maravilhoso",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Estatueta que vira a fera do nome por algumas horas (grifo, mosca, leões, cabra, elefante, corcel, cão, coruja, corvo) e depois precisa de dias de descanso.",
+    "por_nome": {
+     "bronze|grifo": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Dar Vida à Figura",
+         "texto": "a estatueta vira um grifo por 6 horas",
+         "a_cada_dias": 5,
+         "invocar": {
+          "chave": "grifo",
+          "quantos": 1,
+          "horas": 6
+         }
+        }
+       ]
+      }
+     },
+     "ebano|mosca": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Dar Vida à Figura",
+         "texto": "a estatueta vira uma mosca gigante por 12 horas",
+         "a_cada_dias": 2,
+         "invocar": {
+          "chave": "mosca gigante",
+          "quantos": 1,
+          "horas": 12
+         }
+        }
+       ]
+      }
+     },
+     "dourad|ouro|leo": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Dar Vida à Figura",
+         "texto": "a estatueta vira dois leões por 1 hora",
+         "a_cada_dias": 7,
+         "invocar": {
+          "chave": "leao",
+          "quantos": 2,
+          "horas": 1
+         }
+        }
+       ]
+      }
+     },
+     "marfim|cabra": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Dar Vida à Figura",
+         "texto": "a estatueta vira uma cabra gigante por 3 horas",
+         "a_cada_dias": 7,
+         "invocar": {
+          "chave": "cabra gigante",
+          "quantos": 1,
+          "horas": 3
+         }
+        }
+       ]
+      }
+     },
+     "marmore|elefante": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Dar Vida à Figura",
+         "texto": "a estatueta vira um elefante por 24 horas",
+         "a_cada_dias": 7,
+         "invocar": {
+          "chave": "elefante",
+          "quantos": 1,
+          "horas": 24
+         }
+        }
+       ]
+      }
+     },
+     "obsidiana|corcel": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Dar Vida à Figura",
+         "texto": "a estatueta vira um pesadelo por 24 horas",
+         "a_cada_dias": 5,
+         "invocar": {
+          "chave": "pesadelo",
+          "quantos": 1,
+          "horas": 24
+         }
+        }
+       ]
+      }
+     },
+     "onix|cao": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Dar Vida à Figura",
+         "texto": "a estatueta vira um mastim por 6 horas",
+         "a_cada_dias": 7,
+         "invocar": {
+          "chave": "mastim",
+          "quantos": 1,
+          "horas": 6
+         }
+        }
+       ]
+      }
+     },
+     "serpentina|coruja": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Dar Vida à Figura",
+         "texto": "a estatueta vira uma coruja gigante por 8 horas",
+         "a_cada_dias": 2,
+         "invocar": {
+          "chave": "coruja gigante",
+          "quantos": 1,
+          "horas": 8
+         }
+        }
+       ]
+      }
+     },
+     "prata|corvo": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Dar Vida à Figura",
+         "texto": "a estatueta vira um corvo por 12 horas",
+         "a_cada_dias": 2,
+         "invocar": {
+          "chave": "corvo",
+          "quantos": 1,
+          "horas": 12
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Estatueta que vira a fera do nome por algumas horas (grifo, mosca, leões, cabra, elefante, corcel, cão, coruja, corvo) e depois precisa de dias de descanso.",
+    "poderes": [
+     {
+      "nome": "Dar Vida à Figura",
+      "texto": "a estatueta vira um corvo por 12 horas",
+      "a_cada_dias": 2,
+      "invocar": {
+       "chave": "corvo",
+       "quantos": 1,
+       "horas": 12
+      }
+     }
+    ]
+   }
   },
   "Flame Tongue": {
    "nome": "Língua de Fogo",
@@ -1662,7 +3479,21 @@
   },
   "Folding Boat": {
    "nome": "Barco Dobrável",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma caixa que vira bote ou navio."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma caixa que vira bote ou navio.",
+    "poderes": [
+     {
+      "nome": "Desdobrar",
+      "texto": "a caixa vira bote, navio, ou caixa outra vez",
+      "cena": true
+     }
+    ]
+   }
   },
   "Frost Brand": {
    "nome": "Marca Gélida",
@@ -1695,11 +3526,81 @@
   },
   "Gem of Brightness": {
    "nome": "Gema do Brilho",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "50 cargas que não voltam: 1 cega um alvo, 5 cegam uma zona (CON CD 15). Também ilumina."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "50 cargas que não voltam: 1 cega um alvo, 5 cegam uma zona (CON CD 15). Também ilumina.",
+    "cargas": 50,
+    "poderes": [
+     {
+      "nome": "Raio Ofuscante",
+      "texto": "o alvo testa CON (CD 15) ou fica Cego por um minuto",
+      "mira": "inimigo",
+      "passos": 2,
+      "quando": "luta",
+      "cargas": 1,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Cego",
+       "repete": true
+      }
+     },
+     {
+      "nome": "Cone de Luz",
+      "texto": "todos na zona do alvo testam CON (CD 15) ou ficam Cegos",
+      "mira": "area",
+      "passos": 1,
+      "todos": true,
+      "quando": "luta",
+      "cargas": 5,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Cego",
+       "repete": true
+      }
+     },
+     {
+      "nome": "Iluminar",
+      "texto": "a gema brilha como uma tocha",
+      "cena": true
+     }
+    ]
+   }
   },
   "Gem of Seeing": {
    "nome": "Gema da Visão",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas: visão da verdade por 10 minutos (vê o invisível e no escuro mágico). Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: visão da verdade por 10 minutos (vê o invisível e no escuro mágico). Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "poderes": [
+     {
+      "nome": "Olhar pela Gema",
+      "texto": "vê o invisível, o escuro mágico e as ilusões",
+      "mira": "si",
+      "cargas": 1,
+      "efeito": {
+       "ver_invisivel": true,
+       "ve_no_escuro_magico": true
+      },
+      "dura": "1h"
+     }
+    ]
+   }
   },
   "Giant Slayer": {
    "nome": "Matadora de Gigantes",
@@ -1709,13 +3610,20 @@
    "qualquer_arma": true,
    "bonus": 1,
    "efeito": {
-    "nota": "+2d6 contra gigantes.",
+    "nota": "+2d6 contra gigantes, e o gigante atingido testa FOR (CD 15) ou cai.",
     "dano_extra": {
      "dado": "2d6",
      "tipo": "",
      "contra": [
       "gigante"
      ]
+    },
+    "derruba_contra": {
+     "tipos": [
+      "gigante"
+     ],
+     "atributo": "forca",
+     "cd": 15
     }
    }
   },
@@ -1723,15 +3631,28 @@
    "nome": "Couro Batido Encantado",
    "aliases": [],
    "base_armadura": "studded leather",
-   "bonus": 1
+   "bonus": 1,
+   "efeito": {
+    "nota": "+1 na CA; muda de aparência para qualquer roupa (ação bônus, sem efeito na luta)."
+   }
   },
   "Gloves of Missile Snaring": {
    "nome": "Luvas de Apanhar Projéteis",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Reação: reduz em 1d10 + DES o dano de uma arma à distância; se zerar, apanha o projétil.",
+    "apanha_projeteis": true
+   }
   },
   "Gloves of Swimming and Climbing": {
    "nome": "Luvas de Natação e Escalada",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "+5 em Atletismo para nadar e escalar, sem perder deslocamento.",
+    "bonus_pericia": {
+     "atletismo": 5
+    }
+   }
   },
   "Goggles of Night": {
    "nome": "Óculos da Noite",
@@ -1747,17 +3668,83 @@
    "nome": "Martelo dos Raios",
    "aliases": [],
    "base_arma": "maul",
-   "bonus": 1
+   "bonus": 1,
+   "efeito": {
+    "nota": "+1. Com o cinto de força de gigante e as manoplas de ogro: +4 em Força (até 30), e um 20 natural mata gigantes (CON CD 17). 5 cargas: o arremesso solta um trovão que atordoa. Recupera 1d4+1 ao amanhecer.",
+    "arremesso": [
+     6,
+     18
+    ],
+    "exige_itens": [
+     "belt-of-.*giant-strength",
+     "gauntlets-of-ogre-power"
+    ],
+    "atributo_mais": {
+     "forca": {
+      "mais": 4,
+      "max": 30
+     }
+    },
+    "mata_no_20": {
+     "contra": [
+      "gigante"
+     ],
+     "cd": 17
+    }
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "+1. Com o cinto de força de gigante e as manoplas de ogro: +4 em Força (até 30), e um 20 natural mata gigantes (CON CD 17). 5 cargas: o arremesso solta um trovão que atordoa. Recupera 1d4+1 ao amanhecer.",
+    "cargas": 5,
+    "recarga": "1d4+1",
+    "poderes": [
+     {
+      "nome": "Trovão",
+      "texto": "o próximo acerto solta um trovão: quem está na zona do alvo testa CON (CD 17) ou fica Atordoado",
+      "acao": "livre",
+      "quando": "luta",
+      "empunhada": true,
+      "cargas": 1,
+      "golpe": {
+       "em_volta": {
+        "save": {
+         "atributo": "constituicao",
+         "cd": 17
+        },
+        "condicao": {
+         "nome": "Atordoado",
+         "ate_proximo": true
+        }
+       }
+      }
+     }
+    ]
+   }
   },
   "Handy Haversack": {
    "nome": "Mochila Prática",
    "aliases": [
     "mochila útil"
-   ]
+   ],
+   "efeito": {
+    "nota": "Leva até 54 kg e pesa 2: o que vai dentro não conta na carga, e o que se procura vem por cima."
+   }
   },
   "Hat of Disguise": {
    "nome": "Chapéu do Disfarce",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Disfarçar-se, à vontade."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Disfarçar-se, à vontade.",
+    "magias": [
+     {
+      "magia": "Disguise Self"
+     }
+    ]
+   }
   },
   "Headband of Intellect": {
    "nome": "Faixa do Intelecto",
@@ -1771,19 +3758,93 @@
   },
   "Helm of Brilliance": {
    "nome": "Elmo do Brilho",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Resistência a fogo. As gemas conjuram (CD 18) Luz do Dia, Bola de Fogo, Rajada Prismática e Muralha de Fogo; cada uma se gasta e não volta.",
+    "resistencias": [
+     "fire"
+    ]
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Resistência a fogo. As gemas conjuram (CD 18) Luz do Dia, Bola de Fogo, Rajada Prismática e Muralha de Fogo; cada uma se gasta e não volta.",
+    "cd": 18,
+    "magias": [
+     {
+      "magia": "Fireball",
+      "estoque": "3d10"
+     },
+     {
+      "magia": "Wall of Fire",
+      "estoque": "2d10"
+     },
+     {
+      "magia": "Prismatic Spray",
+      "estoque": "1d10"
+     },
+     {
+      "magia": "Daylight",
+      "estoque": "4d10"
+     }
+    ]
+   }
   },
   "Helm of Comprehending Languages": {
    "nome": "Elmo da Compreensão de Idiomas",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Compreender Idiomas, à vontade."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Compreender Idiomas, à vontade.",
+    "magias": [
+     {
+      "magia": "Comprehend Languages"
+     }
+    ]
+   }
   },
   "Helm of Telepathy": {
    "nome": "Elmo da Telepatia",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Detectar Pensamentos (CD 13) à vontade e Sugestão (CD 13) uma vez por dia."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Detectar Pensamentos (CD 13) à vontade e Sugestão (CD 13) uma vez por dia.",
+    "cd": 13,
+    "magias": [
+     {
+      "magia": "Suggestion",
+      "por_dia": 1
+     },
+     {
+      "magia": "Detect Thoughts"
+     }
+    ]
+   }
   },
   "Helm of Teleportation": {
    "nome": "Elmo do Teletransporte",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas: Teletransporte. Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: Teletransporte. Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "sem_desfazer": true,
+    "magias": [
+     {
+      "magia": "Teleport",
+      "cargas": 1
+     }
+    ]
+   }
   },
   "Holy Avenger": {
    "nome": "Vingador Sagrado",
@@ -1791,7 +3852,7 @@
    "base_arma": "longsword",
    "bonus": 3,
    "efeito": {
-    "nota": "+2d10 radiante contra corruptores e mortos-vivos.",
+    "nota": "+3; +2d10 radiante contra corruptores e mortos-vivos; você e os aliados por perto têm vantagem nas salvaguardas contra magia.",
     "dano_extra": {
      "dado": "2d10",
      "tipo": "radiant",
@@ -1799,70 +3860,454 @@
       "corruptor",
       "morto-vivo"
      ]
-    }
+    },
+    "aura_contra_magia": true
    }
   },
   "Horn of Blasting": {
    "nome": "Trompa da Explosão",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Ação: cone de trovão até a zona vizinha, 5d6 e Surdo (CON CD 15, metade). A cada uso, 20% de chance de explodir em quem sopra (10d6 de fogo)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Ação: cone de trovão até a zona vizinha, 5d6 e Surdo (CON CD 15, metade). A cada uso, 20% de chance de explodir em quem sopra (10d6 de fogo).",
+    "poderes": [
+     {
+      "nome": "Soprar",
+      "texto": "5d6 trovejante e Surdo na zona do alvo, CON (CD 15) reduz à metade; 20% de chance de a trompa explodir em quem sopra",
+      "mira": "area",
+      "passos": 1,
+      "todos": true,
+      "quando": "luta",
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      },
+      "dano": {
+       "dado": "5d6",
+       "tipo": "thunder",
+       "metade": true
+      },
+      "condicao": {
+       "nome": "Surdo"
+      },
+      "explode": {
+       "chance": 20,
+       "dado": "10d6",
+       "tipo": "fire"
+      }
+     }
+    ]
+   }
   },
   "Horn of Valhalla": {
    "nome": "Trompa de Valhalla",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "A cada 7 dias, chama berserkers por 1 hora: Prata 2d4+2, Latão 3d4+3, Bronze 4d4+4, Ferro 5d4+5 (até 8 na luta).",
+    "por_nome": {
+     "prata": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Chamar os Espíritos",
+         "texto": "2d4+2 berserkers (até 8 na luta) lutam ao seu lado por 1 hora",
+         "a_cada_dias": 7,
+         "invocar": {
+          "chave": "berserker",
+          "quantos": "2d4+2",
+          "max": 8,
+          "horas": 1
+         }
+        }
+       ]
+      }
+     },
+     "latao": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Chamar os Espíritos",
+         "texto": "3d4+3 berserkers (até 8 na luta) lutam ao seu lado por 1 hora",
+         "a_cada_dias": 7,
+         "invocar": {
+          "chave": "berserker",
+          "quantos": "3d4+3",
+          "max": 8,
+          "horas": 1
+         }
+        }
+       ]
+      }
+     },
+     "bronze": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Chamar os Espíritos",
+         "texto": "4d4+4 berserkers (até 8 na luta) lutam ao seu lado por 1 hora",
+         "a_cada_dias": 7,
+         "invocar": {
+          "chave": "berserker",
+          "quantos": "4d4+4",
+          "max": 8,
+          "horas": 1
+         }
+        }
+       ]
+      }
+     },
+     "ferro": {
+      "efeito": {},
+      "uso": {
+       "poderes": [
+        {
+         "nome": "Chamar os Espíritos",
+         "texto": "5d4+5 berserkers (até 8 na luta) lutam ao seu lado por 1 hora",
+         "a_cada_dias": 7,
+         "invocar": {
+          "chave": "berserker",
+          "quantos": "5d4+5",
+          "max": 8,
+          "horas": 1
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "A cada 7 dias, chama berserkers por 1 hora: Prata 2d4+2, Latão 3d4+3, Bronze 4d4+4, Ferro 5d4+5 (até 8 na luta).",
+    "poderes": [
+     {
+      "nome": "Chamar os Espíritos",
+      "texto": "2d4+2 berserkers (até 8 na luta) lutam ao seu lado por 1 hora",
+      "a_cada_dias": 7,
+      "invocar": {
+       "chave": "berserker",
+       "quantos": "2d4+2",
+       "max": 8,
+       "horas": 1
+      }
+     }
+    ]
+   }
   },
   "Horseshoes of a Zephyr": {
    "nome": "Ferraduras do Zéfiro",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "A montaria flutua a um palmo do chão: água, lava e terreno difícil não a atrapalham."
+   }
   },
   "Horseshoes of Speed": {
    "nome": "Ferraduras da Velocidade",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "+9 m de deslocamento para a montaria."
+   }
   },
   "Immovable Rod": {
    "nome": "Bastão Imóvel",
    "aliases": [
     "haste imóvel"
-   ]
+   ],
+   "efeito": {
+    "nota": "Um botão o prende no ar: aguenta 3.600 kg. FOR (CD 30) para mover."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Um botão o prende no ar: aguenta 3.600 kg. FOR (CD 30) para mover.",
+    "poderes": [
+     {
+      "nome": "Prender no Ar",
+      "texto": "o bastão fica fixo onde está e aguenta 3.600 kg",
+      "cena": true
+     }
+    ]
+   }
   },
   "Instant Fortress": {
    "nome": "Fortaleza Instantânea",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma torre de metal de 9 m que cresce de um cubo. Quem está embaixo sofre 10d10 (DES CD 15, metade)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma torre de metal de 9 m que cresce de um cubo. Quem está embaixo sofre 10d10 (DES CD 15, metade).",
+    "poderes": [
+     {
+      "nome": "Erguer sobre Eles",
+      "texto": "a torre cresce na zona do alvo: 10d10 contundente, DES (CD 15) reduz à metade",
+      "mira": "area",
+      "passos": 1,
+      "todos": true,
+      "quando": "luta",
+      "por_dia": 1,
+      "save": {
+       "atributo": "destreza",
+       "cd": 15
+      },
+      "dano": {
+       "dado": "10d10",
+       "tipo": "bludgeoning",
+       "metade": true
+      }
+     },
+     {
+      "nome": "Erguer a Torre",
+      "texto": "a fortaleza cresce ali, com porta que só obedece a você",
+      "cena": true
+     }
+    ]
+   }
   },
   "Ioun Stone": {
    "nome": "Pedra Ioun",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Orbita a cabeça e vale pelo que o nome diz: Força, Agilidade, Fortitude, Intelecto, Intuição, Liderança, Maestria, Proteção, Regeneração, Percepção, Absorção, Reserva ou Sustento.",
+    "por_nome": {
+     "forca": {
+      "efeito": {
+       "nota": "+2 em Força (até 20).",
+       "atributo_mais": {
+        "forca": {
+         "mais": 2,
+         "max": 20
+        }
+       }
+      }
+     },
+     "agilidade|destreza": {
+      "efeito": {
+       "nota": "+2 em Destreza (até 20).",
+       "atributo_mais": {
+        "destreza": {
+         "mais": 2,
+         "max": 20
+        }
+       }
+      }
+     },
+     "fortitude|constituicao": {
+      "efeito": {
+       "nota": "+2 em Constituição (até 20).",
+       "atributo_mais": {
+        "constituicao": {
+         "mais": 2,
+         "max": 20
+        }
+       }
+      }
+     },
+     "intelecto|inteligencia": {
+      "efeito": {
+       "nota": "+2 em Inteligência (até 20).",
+       "atributo_mais": {
+        "inteligencia": {
+         "mais": 2,
+         "max": 20
+        }
+       }
+      }
+     },
+     "intuicao|sabedoria": {
+      "efeito": {
+       "nota": "+2 em Sabedoria (até 20).",
+       "atributo_mais": {
+        "sabedoria": {
+         "mais": 2,
+         "max": 20
+        }
+       }
+      }
+     },
+     "lideranca|carisma": {
+      "efeito": {
+       "nota": "+2 em Carisma (até 20).",
+       "atributo_mais": {
+        "carisma": {
+         "mais": 2,
+         "max": 20
+        }
+       }
+      }
+     },
+     "maestria": {
+      "efeito": {
+       "nota": "+1 no bônus de proficiência.",
+       "atributo_mais": {
+        "proficiencia": {
+         "mais": 1,
+         "max": 7
+        }
+       }
+      }
+     },
+     "protecao": {
+      "efeito": {
+       "nota": "+1 na CA.",
+       "ca": 1
+      }
+     },
+     "regeneracao": {
+      "efeito": {
+       "nota": "Recupera 15 PV por hora, com ao menos 1 PV.",
+       "regenera": {
+        "por_hora": 15
+       }
+      }
+     },
+     "percepcao|alerta": {
+      "efeito": {
+       "nota": "Nunca é surpreendido (o Mestre aplica)."
+      }
+     },
+     "absorcao": {
+      "efeito": {
+       "nota": "Reação: anula uma magia de até 4º círculo (8º na maior) que mire só quem a usa (o Mestre aplica)."
+      }
+     },
+     "reserva": {
+      "efeito": {
+       "nota": "Guarda até 3 círculos de magias para conjurar depois (o Mestre controla)."
+      }
+     },
+     "sustento": {
+      "efeito": {
+       "nota": "Dispensa comida e água."
+      }
+     }
+    }
+   }
   },
   "Iron Bands of Binding": {
    "nome": "Faixas de Ferro da Prisão",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma vez por dia: ataque à distância (DES + proficiência); acertando, o alvo fica Contido (escapa com FOR CD 20)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia: ataque à distância (DES + proficiência); acertando, o alvo fica Contido (escapa com FOR CD 20).",
+    "poderes": [
+     {
+      "nome": "Lançar as Faixas",
+      "texto": "ataque com DES: o alvo fica Contido até escapar (FOR CD 20)",
+      "mira": "inimigo",
+      "passos": 2,
+      "quando": "luta",
+      "por_dia": 1,
+      "ataque": "des",
+      "condicao": {
+       "nome": "Contido",
+       "escapa_cd": 20
+      }
+     }
+    ]
+   }
   },
   "Iron Flask": {
    "nome": "Frasco de Ferro",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Prende uma criatura de outro plano (SAB CD 17), ou solta a que está dentro."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Prende uma criatura de outro plano (SAB CD 17), ou solta a que está dentro.",
+    "poderes": [
+     {
+      "nome": "Destampar",
+      "texto": "tenta prender a criatura, ou solta a que está presa",
+      "cena": true
+     }
+    ]
+   }
   },
   "Javelin of Lightning": {
    "nome": "Azagaia do Relâmpago",
    "aliases": [
     "dardo do relâmpago"
    ],
-   "base_arma": "javelin"
+   "base_arma": "javelin",
+   "efeito": {
+    "nota": "Uma vez por dia, vira um raio: 4d6 em quem está perto do alvo (DES CD 13, metade) e +4d6 no alvo se acertar."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia, vira um raio: 4d6 em quem está perto do alvo (DES CD 13, metade) e +4d6 no alvo se acertar.",
+    "poderes": [
+     {
+      "nome": "Relâmpago",
+      "texto": "arremessa a azagaia como um raio: 4d6 em volta do alvo e +4d6 nele se acertar",
+      "mira": "inimigo",
+      "passos": 1,
+      "quando": "luta",
+      "especial": "azagaia",
+      "por_dia": 1
+     }
+    ]
+   }
   },
   "Lantern of Revealing": {
    "nome": "Lanterna da Revelação",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Acesa, mostra o que está invisível a até 9 m."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Acesa, mostra o que está invisível a até 9 m.",
+    "poderes": [
+     {
+      "nome": "Revelar",
+      "texto": "a luz mostra o invisível a quem está por perto",
+      "mira": "grupo",
+      "efeito": {
+       "ver_invisivel": true
+      },
+      "dura": "1h"
+     }
+    ]
+   }
   },
   "Luck Blade": {
    "nome": "Lâmina da Sorte",
    "aliases": [],
    "base_arma": "longsword",
-   "bonus": 1
+   "bonus": 1,
+   "efeito": {
+    "nota": "+1 no ataque, no dano e nas salvaguardas; uma vez por dia o motor rola de novo a salvaguarda que falhou. Pode guardar desejos.",
+    "save_fixo": 1,
+    "rerrola_falha": true
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "+1 no ataque, no dano e nas salvaguardas; uma vez por dia o motor rola de novo a salvaguarda que falhou. Pode guardar desejos.",
+    "magias": [
+     {
+      "magia": "Wish",
+      "estoque": "1d4-1"
+     }
+    ]
+   }
   },
   "Mace of Disruption": {
    "nome": "Maça da Ruptura",
    "aliases": [],
    "base_arma": "mace",
    "efeito": {
-    "nota": "+2d6 radiante contra corruptores e mortos-vivos.",
+    "nota": "+2d6 radiante contra corruptores e mortos-vivos; com 25 PV ou menos depois do golpe, SAB (CD 15) ou é destruído; passando, fica Amedrontado.",
     "dano_extra": {
      "dado": "2d6",
      "tipo": "radiant",
@@ -1870,6 +4315,21 @@
       "corruptor",
       "morto-vivo"
      ]
+    },
+    "destroi_ate": {
+     "tipos": [
+      "corruptor",
+      "morto-vivo"
+     ],
+     "pv": 25,
+     "save": {
+      "atributo": "sabedoria",
+      "cd": 15
+     },
+     "senao": {
+      "nome": "Amedrontado",
+      "ate_proximo": true
+     }
     }
    }
   },
@@ -1877,12 +4337,67 @@
    "nome": "Maça da Punição",
    "aliases": [],
    "base_arma": "mace",
-   "bonus": 1
+   "bonus": 1,
+   "efeito": {
+    "nota": "+1 (+3 contra constructos). Num 20 natural, +2d6 (4d6 em constructo, que é destruído com 25 PV ou menos).",
+    "bonus_contra": {
+     "tipos": [
+      "constructo"
+     ],
+     "mais": 2
+    },
+    "no_20": [
+     {
+      "dado": "4d6",
+      "tipo": "bludgeoning",
+      "contra": [
+       "constructo"
+      ]
+     },
+     {
+      "dado": "2d6",
+      "tipo": "bludgeoning"
+     }
+    ],
+    "destroi_ate": {
+     "tipos": [
+      "constructo"
+     ],
+     "pv": 25,
+     "so_no_20": true
+    }
+   }
   },
   "Mace of Terror": {
    "nome": "Maça do Terror",
    "aliases": [],
-   "base_arma": "mace"
+   "base_arma": "mace",
+   "efeito": {
+    "nota": "3 cargas: uma onda de terror na zona (SAB CD 15 ou Amedrontado). Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: uma onda de terror na zona (SAB CD 15 ou Amedrontado). Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "poderes": [
+     {
+      "nome": "Onda de Terror",
+      "texto": "os inimigos da zona testam SAB (CD 15) ou ficam Amedrontados por um minuto",
+      "mira": "area_em_si",
+      "quando": "luta",
+      "cargas": 1,
+      "save": {
+       "atributo": "sabedoria",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Amedrontado",
+       "repete": true
+      }
+     }
+    ]
+   }
   },
   "Mantle of Spell Resistance": {
    "nome": "Manto de Resistência à Magia",
@@ -1894,33 +4409,143 @@
   },
   "Manual of Bodily Health": {
    "nome": "Manual da Saúde Corporal",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "48 horas de leitura em seis dias: +2 em Constituição e no máximo dela, para sempre. Depois perde a magia."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "48 horas de leitura em seis dias: +2 em Constituição e no máximo dela, para sempre. Depois perde a magia.",
+    "poderes": [
+     {
+      "nome": "Estudar por Seis Dias",
+      "texto": "+2 em Constituição e no máximo dela; passam seis dias",
+      "mira": "si",
+      "quando": "fora",
+      "especial": "estudar",
+      "atributo": "constituicao"
+     }
+    ]
+   }
   },
   "Manual of Gainful Exercise": {
    "nome": "Manual do Exercício Proveitoso",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "48 horas de leitura em seis dias: +2 em Força e no máximo dela, para sempre. Depois perde a magia."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "48 horas de leitura em seis dias: +2 em Força e no máximo dela, para sempre. Depois perde a magia.",
+    "poderes": [
+     {
+      "nome": "Estudar por Seis Dias",
+      "texto": "+2 em Força e no máximo dela; passam seis dias",
+      "mira": "si",
+      "quando": "fora",
+      "especial": "estudar",
+      "atributo": "forca"
+     }
+    ]
+   }
   },
   "Manual of Golems": {
    "nome": "Manual dos Golens",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Ensina a construir um golem, com meses de trabalho e milhares de peças de ouro."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Ensina a construir um golem, com meses de trabalho e milhares de peças de ouro.",
+    "poderes": [
+     {
+      "nome": "Construir o Golem",
+      "texto": "meses de trabalho e muito ouro dão vida a um golem que obedece",
+      "cena": true
+     }
+    ]
+   }
   },
   "Manual of Quickness of Action": {
    "nome": "Manual da Rapidez de Ação",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "48 horas de leitura em seis dias: +2 em Destreza e no máximo dela, para sempre. Depois perde a magia."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "48 horas de leitura em seis dias: +2 em Destreza e no máximo dela, para sempre. Depois perde a magia.",
+    "poderes": [
+     {
+      "nome": "Estudar por Seis Dias",
+      "texto": "+2 em Destreza e no máximo dela; passam seis dias",
+      "mira": "si",
+      "quando": "fora",
+      "especial": "estudar",
+      "atributo": "destreza"
+     }
+    ]
+   }
   },
   "Marvelous Pigments": {
    "nome": "Pigmentos Maravilhosos",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "O que se pinta vira real, até 25 po de valor."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "O que se pinta vira real, até 25 po de valor.",
+    "poderes": [
+     {
+      "nome": "Pintar",
+      "texto": "o objeto ou lugar pintado passa a existir",
+      "cena": true
+     }
+    ]
+   }
   },
   "Medallion of Thoughts": {
    "nome": "Medalhão dos Pensamentos",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas: Detectar Pensamentos (CD 13). Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: Detectar Pensamentos (CD 13). Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "cd": 13,
+    "sem_desfazer": true,
+    "magias": [
+     {
+      "magia": "Detect Thoughts",
+      "cargas": 1
+     }
+    ]
+   }
   },
   "Mirror of Life Trapping": {
    "nome": "Espelho Aprisionador",
    "aliases": [
     "espelho aprisionador de vidas"
-   ]
+   ],
+   "efeito": {
+    "nota": "Quem se vê nele é preso dentro do vidro (CAR CD 15)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Quem se vê nele é preso dentro do vidro (CAR CD 15).",
+    "poderes": [
+     {
+      "nome": "Descobrir o Espelho",
+      "texto": "quem se enxerga nele testa CAR (CD 15) ou é preso",
+      "cena": true
+     }
+    ]
+   }
   },
   "Mithral Armor": {
    "nome": "Armadura de Mithral",
@@ -1936,7 +4561,13 @@
   },
   "Necklace of Adaptation": {
    "nome": "Colar da Adaptação",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Respira em qualquer lugar; vantagem contra gases e vapores.",
+    "vantagem_save_contra": [
+     "enjoado"
+    ]
+   }
   },
   "Necklace of Fireballs": {
    "nome": "Colar de Bolas de Fogo",
@@ -1960,18 +4591,77 @@
    "nome": "Colar de Contas de Oração",
    "aliases": [
     "rosário"
-   ]
+   ],
+   "efeito": {
+    "nota": "Contas que conjuram com ação bônus, uma vez por dia cada: Bênção, Curar Ferimentos de 2º círculo, Restauração Menor e Restauração Maior."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Contas que conjuram com ação bônus, uma vez por dia cada: Bênção, Curar Ferimentos de 2º círculo, Restauração Menor e Restauração Maior.",
+    "magias": [
+     {
+      "magia": "Bless",
+      "por_dia": 1,
+      "acao": "bonus"
+     },
+     {
+      "magia": "Cure Wounds",
+      "por_dia": 1,
+      "acao": "bonus",
+      "circulo": 2
+     },
+     {
+      "magia": "Lesser Restoration",
+      "por_dia": 1,
+      "acao": "bonus"
+     },
+     {
+      "magia": "Greater Restoration",
+      "por_dia": 1,
+      "acao": "bonus"
+     }
+    ]
+   }
   },
   "Nine Lives Stealer": {
    "nome": "Roubadora de Nove Vidas",
    "aliases": [],
    "base_arma": "longsword",
-   "bonus": 2
+   "bonus": 2,
+   "efeito": {
+    "nota": "+2. O crítico em quem tem menos de 100 PV pede CON (CD 15) ou mata na hora; tem 1d8+1 vidas para levar.",
+    "rouba_vidas": true
+   }
   },
   "Oathbow": {
    "nome": "Arco do Juramento",
    "aliases": [],
-   "base_arma": "longbow"
+   "base_arma": "longbow",
+   "efeito": {
+    "nota": "Uma vez por dia, jure um inimigo: vantagem e +3d6 contra ele com o arco; com outra arma, desvantagem enquanto ele viver."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia, jure um inimigo: vantagem e +3d6 contra ele com o arco; com outra arma, desvantagem enquanto ele viver.",
+    "poderes": [
+     {
+      "nome": "Jurar Inimigo",
+      "texto": "contra o inimigo jurado, o arco tem vantagem e causa +3d6; as outras armas têm desvantagem",
+      "acao": "livre",
+      "mira": "inimigo",
+      "passos": 9,
+      "quando": "luta",
+      "por_dia": 1,
+      "em_si": {
+       "contra": "@alvo",
+       "vantagem_ataque": true,
+       "dano_dado": "3d6",
+       "so_com_arma": "@arma",
+       "outras_armas_pior": true
+      }
+     }
+    ]
+   }
   },
   "Oil of Etherealness": {
    "nome": "Óleo da Etereidade",
@@ -2027,52 +4717,212 @@
   },
   "Orb of Dragonkind": {
    "nome": "Orbe dos Dragões",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "7 cargas (CD 18): Curar Ferimentos de 5º, Luz do Dia, Proteção contra a Morte, Vidência. Também chama dragões maus. Recupera 1d4+3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "7 cargas (CD 18): Curar Ferimentos de 5º, Luz do Dia, Proteção contra a Morte, Vidência. Também chama dragões maus. Recupera 1d4+3 ao amanhecer.",
+    "cargas": 7,
+    "recarga": "1d4+3",
+    "cd": 18,
+    "sem_desfazer": true,
+    "magias": [
+     {
+      "magia": "Cure Wounds",
+      "cargas": 3,
+      "circulo": 5
+     },
+     {
+      "magia": "Daylight",
+      "cargas": 1
+     },
+     {
+      "magia": "Death Ward",
+      "cargas": 2
+     },
+     {
+      "magia": "Scrying",
+      "cargas": 3
+     },
+     {
+      "magia": "Detect Magic",
+      "cargas": 0
+     }
+    ],
+    "poderes": [
+     {
+      "nome": "Chamar Dragões",
+      "texto": "todo dragão maligno a até 60 km ouve o chamado e vem",
+      "cena": true,
+      "a_cada_dias": 1
+     }
+    ]
+   }
   },
   "Pearl of Power": {
    "nome": "Pérola do Poder",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma vez por dia, devolve um espaço de magia de até 3º círculo (em mana)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia, devolve um espaço de magia de até 3º círculo (em mana).",
+    "poderes": [
+     {
+      "nome": "Recuperar Mana",
+      "texto": "devolve a mana de uma magia de até 3º círculo",
+      "mira": "si",
+      "especial": "perola",
+      "por_dia": 1
+     }
+    ]
+   }
   },
   "Periapt of Health": {
    "nome": "Periapto da Saúde",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Imune a doenças.",
+    "imune_condicoes": [
+     "doente",
+     "doenca",
+     "contagio",
+     "contaminado",
+     "adoentado"
+    ]
+   }
   },
   "Periapt of Proof against Poison": {
    "nome": "Periapto contra Veneno",
    "aliases": [],
    "efeito": {
-    "nota": "Imune a dano de veneno.",
+    "nota": "Imune a dano de veneno. Nem fica Envenenado.",
     "imunidades": [
      "poison"
+    ],
+    "imune_condicoes": [
+     "envenenado"
     ]
    }
   },
   "Periapt of Wound Closure": {
    "nome": "Periapto do Fechamento de Feridas",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Estabiliza sozinho quem está morrendo, no começo do turno, e dobra a cura dos Dados de Vida.",
+    "estabiliza": true,
+    "dado_de_vida_dobrado": true
+   }
   },
   "Philter of Love": {
    "nome": "Filtro do Amor",
    "aliases": [
     "vinho do amor"
-   ]
+   ],
+   "efeito": {
+    "nota": "Quem bebe se encanta por 1 hora pela primeira criatura que vir."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Quem bebe se encanta por 1 hora pela primeira criatura que vir.",
+    "poderes": [
+     {
+      "nome": "Dar de Beber",
+      "texto": "quem bebe fica encantado por 1 hora com a primeira criatura que vir",
+      "cena": true
+     }
+    ]
+   }
   },
   "Pipes of Haunting": {
    "nome": "Flauta Assombrada",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas: quem ouve testa SAB (CD 15) ou fica Amedrontado por um minuto. Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: quem ouve testa SAB (CD 15) ou fica Amedrontado por um minuto. Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "poderes": [
+     {
+      "nome": "Melodia Assombrada",
+      "texto": "os inimigos da zona testam SAB (CD 15) ou ficam Amedrontados por um minuto",
+      "mira": "area_em_si",
+      "quando": "luta",
+      "cargas": 1,
+      "save": {
+       "atributo": "sabedoria",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Amedrontado",
+       "repete": true
+      }
+     }
+    ]
+   }
   },
   "Pipes of the Sewers": {
    "nome": "Flauta dos Esgotos",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas: chama e comanda enxames de ratos (o Mestre controla). Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: chama e comanda enxames de ratos (o Mestre controla). Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "poderes": [
+     {
+      "nome": "Chamar os Ratos",
+      "texto": "um enxame de ratos por carga vem e obedece à música",
+      "cena": true,
+      "cargas": 1
+     }
+    ]
+   }
   },
   "Plate Armor of Etherealness": {
    "nome": "Armadura de Placas da Etereidade",
    "aliases": [],
-   "base_armadura": "plate"
+   "base_armadura": "plate",
+   "efeito": {
+    "nota": "Conjura Forma Etérea uma vez por dia."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Conjura Forma Etérea uma vez por dia.",
+    "magias": [
+     {
+      "magia": "Etherealness",
+      "por_dia": 1
+     }
+    ]
+   }
   },
   "Portable Hole": {
    "nome": "Buraco Portátil",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Um buraco de 3 m que se dobra como pano."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Um buraco de 3 m que se dobra como pano.",
+    "poderes": [
+     {
+      "nome": "Abrir o Buraco",
+      "texto": "o pano aberto é um poço de 3 m de fundo",
+      "cena": true
+     }
+    ]
+   }
   },
   "Potion of Animal Friendship": {
    "nome": "Poção de Amizade Animal",
@@ -2192,7 +5042,8 @@
       "thunder"
      ]
     },
-    "nota": "Forma gasosa: resistência a dano não mágico de quase tudo; não ataca nem conjura."
+    "nota": "Forma gasosa: resistência a dano não mágico de quase tudo; não ataca nem conjura.",
+    "condicao": "Forma Gasosa"
    }
   },
   "Potion of Greater Healing": {
@@ -2266,7 +5117,8 @@
     "tipo": "pocao",
     "duracao": "1h",
     "condicao": "Invisível",
-    "nota": "Invisível por uma hora, até atacar ou conjurar."
+    "nota": "Invisível por uma hora, até atacar ou conjurar.",
+    "some_ao_atacar": true
    }
   },
   "Potion of Mind Reading": {
@@ -2310,9 +5162,10 @@
      "vantagem_save_atributos": [
       "destreza"
      ],
-     "movimento_por_turno": 1
+     "movimento_por_turno": 1,
+     "acao_veloz": true
     },
-    "nota": "Pressa: +2 na CA, vantagem nas salvaguardas de DES e o dobro do deslocamento até o fim da luta (a ação extra o Mestre arbitra)."
+    "nota": "Velocidade: +2 na CA, vantagem nas salvaguardas de DES, o dobro do deslocamento e uma ação a mais por turno (um ataque, Disparada, esconder-se ou usar um objeto), até o fim da luta."
    }
   },
   "Potion of Stone Giant Strength": {
@@ -2361,47 +5214,325 @@
    "nome": "Unguento Restaurador",
    "aliases": [
     "pomada restauradora"
-   ]
+   ],
+   "efeito": {
+    "nota": "1d4+1 doses: cada uma cura 2d8+2 e tira veneno e doença."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "1d4+1 doses: cada uma cura 2d8+2 e tira veneno e doença.",
+    "cargas_iniciais": "1d4+1",
+    "acaba": true,
+    "unidade": "doses",
+    "poderes": [
+     {
+      "nome": "Aplicar",
+      "texto": "cura 2d8+2 e tira Envenenado e doenças",
+      "mira": "aliado",
+      "cargas": 1,
+      "cura": "2d8+2",
+      "tira": [
+       "envenenado",
+       "doente",
+       "adoentado",
+       "contagio"
+      ]
+     }
+    ]
+   }
   },
   "Ring of Animal Influence": {
    "nome": "Anel de Influência Animal",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas (CD 13): Amizade Animal, Medo (só em feras) ou Falar com Animais. Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas (CD 13): Amizade Animal, Medo (só em feras) ou Falar com Animais. Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "cd": 13,
+    "sem_desfazer": true,
+    "magias": [
+     {
+      "magia": "Animal Friendship",
+      "cargas": 1
+     },
+     {
+      "magia": "Speak with Animals",
+      "cargas": 1
+     }
+    ],
+    "poderes": [
+     {
+      "nome": "Medo nas Feras",
+      "texto": "as feras inimigas da zona testam SAB (CD 13) ou ficam Amedrontadas",
+      "mira": "area_em_si",
+      "quando": "luta",
+      "cargas": 1,
+      "contra": [
+       "fera"
+      ],
+      "save": {
+       "atributo": "sabedoria",
+       "cd": 13
+      },
+      "condicao": {
+       "nome": "Amedrontado",
+       "repete": true
+      }
+     }
+    ]
+   }
   },
   "Ring of Djinni Summoning": {
    "nome": "Anel de Convocação de Djinni",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma vez por dia, invoca um djinni que obedece por 1 hora (concentração). Se ele morrer, o anel perde a magia."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia, invoca um djinni que obedece por 1 hora (concentração). Se ele morrer, o anel perde a magia.",
+    "poderes": [
+     {
+      "nome": "Invocar o Djinni",
+      "texto": "o djinni luta ao seu lado enquanto você se concentra",
+      "por_dia": 1,
+      "invocar": {
+       "chave": "djinni",
+       "horas": 1,
+       "concentracao": true
+      }
+     }
+    ]
+   }
   },
   "Ring of Elemental Command": {
    "nome": "Anel de Comando Elemental",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "5 cargas (CD 17), do elemento que o nome diz: Ar, Terra, Fogo ou Água. Vantagem contra elementais, e eles têm desvantagem contra você. Recupera 1d4+1 ao amanhecer.",
+    "vantagem_contra_tipo": "elemental",
+    "extraplanar_contra": "elemental",
+    "por_nome": {
+     "ar": {
+      "efeito": {
+       "nota": "Ar: resistência a elétrico; Relâmpago em Cadeia (3), Lufada de Vento (2), Muralha de Vento (1). CD 17; vantagem contra elementais, e eles têm desvantagem contra você.",
+       "resistencias": [
+        "lightning"
+       ]
+      },
+      "uso": {
+       "magias": [
+        {
+         "magia": "Chain Lightning",
+         "cargas": 3
+        },
+        {
+         "magia": "Gust of Wind",
+         "cargas": 2
+        },
+        {
+         "magia": "Wind Wall",
+         "cargas": 1
+        },
+        {
+         "magia": "Dominate Monster",
+         "cargas": 2
+        }
+       ]
+      }
+     },
+     "terra": {
+      "efeito": {
+       "nota": "Terra: resistência a ácido; Moldar Rocha (2), Pele de Pedra (3), Muralha de Pedra (3). CD 17; vantagem contra elementais, e eles têm desvantagem contra você.",
+       "resistencias": [
+        "acid"
+       ]
+      },
+      "uso": {
+       "magias": [
+        {
+         "magia": "Stoneskin",
+         "cargas": 3
+        },
+        {
+         "magia": "Wall of Stone",
+         "cargas": 3
+        },
+        {
+         "magia": "Stone Shape",
+         "cargas": 2
+        },
+        {
+         "magia": "Dominate Monster",
+         "cargas": 2
+        }
+       ]
+      }
+     },
+     "fogo": {
+      "efeito": {
+       "nota": "Fogo: imune a fogo; Mãos Flamejantes (1), Bola de Fogo (2), Muralha de Fogo (3). CD 17; vantagem contra elementais, e eles têm desvantagem contra você.",
+       "imunidades": [
+        "fire"
+       ]
+      },
+      "uso": {
+       "magias": [
+        {
+         "magia": "Burning Hands",
+         "cargas": 1
+        },
+        {
+         "magia": "Fireball",
+         "cargas": 2
+        },
+        {
+         "magia": "Wall of Fire",
+         "cargas": 3
+        },
+        {
+         "magia": "Dominate Monster",
+         "cargas": 2
+        }
+       ]
+      }
+     },
+     "agua": {
+      "efeito": {
+       "nota": "Água: anda sobre líquidos; Tempestade de Gelo (2), Muralha de Gelo (3), Controlar Água (3). CD 17; vantagem contra elementais, e eles têm desvantagem contra você."
+      },
+      "uso": {
+       "magias": [
+        {
+         "magia": "Ice Storm",
+         "cargas": 2
+        },
+        {
+         "magia": "Wall of Ice",
+         "cargas": 3
+        },
+        {
+         "magia": "Control Water",
+         "cargas": 3
+        },
+        {
+         "magia": "Create or Destroy Water",
+         "cargas": 1
+        },
+        {
+         "magia": "Dominate Monster",
+         "cargas": 2
+        }
+       ]
+      }
+     }
+    }
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "5 cargas (CD 17), do elemento que o nome diz: Ar, Terra, Fogo ou Água. Vantagem contra elementais, e eles têm desvantagem contra você. Recupera 1d4+1 ao amanhecer.",
+    "cargas": 5,
+    "recarga": "1d4+1",
+    "cd": 17,
+    "sem_desfazer": true,
+    "magias": [
+     {
+      "magia": "Dominate Monster",
+      "cargas": 2
+     }
+    ]
+   }
   },
   "Ring of Evasion": {
    "nome": "Anel de Evasão",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas: uma salvaguarda de DES que falhou vira sucesso (reação, o motor usa sozinho). Recupera 1d3 ao amanhecer.",
+    "evasao_por_carga": true
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: uma salvaguarda de DES que falhou vira sucesso (reação, o motor usa sozinho). Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "sozinho": "O motor gasta a carga sozinho quando uma salvaguarda de DES falha."
+   }
   },
   "Ring of Feather Falling": {
    "nome": "Anel de Queda Suave",
    "aliases": [
     "anel de queda de pena"
-   ]
+   ],
+   "efeito": {
+    "nota": "Cai devagar e não sofre dano de queda (o Mestre aplica)."
+   }
   },
   "Ring of Free Action": {
    "nome": "Anel de Ação Livre",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "A magia não paralisa, não prende nem deixa lento; terreno difícil não atrapalha.",
+    "imune_condicoes_de_magia": [
+     "paralisado",
+     "contido",
+     "imobilizado",
+     "lentidao"
+    ]
+   }
   },
   "Ring of Invisibility": {
    "nome": "Anel de Invisibilidade",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Ação: fica invisível, à vontade, até atacar ou conjurar."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Ação: fica invisível, à vontade, até atacar ou conjurar.",
+    "poderes": [
+     {
+      "nome": "Sumir",
+      "texto": "fica Invisível até atacar ou conjurar",
+      "mira": "si",
+      "vestido": true,
+      "condicao": {
+       "nome": "Invisível",
+       "horas": "24",
+       "some_ao_atacar": true
+      }
+     }
+    ]
+   }
   },
   "Ring of Jumping": {
    "nome": "Anel de Salto",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Salto em si mesmo, à vontade, com ação bônus."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Salto em si mesmo, à vontade, com ação bônus.",
+    "magias": [
+     {
+      "magia": "Jump",
+      "acao": "bonus"
+     }
+    ]
+   }
   },
   "Ring of Mind Shielding": {
    "nome": "Anel de Blindagem Mental",
    "aliases": [
     "anel de escudo mental"
-   ]
+   ],
+   "efeito": {
+    "nota": "Ninguém lê os pensamentos nem percebe a mentira de quem o usa por magia."
+   }
   },
   "Ring of Protection": {
    "nome": "Anel de Proteção",
@@ -2414,7 +5545,11 @@
   },
   "Ring of Regeneration": {
    "nome": "Anel de Regeneração",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Recupera 1d6 PV a cada 10 minutos no relógio, enquanto tiver ao menos 1 PV; membros perdidos voltam em 1d6+1 dias.",
+    "regenera": true
+   }
   },
   "Ring of Resistance": {
    "nome": "Anel de Resistência",
@@ -2426,121 +5561,595 @@
   },
   "Ring of Shooting Stars": {
    "nome": "Anel de Estrelas Cadentes",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "6 cargas: Fogo das Fadas (1), Esfera de Relâmpago (2) ou Estrelas Cadentes (1 a 3). Luz e Globos de Luz à vontade. Recupera 1d6 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "6 cargas: Fogo das Fadas (1), Esfera de Relâmpago (2) ou Estrelas Cadentes (1 a 3). Luz e Globos de Luz à vontade. Recupera 1d6 ao amanhecer.",
+    "cargas": 6,
+    "recarga": "1d6",
+    "cd": 15,
+    "sem_desfazer": true,
+    "magias": [
+     {
+      "magia": "Faerie Fire",
+      "cargas": 1
+     },
+     {
+      "magia": "Light",
+      "cargas": 0
+     },
+     {
+      "magia": "Dancing Lights",
+      "cargas": 0
+     }
+    ],
+    "poderes": [
+     {
+      "nome": "Esfera de Relâmpago",
+      "texto": "4d12 elétrico em quem está ao lado dela, DES (CD 15) reduz à metade",
+      "mira": "inimigo",
+      "passos": 2,
+      "quando": "luta",
+      "cargas": 2,
+      "save": {
+       "atributo": "destreza",
+       "cd": 15
+      },
+      "dano": {
+       "dado": "4d12",
+       "tipo": "lightning",
+       "metade": true
+      }
+     },
+     {
+      "nome": "Estrelas Cadentes",
+      "texto": "5d4 de fogo por estrela na zona do alvo, DES (CD 15) reduz à metade",
+      "mira": "area",
+      "passos": 2,
+      "todos": true,
+      "quando": "luta",
+      "cargas": 1,
+      "ate_cargas": 3,
+      "save": {
+       "atributo": "destreza",
+       "cd": 15
+      },
+      "dano": {
+       "dado": "5d4",
+       "tipo": "fire",
+       "metade": true
+      }
+     }
+    ]
+   }
   },
   "Ring of Spell Storing": {
    "nome": "Anel de Armazenar Magia",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Guarda até 5 círculos de magias que outros conjuram nele; quem usa o anel as solta depois (o Mestre controla quais)."
+   }
   },
   "Ring of Spell Turning": {
    "nome": "Anel de Reflexão de Magia",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Vantagem nas salvaguardas contra magia; num 20 natural, a magia de até 7º círculo volta para quem a conjurou (o Mestre aplica a volta).",
+    "vantagem_save_magia": true
+   }
   },
   "Ring of Swimming": {
    "nome": "Anel de Natação",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Nada a 12 m."
+   }
   },
   "Ring of Telekinesis": {
    "nome": "Anel de Telecinesia",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Telecinesia à vontade, só em objetos soltos."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Telecinesia à vontade, só em objetos soltos.",
+    "magias": [
+     {
+      "magia": "Telekinesis"
+     }
+    ]
+   }
   },
   "Ring of the Ram": {
    "nome": "Anel do Carneiro",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas: um carneiro de força (+7 no ataque, 2d10 por carga) que empurra o alvo. Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: um carneiro de força (+7 no ataque, 2d10 por carga) que empurra o alvo. Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "poderes": [
+     {
+      "nome": "Carneiro de Força",
+      "texto": "ataque +7: 2d10 de força por carga, e o alvo é empurrado",
+      "mira": "inimigo",
+      "passos": 1,
+      "quando": "luta",
+      "cargas": 1,
+      "ate_cargas": 3,
+      "ataque": 7,
+      "dano": {
+       "dado": "2d10",
+       "tipo": "force"
+      },
+      "empurra": true
+     }
+    ]
+   }
   },
   "Ring of Three Wishes": {
    "nome": "Anel dos Três Desejos",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Três desejos, e só três."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Três desejos, e só três.",
+    "magias": [
+     {
+      "magia": "Wish",
+      "estoque": "3"
+     }
+    ]
+   }
   },
   "Ring of Warmth": {
    "nome": "Anel do Calor",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Resistência a frio, e conforto até a -45 °C.",
+    "resistencias": [
+     "cold"
+    ]
+   }
   },
   "Ring of Water Walking": {
    "nome": "Anel de Andar sobre as Águas",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Anda sobre qualquer líquido como se fosse chão."
+   }
   },
   "Ring of X-ray Vision": {
    "nome": "Anel de Visão de Raio X",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Ação: enxerga através da matéria por um minuto; repetir no mesmo dia cansa (CON CD 15 ou exaustão)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Ação: enxerga através da matéria por um minuto; repetir no mesmo dia cansa (CON CD 15 ou exaustão).",
+    "poderes": [
+     {
+      "nome": "Ver Através",
+      "texto": "por um minuto, enxerga através de paredes a até 9 m",
+      "cena": true
+     }
+    ]
+   }
   },
   "Robe of Eyes": {
    "nome": "Túnica dos Olhos",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Vantagem em Percepção pela visão, visão no escuro de 36 m e enxerga o invisível. Luz do Dia ou Luz de perto cega quem a veste (o Mestre aplica).",
+    "vantagem_pericias": [
+     "percepcao"
+    ],
+    "visao_no_escuro": 36,
+    "ver_invisivel": true
+   }
   },
   "Robe of Scintillating Colors": {
    "nome": "Túnica das Cores Cintilantes",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas: brilha; ataques contra você têm desvantagem, e quem está por perto testa SAB (CD 15) ou fica Atordoado. Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: brilha; ataques contra você têm desvantagem, e quem está por perto testa SAB (CD 15) ou fica Atordoado. Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "poderes": [
+     {
+      "nome": "Cores Cintilantes",
+      "texto": "os inimigos da zona testam SAB (CD 15) ou ficam Atordoados; ataques contra você têm desvantagem até o fim do seu próximo turno",
+      "mira": "area_em_si",
+      "quando": "luta",
+      "cargas": 1,
+      "save": {
+       "atributo": "sabedoria",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Atordoado",
+       "ate_proximo": true
+      },
+      "em_si": {
+       "desvantagem_contra_mim": true
+      },
+      "dura": "proximo"
+     }
+    ]
+   }
   },
   "Robe of Stars": {
    "nome": "Túnica das Estrelas",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "+1 nas salvaguardas; seis estrelas que viram Mísseis Mágicos de 5º círculo. Voltam 1d6 ao amanhecer.",
+    "save_fixo": 1
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "+1 nas salvaguardas; seis estrelas que viram Mísseis Mágicos de 5º círculo. Voltam 1d6 ao amanhecer.",
+    "cargas": 6,
+    "recarga": "1d6",
+    "sem_desfazer": true,
+    "unidade": "estrelas",
+    "magias": [
+     {
+      "magia": "Magic Missile",
+      "cargas": 1,
+      "circulo": 5
+     }
+    ],
+    "poderes": [
+     {
+      "nome": "Ir ao Plano Astral",
+      "texto": "entra no Plano Astral com tudo o que veste, e volta quando quiser",
+      "cena": true
+     }
+    ]
+   }
   },
   "Robe of the Archmagi": {
    "nome": "Túnica do Arquimago",
    "aliases": [
     "robe do arquimago",
     "manto do arquimago"
-   ]
+   ],
+   "efeito": {
+    "nota": "Sem armadura, CA 15 + DES; vantagem nas salvaguardas contra magia; +2 na CD e no ataque das próprias magias.",
+    "ca_base_sem_armadura": 15,
+    "vantagem_save_magia": true,
+    "cd_magia": 2,
+    "ataque_magico": 2
+   }
   },
   "Robe of Useful Items": {
    "nome": "Túnica dos Itens Úteis",
    "aliases": [
     "robe dos itens úteis"
-   ]
+   ],
+   "efeito": {
+    "nota": "Remendos que viram objetos: adaga, lanterna, corda, escada, porta, cavalo e outros."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Remendos que viram objetos: adaga, lanterna, corda, escada, porta, cavalo e outros.",
+    "poderes": [
+     {
+      "nome": "Soltar um Remendo",
+      "texto": "um remendo vira o objeto que ele desenha",
+      "cena": true,
+      "estoque": "4d4+12"
+     }
+    ]
+   }
   },
   "Rod of Absorption": {
    "nome": "Cetro da Absorção",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Reação: absorve uma magia que mire só você e guarda os círculos dela para pagar as suas (o Mestre controla, até 50)."
+   }
   },
   "Rod of Alertness": {
    "nome": "Cetro do Alerta",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Vantagem em Percepção e na iniciativa; conjura Ver o Invisível e as detecções à vontade; uma vez por dia, uma aura dá +1 de CA e salvaguardas ao grupo.",
+    "vantagem_pericias": [
+     "percepcao"
+    ],
+    "vantagem_iniciativa": true
+   },
+   "slot": "carregado",
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Vantagem em Percepção e na iniciativa; conjura Ver o Invisível e as detecções à vontade; uma vez por dia, uma aura dá +1 de CA e salvaguardas ao grupo.",
+    "magias": [
+     {
+      "magia": "See Invisibility"
+     },
+     {
+      "magia": "Detect Evil and Good"
+     },
+     {
+      "magia": "Detect Magic"
+     },
+     {
+      "magia": "Detect Poison and Disease"
+     }
+    ],
+    "poderes": [
+     {
+      "nome": "Aura Protetora",
+      "texto": "+1 na CA e nas salvaguardas do grupo por perto, até o fim da luta",
+      "mira": "grupo",
+      "passos": 1,
+      "quando": "luta",
+      "por_dia": 1,
+      "efeito": {
+       "ca": 1,
+       "save_fixo": 1
+      }
+     }
+    ]
+   }
   },
   "Rod of Lordly Might": {
    "nome": "Cetro do Poder Senhorial",
    "aliases": [],
    "base_arma": "mace",
-   "bonus": 3
+   "bonus": 3,
+   "efeito": {
+    "nota": "+3 de maça. Vira espada de fogo, machado, lança, escada, aríete ou bússola. Uma vez por dia cada: Drenar Vida, Paralisar e Aterrorizar (CD 17)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "+3 de maça. Vira espada de fogo, machado, lança, escada, aríete ou bússola. Uma vez por dia cada: Drenar Vida, Paralisar e Aterrorizar (CD 17).",
+    "poderes": [
+     {
+      "nome": "Lâmina de Fogo",
+      "texto": "a maça vira espada em chamas: +2d6 de fogo até o fim da luta",
+      "acao": "bonus",
+      "mira": "si",
+      "quando": "luta",
+      "empunhada": true,
+      "efeito": {
+       "dano_dado": "2d6",
+       "dano_tipo": "fire",
+       "so_com_arma": "@arma"
+      }
+     },
+     {
+      "nome": "Drenar Vida",
+      "texto": "o próximo acerto pede CON (CD 17): 4d6 necrótico, e você recupera metade",
+      "acao": "livre",
+      "quando": "luta",
+      "empunhada": true,
+      "por_dia": 1,
+      "golpe": {
+       "dado": "4d6",
+       "tipo": "necrotic",
+       "so_no_save": true,
+       "cura_metade": true
+      },
+      "save": {
+       "atributo": "constituicao",
+       "cd": 17
+      }
+     },
+     {
+      "nome": "Paralisar",
+      "texto": "o próximo acerto pede FOR (CD 17) ou Paralisa por um minuto (repete a salvaguarda)",
+      "acao": "livre",
+      "quando": "luta",
+      "empunhada": true,
+      "por_dia": 1,
+      "golpe": {},
+      "save": {
+       "atributo": "forca",
+       "cd": 17
+      },
+      "condicao": {
+       "nome": "Paralisado",
+       "repete": true
+      }
+     },
+     {
+      "nome": "Aterrorizar",
+      "texto": "os inimigos da zona testam SAB (CD 17) ou ficam Amedrontados",
+      "mira": "area_em_si",
+      "quando": "luta",
+      "por_dia": 1,
+      "save": {
+       "atributo": "sabedoria",
+       "cd": 17
+      },
+      "condicao": {
+       "nome": "Amedrontado",
+       "repete": true
+      }
+     },
+     {
+      "nome": "Mudar de Forma",
+      "texto": "vira escada, aríete, lança ou bússola que aponta o norte",
+      "cena": true
+     }
+    ]
+   }
   },
   "Rod of Rulership": {
    "nome": "Cetro do Domínio",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma vez por dia: quem você escolher à volta testa SAB (CD 15) ou fica Enfeitiçado por 8 horas."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia: quem você escolher à volta testa SAB (CD 15) ou fica Enfeitiçado por 8 horas.",
+    "poderes": [
+     {
+      "nome": "Dominar a Cena",
+      "texto": "os inimigos até a zona vizinha testam SAB (CD 15) ou ficam Enfeitiçados por você",
+      "mira": "area_em_si",
+      "passos": 1,
+      "por_dia": 1,
+      "save": {
+       "atributo": "sabedoria",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Enfeitiçado",
+       "horas": "8"
+      }
+     }
+    ]
+   }
   },
   "Rod of Security": {
    "nome": "Cetro da Segurança",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Leva até 200 pessoas a um refúgio fora do mundo, por 200 dias divididos entre elas."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Leva até 200 pessoas a um refúgio fora do mundo, por 200 dias divididos entre elas.",
+    "poderes": [
+     {
+      "nome": "Abrir o Refúgio",
+      "texto": "leva o grupo a um paraíso extraplanar com comida e descanso",
+      "cena": true,
+      "a_cada_dias": 10
+     }
+    ]
+   }
   },
   "Rope of Climbing": {
    "nome": "Corda de Escalada",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Move-se, prende-se e dá nós sozinha: 18 m que aguentam 1.300 kg."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Move-se, prende-se e dá nós sozinha: 18 m que aguentam 1.300 kg.",
+    "poderes": [
+     {
+      "nome": "Mandar a Corda",
+      "texto": "a corda sobe, se amarra ou se solta sozinha",
+      "cena": true
+     }
+    ]
+   }
   },
   "Rope of Entanglement": {
    "nome": "Corda de Enredar",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Ação: a corda prende um alvo (DES CD 15 ou Contido); sair custa a ação e FOR CD 15."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Ação: a corda prende um alvo (DES CD 15 ou Contido); sair custa a ação e FOR CD 15.",
+    "poderes": [
+     {
+      "nome": "Enredar",
+      "texto": "o alvo testa DES (CD 15) ou fica Contido até escapar (FOR CD 15)",
+      "mira": "inimigo",
+      "passos": 1,
+      "save": {
+       "atributo": "destreza",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Contido",
+       "escapa_cd": 15
+      }
+     }
+    ]
+   }
   },
   "Scarab of Protection": {
    "nome": "Escaravelho de Proteção",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Vantagem nas salvaguardas contra magia. 12 cargas trocam uma falha contra necromancia ou morto-vivo por sucesso (o Mestre aplica).",
+    "vantagem_save_magia": true
+   }
   },
   "Scimitar of Speed": {
    "nome": "Cimitarra da Velocidade",
    "aliases": [],
    "base_arma": "scimitar",
-   "bonus": 2
+   "bonus": 2,
+   "efeito": {
+    "nota": "+2. Ação bônus: mais um ataque com ela."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "+2. Ação bônus: mais um ataque com ela.",
+    "poderes": [
+     {
+      "nome": "Golpe Veloz",
+      "texto": "mais um ataque com a cimitarra",
+      "acao": "bonus",
+      "mira": "inimigo",
+      "passos": 0,
+      "quando": "luta",
+      "empunhada": true,
+      "especial": "atacar"
+     }
+    ]
+   }
   },
   "Shield of Missile Attraction": {
    "nome": "Escudo de Atração de Projéteis",
    "aliases": [],
-   "base_armadura": "shield"
+   "base_armadura": "shield",
+   "efeito": {
+    "nota": "Resistência a dano de armas à distância. Amaldiçoado: puxa para si os tiros feitos contra quem está perto. Não sai sem Remover Maldição.",
+    "resiste_distancia": true,
+    "maldita": true
+   }
   },
   "Slippers of Spider Climbing": {
    "nome": "Sapatilhas de Escalada da Aranha",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Anda por paredes e tetos com as mãos livres."
+   }
   },
   "Sovereign Glue": {
    "nome": "Cola Soberana",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Une duas coisas para sempre; só o Solvente Universal ou um Desejo separam."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Une duas coisas para sempre; só o Solvente Universal ou um Desejo separam.",
+    "poderes": [
+     {
+      "nome": "Colar",
+      "texto": "em um minuto, a união fica permanente",
+      "cena": true
+     }
+    ]
+   }
   },
   "Spell Scroll": {
    "nome": "Pergaminho de Magia",
@@ -2549,14 +6158,43 @@
   "Spellguard Shield": {
    "nome": "Escudo Guardião de Magia",
    "aliases": [],
-   "base_armadura": "shield"
+   "base_armadura": "shield",
+   "efeito": {
+    "nota": "Vantagem nas salvaguardas contra magia; ataques de magia contra quem o usa têm desvantagem.",
+    "vantagem_save_magia": true,
+    "desvantagem_de_magia": true
+   }
   },
   "Sphere of Annihilation": {
    "nome": "Esfera da Aniquilação",
    "aliases": [
     "esfera de anulação",
     "esfera da anulacao"
-   ]
+   ],
+   "efeito": {
+    "nota": "Apaga o que toca: 4d10 de força em quem encosta. Controlar pede Arcanismo CD 25 (o Mestre conduz)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Apaga o que toca: 4d10 de força em quem encosta. Controlar pede Arcanismo CD 25 (o Mestre conduz).",
+    "poderes": [
+     {
+      "nome": "Empurrar a Esfera",
+      "texto": "o alvo testa DES (CD 13) ou sofre 4d10 de força",
+      "mira": "inimigo",
+      "passos": 1,
+      "quando": "luta",
+      "save": {
+       "atributo": "destreza",
+       "cd": 13
+      },
+      "dano": {
+       "dado": "4d10",
+       "tipo": "force"
+      }
+     }
+    ]
+   }
   },
   "Staff of Charming": {
    "nome": "Cajado do Encanto",
@@ -2604,7 +6242,14 @@
      }
     ],
     "nota": "10 cargas: Mãos Flamejantes (1), Bola de Fogo (3), Muralha de Fogo (4). Recupera 1d6+4 ao amanhecer."
-   }
+   },
+   "efeito": {
+    "resistencias": [
+     "fire"
+    ],
+    "nota": "10 cargas: Mãos Flamejantes (1), Bola de Fogo (3), Muralha de Fogo (4). Recupera 1d6+4 ao amanhecer. Resistência a fogo com ele na mão."
+   },
+   "slot": "carregado"
   },
   "Staff of Frost": {
    "nome": "Cajado do Gelo",
@@ -2632,7 +6277,14 @@
      }
     ],
     "nota": "10 cargas: Cone de Frio (5), Nuvem de Névoa (1), Tempestade de Gelo (4), Muralha de Gelo (4). Recupera 1d6+4 ao amanhecer."
-   }
+   },
+   "efeito": {
+    "resistencias": [
+     "cold"
+    ],
+    "nota": "10 cargas: Cone de Frio (5), Nuvem de Névoa (1), Tempestade de Gelo (4), Muralha de Gelo (4). Recupera 1d6+4 ao amanhecer. Resistência a frio com ele na mão."
+   },
+   "slot": "carregado"
   },
   "Staff of Healing": {
    "nome": "Cajado da Cura",
@@ -2709,19 +6361,59 @@
       "cargas": 5
      }
     ],
-    "nota": "20 cargas: Cone de Frio, Bola de Fogo e Relâmpago no 5º círculo, Globo de Invulnerabilidade, Imobilizar Monstro, Levitação, Mísseis Mágicos, Raio do Enfraquecimento, Muralha de Força. Recupera 2d8+4 ao amanhecer."
+    "nota": "20 cargas: Cone de Frio, Bola de Fogo e Relâmpago no 5º círculo, Globo de Invulnerabilidade, Imobilizar Monstro, Levitação, Mísseis Mágicos, Raio do Enfraquecimento, Muralha de Força. Recupera 2d8+4 ao amanhecer.",
+    "poderes": [
+     {
+      "nome": "Golpe de Poder",
+      "texto": "o próximo acerto com o cajado causa +1d6 de força",
+      "acao": "livre",
+      "quando": "luta",
+      "empunhada": true,
+      "cargas": 1,
+      "golpe": {
+       "dado": "1d6",
+       "tipo": "force"
+      }
+     }
+    ]
    },
    "efeito": {
-    "nota": "+2 na CA e nas salvaguardas, e +2 de arma.",
+    "nota": "+2 na CA e nas salvaguardas, e +2 de arma. +2 no ataque mágico, e o Golpe de Poder (1 carga, +1d6 de força).",
     "ca": 2,
-    "save_fixo": 2
+    "save_fixo": 2,
+    "ataque_magico": 2
    }
   },
   "Staff of Striking": {
    "nome": "Cajado do Golpe",
    "aliases": [],
    "base_arma": "quarterstaff",
-   "bonus": 3
+   "bonus": 3,
+   "efeito": {
+    "nota": "+3. 10 cargas: até 3 no próximo acerto, 1d6 de força cada. Recupera 1d6+4 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "+3. 10 cargas: até 3 no próximo acerto, 1d6 de força cada. Recupera 1d6+4 ao amanhecer.",
+    "cargas": 10,
+    "recarga": "1d6+4",
+    "se_desfaz": true,
+    "poderes": [
+     {
+      "nome": "Golpe Carregado",
+      "texto": "o próximo acerto causa 1d6 de força por carga",
+      "acao": "livre",
+      "quando": "luta",
+      "empunhada": true,
+      "cargas": 1,
+      "ate_cargas": 3,
+      "golpe": {
+       "dado": "1d6",
+       "tipo": "force"
+      }
+     }
+    ]
+   }
   },
   "Staff of Swarming Insects": {
    "nome": "Cajado dos Insetos",
@@ -2740,7 +6432,18 @@
       "cargas": 5
      }
     ],
-    "nota": "10 cargas: Inseto Gigante (4), Praga de Insetos (5). Recupera 1d6+4 ao amanhecer."
+    "nota": "10 cargas: Inseto Gigante (4), Praga de Insetos (5). Recupera 1d6+4 ao amanhecer.",
+    "poderes": [
+     {
+      "nome": "Nuvem de Insetos",
+      "texto": "insetos inofensivos escondem tudo a 9 m de você por dez minutos, menos para você",
+      "cena": true,
+      "cargas": 1
+     }
+    ]
+   },
+   "efeito": {
+    "nota": "10 cargas: Inseto Gigante (4), Praga de Insetos (5). Recupera 1d6+4 ao amanhecer. Nuvem de Insetos (1 carga) esconde tudo a 9 m por dez minutos."
    }
   },
   "Staff of the Magi": {
@@ -2837,13 +6540,32 @@
     "nota": "50 cargas: Bola de Fogo e Relâmpago no 7º círculo, Conjurar Elemental, Dissipar Magia, Muralha de Fogo e mais; Detectar Magia, Luz, Aumentar/Reduzir e outras à vontade. Recupera 4d6+2 ao amanhecer."
    },
    "efeito": {
-    "nota": "Vantagem nas salvaguardas contra magia, e +2 de arma.",
-    "resistencia_a_magia": true
+    "nota": "Vantagem nas salvaguardas contra magia, e +2 de arma. +2 no ataque mágico.",
+    "resistencia_a_magia": true,
+    "ataque_magico": 2
    }
   },
   "Staff of the Python": {
    "nome": "Cajado da Píton",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Ação: vira uma serpente constritora gigante que obedece a você. Se ela morrer, o cajado se parte (o Mestre tira o item)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Ação: vira uma serpente constritora gigante que obedece a você. Se ela morrer, o cajado se parte (o Mestre tira o item).",
+    "poderes": [
+     {
+      "nome": "Virar Serpente",
+      "texto": "o cajado vira uma serpente constritora gigante",
+      "invocar": {
+       "chave": "serpente constritora gigante",
+       "horas": 24,
+       "um_so": true
+      }
+     }
+    ]
+   }
   },
   "Staff of the Woodlands": {
    "nome": "Cajado da Floresta",
@@ -2882,25 +6604,174 @@
      {
       "magia": "Wall of Thorns",
       "cargas": 6
+     },
+     {
+      "magia": "Pass without Trace",
+      "cargas": 0
      }
     ],
-    "nota": "10 cargas: Amizade Animal (1), Despertar (5), Pele de Árvore (2), Localizar Animais ou Plantas (2), Falar com Animais (1), Falar com Plantas (3), Muralha de Espinhos (6). Recupera 1d6+4 ao amanhecer."
+    "nota": "10 cargas: Amizade Animal (1), Despertar (5), Pele de Árvore (2), Localizar Animais ou Plantas (2), Falar com Animais (1), Falar com Plantas (3), Muralha de Espinhos (6). Recupera 1d6+4 ao amanhecer.",
+    "poderes": [
+     {
+      "nome": "Virar Árvore",
+      "texto": "o cajado plantado vira uma árvore de 18 m, e volta quando você manda",
+      "cena": true,
+      "cargas": 1
+     }
+    ]
+   },
+   "efeito": {
+    "ataque_magico": 2,
+    "nota": "10 cargas: Amizade Animal (1), Despertar (5), Pele de Árvore (2), Localizar Animais ou Plantas (2), Falar com Animais (1), Falar com Plantas (3), Muralha de Espinhos (6). Recupera 1d6+4 ao amanhecer. +2 no ataque mágico, e Passos sem Rastros à vontade."
    }
   },
   "Staff of Thunder and Lightning": {
    "nome": "Cajado do Trovão e Relâmpago",
    "aliases": [],
    "base_arma": "quarterstaff",
-   "bonus": 2
+   "bonus": 2,
+   "efeito": {
+    "nota": "+2. Uma vez por dia cada: Relâmpago (+2d6 no golpe), Trovão (atordoa), Raio (9d6, DES CD 17) e Trovoada (2d6 e Surdo, CON CD 17)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "+2. Uma vez por dia cada: Relâmpago (+2d6 no golpe), Trovão (atordoa), Raio (9d6, DES CD 17) e Trovoada (2d6 e Surdo, CON CD 17).",
+    "poderes": [
+     {
+      "nome": "Relâmpago",
+      "texto": "o próximo acerto causa +2d6 elétrico",
+      "acao": "livre",
+      "quando": "luta",
+      "empunhada": true,
+      "por_dia": 1,
+      "golpe": {
+       "dado": "2d6",
+       "tipo": "lightning"
+      }
+     },
+     {
+      "nome": "Trovão",
+      "texto": "o próximo acerto pede CON (CD 17) ou Atordoa até o fim do seu próximo turno",
+      "acao": "livre",
+      "quando": "luta",
+      "empunhada": true,
+      "por_dia": 1,
+      "golpe": {},
+      "save": {
+       "atributo": "constituicao",
+       "cd": 17
+      },
+      "condicao": {
+       "nome": "Atordoado",
+       "ate_proximo": true
+      }
+     },
+     {
+      "nome": "Raio",
+      "texto": "9d6 elétrico na zona do alvo, DES (CD 17) reduz à metade",
+      "mira": "area",
+      "passos": 2,
+      "todos": true,
+      "quando": "luta",
+      "por_dia": 1,
+      "save": {
+       "atributo": "destreza",
+       "cd": 17
+      },
+      "dano": {
+       "dado": "9d6",
+       "tipo": "lightning",
+       "metade": true
+      }
+     },
+     {
+      "nome": "Trovoada",
+      "texto": "2d6 trovejante e Surdo em todos à volta (até a zona vizinha), CON (CD 17) reduz à metade",
+      "mira": "area_em_si",
+      "passos": 1,
+      "todos": true,
+      "quando": "luta",
+      "por_dia": 1,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 17
+      },
+      "dano": {
+       "dado": "2d6",
+       "tipo": "thunder",
+       "metade": true
+      },
+      "condicao": {
+       "nome": "Surdo"
+      }
+     }
+    ]
+   }
   },
   "Staff of Withering": {
    "nome": "Cajado do Definhamento",
    "aliases": [],
-   "base_arma": "quarterstaff"
+   "base_arma": "quarterstaff",
+   "efeito": {
+    "nota": "3 cargas: no acerto, +2d10 necrótico e CON (CD 15) ou desvantagem em FOR e CON por 1 hora. Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: no acerto, +2d10 necrótico e CON (CD 15) ou desvantagem em FOR e CON por 1 hora. Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "poderes": [
+     {
+      "nome": "Definhar",
+      "texto": "o próximo acerto causa +2d10 necrótico; CON (CD 15) ou desvantagem nas salvaguardas de FOR e CON por 1 hora",
+      "acao": "livre",
+      "quando": "luta",
+      "empunhada": true,
+      "cargas": 1,
+      "golpe": {
+       "dado": "2d10",
+       "tipo": "necrotic",
+       "efeito_no_alvo": {
+        "texto": "definha: desvantagem em FOR e CON por 1 hora",
+        "efeito": {
+         "desvantagem_save_atributos": [
+          "forca",
+          "constituicao"
+         ]
+        },
+        "dura": "1h"
+       }
+      },
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      }
+     }
+    ]
+   }
   },
   "Stone of Controlling Earth Elementals": {
    "nome": "Pedra de Controlar Elementais da Terra",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma vez por dia, invoca um elemental da terra por 1 hora (concentração)."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia, invoca um elemental da terra por 1 hora (concentração).",
+    "poderes": [
+     {
+      "nome": "Invocar o Elemental",
+      "texto": "um elemental da terra obedece a você enquanto durar a concentração",
+      "por_dia": 1,
+      "invocar": {
+       "chave": "elemental da terra",
+       "horas": 1,
+       "concentracao": true
+      }
+     }
+    ]
+   }
   },
   "Stone of Good Luck": {
    "nome": "Pedra da Sorte",
@@ -2919,7 +6790,7 @@
    "base_arma": "longsword",
    "bonus": 2,
    "efeito": {
-    "nota": "+1d8 radiante contra mortos-vivos.",
+    "nota": "+2; ação bônus para acender; o dano é radiante; +1d8 contra mortos-vivos.",
     "dano_extra": {
      "dado": "1d8",
      "tipo": "radiant",
@@ -2927,68 +6798,245 @@
       "morto-vivo"
      ]
     }
-   }
+   },
+   "tipo_dano": "radiant"
   },
   "Sword of Life Stealing": {
    "nome": "Espada Roubadora de Vida",
    "aliases": [],
-   "base_arma": "longsword"
+   "base_arma": "longsword",
+   "efeito": {
+    "nota": "Num 20 natural, 3d6 necrótico a mais e os mesmos PV temporários (não em constructo nem morto-vivo).",
+    "no_20": [
+     {
+      "dado": "3d6",
+      "tipo": "necrotic",
+      "exceto": [
+       "constructo",
+       "morto-vivo"
+      ],
+      "pv_temp": true
+     }
+    ]
+   }
   },
   "Sword of Sharpness": {
    "nome": "Espada Afiada",
    "aliases": [],
-   "base_arma": "longsword"
+   "base_arma": "longsword",
+   "efeito": {
+    "nota": "Num 20 natural, +4d6 cortante; pode decepar um membro (o Mestre decide).",
+    "no_20": [
+     {
+      "dado": "4d6",
+      "tipo": "slashing"
+     }
+    ]
+   }
   },
   "Sword of Wounding": {
    "nome": "Espada do Ferimento",
    "aliases": [],
-   "base_arma": "longsword"
+   "base_arma": "longsword",
+   "efeito": {
+    "nota": "Uma vez por turno, o golpe abre uma ferida: 1d4 necrótico no começo de cada turno do alvo, até ele passar em CON (CD 15).",
+    "ferida": true
+   }
   },
   "Talisman of Pure Good": {
    "nome": "Talismã do Bem Puro",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "+2 nos ataques de magia do clérigo ou paladino; 7 cargas que não voltam: uma criatura maligna testa DES (CD 20) ou é destruída. Fere quem não é da mesma índole.",
+    "ataque_magico": 2
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "+2 nos ataques de magia do clérigo ou paladino; 7 cargas que não voltam: uma criatura maligna testa DES (CD 20) ou é destruída. Fere quem não é da mesma índole.",
+    "cargas": 7,
+    "poderes": [
+     {
+      "nome": "Fissura em Chamas",
+      "texto": "a criatura maligna testa DES (CD 20) ou cai na fissura e é destruída",
+      "mira": "inimigo",
+      "passos": 2,
+      "quando": "luta",
+      "cargas": 1,
+      "save": {
+       "atributo": "destreza",
+       "cd": 20
+      },
+      "mata": true
+     }
+    ]
+   }
   },
   "Talisman of the Sphere": {
    "nome": "Talismã da Esfera",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Dobra a proficiência no teste de Arcanismo para controlar a Esfera da Aniquilação."
+   }
   },
   "Talisman of Ultimate Evil": {
    "nome": "Talismã do Mal Supremo",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "+2 nos ataques de magia do clérigo ou paladino; 6 cargas que não voltam: uma criatura bondosa testa DES (CD 20) ou é destruída. Fere quem não é da mesma índole.",
+    "ataque_magico": 2
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "+2 nos ataques de magia do clérigo ou paladino; 6 cargas que não voltam: uma criatura bondosa testa DES (CD 20) ou é destruída. Fere quem não é da mesma índole.",
+    "cargas": 6,
+    "poderes": [
+     {
+      "nome": "Fissura em Chamas",
+      "texto": "a criatura bondosa testa DES (CD 20) ou cai na fissura e é destruída",
+      "mira": "inimigo",
+      "passos": 2,
+      "quando": "luta",
+      "cargas": 1,
+      "save": {
+       "atributo": "destreza",
+       "cd": 20
+      },
+      "mata": true
+     }
+    ]
+   }
   },
   "Tome of Clear Thought": {
    "nome": "Tomo do Pensamento Claro",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "48 horas de leitura em seis dias: +2 em Inteligência e no máximo dela, para sempre. Depois perde a magia."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "48 horas de leitura em seis dias: +2 em Inteligência e no máximo dela, para sempre. Depois perde a magia.",
+    "poderes": [
+     {
+      "nome": "Estudar por Seis Dias",
+      "texto": "+2 em Inteligência e no máximo dela; passam seis dias",
+      "mira": "si",
+      "quando": "fora",
+      "especial": "estudar",
+      "atributo": "inteligencia"
+     }
+    ]
+   }
   },
   "Tome of Leadership and Influence": {
    "nome": "Tomo da Liderança e Influência",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "48 horas de leitura em seis dias: +2 em Carisma e no máximo dela, para sempre. Depois perde a magia."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "48 horas de leitura em seis dias: +2 em Carisma e no máximo dela, para sempre. Depois perde a magia.",
+    "poderes": [
+     {
+      "nome": "Estudar por Seis Dias",
+      "texto": "+2 em Carisma e no máximo dela; passam seis dias",
+      "mira": "si",
+      "quando": "fora",
+      "especial": "estudar",
+      "atributo": "carisma"
+     }
+    ]
+   }
   },
   "Tome of Understanding": {
    "nome": "Tomo da Compreensão",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "48 horas de leitura em seis dias: +2 em Sabedoria e no máximo dela, para sempre. Depois perde a magia."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "48 horas de leitura em seis dias: +2 em Sabedoria e no máximo dela, para sempre. Depois perde a magia.",
+    "poderes": [
+     {
+      "nome": "Estudar por Seis Dias",
+      "texto": "+2 em Sabedoria e no máximo dela; passam seis dias",
+      "mira": "si",
+      "quando": "fora",
+      "especial": "estudar",
+      "atributo": "sabedoria"
+     }
+    ]
+   }
   },
   "Trident of Fish Command": {
    "nome": "Tridente de Comando de Peixes",
    "aliases": [],
-   "base_arma": "trident"
+   "base_arma": "trident",
+   "efeito": {
+    "nota": "3 cargas: Dominar Fera (CD 15) num animal que nada. Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: Dominar Fera (CD 15) num animal que nada. Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "cd": 15,
+    "sem_desfazer": true,
+    "magias": [
+     {
+      "magia": "Dominate Beast",
+      "cargas": 1
+     }
+    ]
+   }
   },
   "Universal Solvent": {
    "nome": "Solvente Universal",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Desfaz qualquer cola, até a Cola Soberana."
+   },
+   "uso": {
+    "tipo": "consumivel",
+    "nota": "Desfaz qualquer cola, até a Cola Soberana.",
+    "poderes": [
+     {
+      "nome": "Dissolver",
+      "texto": "desfaz a cola numa área de um palmo",
+      "cena": true
+     }
+    ]
+   }
   },
   "Vicious Weapon": {
    "nome": "Arma Cruel",
    "aliases": [
     "arma viciosa"
    ],
-   "qualquer_arma": true
+   "qualquer_arma": true,
+   "efeito": {
+    "nota": "Num 20 natural, +2d6 do tipo da arma.",
+    "no_20": [
+     {
+      "dado": "2d6",
+      "tipo": ""
+     }
+    ]
+   }
   },
   "Vorpal Sword": {
    "nome": "Espada Vorpal",
    "aliases": [],
    "base_arma": "longsword",
-   "bonus": 3
+   "bonus": 3,
+   "efeito": {
+    "nota": "+3; ignora resistência a corte. Num 20 natural corta a cabeça do alvo; se ele não morre assim (lendário, enorme, sem cabeça), +6d8.",
+    "decapita": true,
+    "ignora_resistencia": [
+     "slashing"
+    ]
+   }
   },
   "Wand of Binding": {
    "nome": "Varinha da Prisão",
@@ -3015,7 +7063,24 @@
   },
   "Wand of Enemy Detection": {
    "nome": "Varinha de Detecção de Inimigos",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "7 cargas: por um minuto, sabe a direção do inimigo mais próximo a até 18 m. Recupera 1d6+1 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "7 cargas: por um minuto, sabe a direção do inimigo mais próximo a até 18 m. Recupera 1d6+1 ao amanhecer.",
+    "cargas": 7,
+    "recarga": "1d6+1",
+    "poderes": [
+     {
+      "nome": "Detectar Inimigos",
+      "texto": "por um minuto, aponta a direção da criatura hostil mais próxima a até 18 m",
+      "cena": true,
+      "cargas": 1
+     }
+    ]
+   }
   },
   "Wand of Fear": {
    "nome": "Varinha do Medo",
@@ -3109,21 +7174,88 @@
   },
   "Wand of Paralysis": {
    "nome": "Varinha de Paralisia",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "7 cargas: um raio que paralisa (CON CD 15, repete no fim do turno). Recupera 1d6+1 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "7 cargas: um raio que paralisa (CON CD 15, repete no fim do turno). Recupera 1d6+1 ao amanhecer.",
+    "cargas": 7,
+    "recarga": "1d6+1",
+    "se_desfaz": true,
+    "poderes": [
+     {
+      "nome": "Raio Paralisante",
+      "texto": "o alvo testa CON (CD 15) ou fica Paralisado por um minuto, repetindo no fim de cada turno",
+      "mira": "inimigo",
+      "passos": 2,
+      "quando": "luta",
+      "cargas": 1,
+      "save": {
+       "atributo": "constituicao",
+       "cd": 15
+      },
+      "condicao": {
+       "nome": "Paralisado",
+       "repete": true
+      }
+     }
+    ]
+   }
   },
   "Wand of Polymorph": {
    "nome": "Varinha de Metamorfose",
    "aliases": [
     "varinha de polimorfia"
-   ]
+   ],
+   "efeito": {
+    "nota": "7 cargas: Metamorfose (CD 15). Recupera 1d6+1 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "7 cargas: Metamorfose (CD 15). Recupera 1d6+1 ao amanhecer.",
+    "cargas": 7,
+    "recarga": "1d6+1",
+    "cd": 15,
+    "magias": [
+     {
+      "magia": "Polymorph",
+      "cargas": 1
+     }
+    ]
+   }
   },
   "Wand of Secrets": {
    "nome": "Varinha dos Segredos",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "3 cargas: pulsa e aponta a porta secreta ou armadilha mais próxima a até 9 m. Recupera 1d3 ao amanhecer."
+   },
+   "uso": {
+    "tipo": "cargas",
+    "nota": "3 cargas: pulsa e aponta a porta secreta ou armadilha mais próxima a até 9 m. Recupera 1d3 ao amanhecer.",
+    "cargas": 3,
+    "recarga": "1d3",
+    "poderes": [
+     {
+      "nome": "Procurar Segredos",
+      "texto": "aponta a porta secreta ou a armadilha mais próxima a até 9 m",
+      "cena": true,
+      "cargas": 1
+     }
+    ]
+   }
   },
   "Wand of the War Mage": {
    "nome": "Varinha do Mago de Guerra",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "+1, +2 ou +3 (o do nome) nos ataques de magia, que ignoram meia cobertura.",
+    "ataque_magico": "bonus",
+    "ignora_meia_cobertura": true
+   },
+   "slot": "carregado"
   },
   "Wand of Web": {
    "nome": "Varinha de Teia",
@@ -3265,19 +7397,71 @@
   },
   "Well of Many Worlds": {
    "nome": "Poço dos Muitos Mundos",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Um pano que abre passagem para outro mundo, ao acaso."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Um pano que abre passagem para outro mundo, ao acaso.",
+    "poderes": [
+     {
+      "nome": "Abrir a Passagem",
+      "texto": "leva a outro plano, que o Mestre escolhe",
+      "cena": true
+     }
+    ]
+   }
   },
   "Wind Fan": {
    "nome": "Leque do Vento",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Lufada de Vento (CD 13) uma vez por dia; insistir pode rasgá-lo."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Lufada de Vento (CD 13) uma vez por dia; insistir pode rasgá-lo.",
+    "cd": 13,
+    "magias": [
+     {
+      "magia": "Gust of Wind",
+      "por_dia": 1
+     }
+    ]
+   }
   },
   "Winged Boots": {
    "nome": "Botas Aladas",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Voa por até 4 horas ao dia: mais uma zona de movimento por turno.",
+    "movimento_por_turno": 1
+   }
   },
   "Wings of Flying": {
    "nome": "Asas de Voo",
-   "aliases": []
+   "aliases": [],
+   "efeito": {
+    "nota": "Uma vez por dia, vira asas por 1 hora: mais uma zona de movimento por turno."
+   },
+   "uso": {
+    "tipo": "poderes",
+    "nota": "Uma vez por dia, vira asas por 1 hora: mais uma zona de movimento por turno.",
+    "poderes": [
+     {
+      "nome": "Abrir as Asas",
+      "texto": "voa por 1 hora: mais uma zona de movimento por turno",
+      "mira": "si",
+      "por_dia": 1,
+      "efeito": {
+       "movimento_por_turno": 1
+      },
+      "dura": "1h",
+      "movimento_agora": true
+     }
+    ]
+   }
   }
  },
  "sinteticos": {

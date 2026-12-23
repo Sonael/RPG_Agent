@@ -41,6 +41,10 @@ Documentadas honestamente, coisas que sei que poderiam estar melhores:
   da Vingança só sai o primeiro efeito; Rogar Maldição tem um modo só; Comando
   custa o turno do alvo, qualquer que seja a palavra; Esquentar Metal não confere
   se o alvo usa metal; o Granizo não testa a concentração de quem está dentro.
+- **Itens que ficaram com o Mestre.** Guardar magia (Anel de Armazenar Magia, Cetro
+  da Absorção), devolver magia (Anel de Reflexão), quebrar o Cajado do Poder e
+  puxar para si a flecha do vizinho não têm regra no motor. A lista inteira, com o
+  que cada item faz, está em [Itens, um a um](../regras/itens-um-a-um.md).
 - **Mente Dividida e Pedra Transmutadora** não têm regra no motor: a concentração
   é uma só.
 - **Tokens em `localStorage`**, o XSS está mitigado (sanitização DOMPurify),

@@ -23,6 +23,7 @@ O que o motor decide.
 - [Missão rápida](regras/missao-rapida.md): da escolha ao resultado
 - [Personagem em D&D](regras/personagem.md): criação, classes, nível, quem tem ficha e NPCs
 - [Itens e equipamento](regras/itens.md): armas, compêndio, itens mágicos, consumíveis e moedas
+- [Itens, um a um](regras/itens-um-a-um.md): os 486 itens do SRD, na luta e fora dela
 - [Carga e loja](regras/carga-e-loja.md): peso, preço e compra
 - [Dados e testes](regras/dados-e-testes.md): quem rola o quê
 - [Combate](regras/combate.md): ações, dano, condições, reações, zonas e chefes

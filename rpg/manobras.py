@@ -303,11 +303,11 @@ def escapar(ator: str) -> str:
                  if isinstance(c, dict) and c.get("da_rede")), None)
     if not pegada and rede:
         atl, _ = _pericia(a, "atletismo", "forca")
-        cd = int(rede.get("escapa_cd", 10) or 10)
+        cd, em = int(rede.get("escapa_cd", 10) or 10), rede.get("preso_em") or "a rede"
         if atl >= cd:
             a["sheet"]["condicoes"].remove(rede)
-            return f"{a['name']} rasga a rede: Atletismo {atl} contra CD {cd} — livre."
-        return f"{a['name']} se debate na rede: Atletismo {atl} contra CD {cd} — continua preso."
+            return f"{a['name']} se livra ({em}): Atletismo {atl} contra CD {cd} — livre."
+        return f"{a['name']} se debate ({em}): Atletismo {atl} contra CD {cd} — continua preso."
     if not pegada:
         return f"Erro: {a['name']} não está agarrado."
     quem = _ch(pegada.get("por", ""))

@@ -118,7 +118,7 @@ mãos com um escudo.
   spellcaster") é cobrado. Sintonizar também identifica. Largar o item desfaz a
   sintonia. Sem sintonia o item não faz nada: a Defensora é uma espada longa e
   a Armadura Demoníaca, uma armadura de placas.
-- **Efeitos.** 34 itens têm o efeito no compêndio (`efeito` em
+- **Efeitos.** Os itens têm o efeito no compêndio (`efeito` em
   `srd_itens_pt.json`), no mesmo formato dos efeitos de combate, e por isso valem
   nos mesmos lugares: `_efeitos` acrescenta os dos itens vestidos e
   sintonizados (`_efeitos_dos_itens`), sem gravá-los na ficha. CA (Anel e Manto
@@ -140,6 +140,40 @@ mãos com um escudo.
   é proficiente para qualquer um.
 - **Armadura que pesa.** Desvantagem em Furtividade, e -3 m sem a FOR pedida
   (o anão não sente). A de mithral não tem nenhum dos dois.
+
+## O que cada item faz (`rpg/itens_em_uso.py`)
+
+O motor conhecia poção, pergaminho e varinha que conjura; a Trompa da Explosão,
+a Espada Dançante, os venenos e os estrepes eram nome e raridade. Hoje cada item
+do SRD tem a sua regra, ou a decisão de ser do Mestre, em
+[Itens, um a um](itens-um-a-um.md). A regra vem dos dados
+(`scripts/srd_itens_pt.json`), em dois campos:
+
+- `efeito`: o que vale com o item vestido, empunhado ou sintonizado;
+- `uso`: o que se faz com ele de propósito. `magias` são do compêndio, e
+  `poderes`, tudo o que não é magia. O formato está no começo do módulo.
+
+Pontos do motor que leem esses campos: o ataque (`no_golpe`, `depois_do_golpe`,
+`bonus_contra`), a CA (`ca_contra`), o dano (`amortecer`, `fator_de_dano`), a
+salvaguarda (`depois_de_falhar`, `aura_contra_magia`), o começo do turno, o
+relógio e o amanhecer. Item novo com campo que já existe não pede código.
+
+O que a revisão achou de errado no que já existia:
+
+- A adaga, a machadinha e a lança não podiam ser arremessadas na zona vizinha: o
+  motor as recusava como corpo a corpo.
+- A besta atirava de novo na mesma ação com Ataque Extra. Agora é um tiro por
+  ação, e o outro ataque pode ser com outra arma.
+- Halfling e gnomo brandiam arma pesada sem desvantagem; a lança de montaria, a
+  pé, dividia a mão com o escudo.
+- A rede e o dardo alcançavam qualquer zona. Vale o alcance máximo da arma, uma
+  zona a cada 9 m.
+- Magia de item que pede uma escolha (Metamorfose, Telecinésia) não saía pela
+  tela de combate.
+- O Cajado do Fogo e o do Gelo não davam resistência; os cajados do Poder, do
+  Mago e da Floresta não somavam +2 no ataque mágico; Mísseis Mágicos feriam
+  quem usa o Broche Protetor.
+- Vestia-se armadura no meio da luta, de graça.
 
 ## Consumíveis: poções, pergaminhos, varinhas e cajados
 

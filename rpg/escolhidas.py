@@ -529,7 +529,8 @@ COMPANHEIRO = "Companheiro Animal"
 def modos_companheiro(char: dict) -> dict:
     from rpg import criaturas
     return {k: f"{f['nome']}: {f['pv']} PV, CA {f['ca']}" for k, f in criaturas.FICHAS.items()
-            if f["tipo"] == "beast" and not f.get("nao_ataca") and criaturas.nd_valor(f["nd"]) <= 0.25}
+            if f["tipo"] == "beast" and not f.get("nao_ataca") and not f.get("de_item")
+            and criaturas.nd_valor(f["nd"]) <= 0.25}
 
 
 def meu_companheiro(char: dict) -> dict | None:

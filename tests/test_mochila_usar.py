@@ -22,7 +22,7 @@ def grupo(campanha, povoar):
     aria = criar_ficha("Aria", grupo=True, vida=10, vida_max=30)
     aria["inventario"] = [_item("Poção de Cura", 2), _item("Poção de Resistência ao Fogo"),
                           _item("Antitoxina"), _item("Frasco de Ácido"),
-                          _item("Poção de Força de Gigante"), _item("Corda")]
+                          _item("Poção do Lago Escuro"), _item("Corda")]
     povoar(aria, criar_ficha("Bran", grupo=True, vida=4, vida_max=20),
            criar_ficha("Goblin", vida=7))
     memory.campaign["relogio"] = {"dia": 3, "hora": 10}
@@ -54,8 +54,8 @@ def test_snapshot_diz_o_que_da_para_usar_e_por_que_nao(grupo):
     assert itens["Antitoxina"]["uso"]["pode"] is True
     assert itens["Frasco de Ácido"]["uso"]["pode"] is False
     assert "só em combate" in itens["Frasco de Ácido"]["uso"]["motivo"]
-    assert itens["Poção de Força de Gigante"]["uso"]["pode"] is False
-    assert "mestre" in itens["Poção de Força de Gigante"]["uso"]["motivo"]
+    assert itens["Poção do Lago Escuro"]["uso"]["pode"] is False
+    assert "mestre" in itens["Poção do Lago Escuro"]["uso"]["motivo"]
     assert itens["Corda"]["uso"] is None
 
 
@@ -100,7 +100,7 @@ def test_nao_da_pocao_a_inimigo_nem_a_desconhecido(grupo):
 
 
 def test_arremesso_e_desconhecido_nao_gastam(grupo):
-    for nome in ("Frasco de Ácido", "Poção de Força de Gigante"):
+    for nome in ("Frasco de Ácido", "Poção do Lago Escuro"):
         r = _usar(nome)
         assert r["ok"] is False and r["message"].startswith("Aviso:"), r["message"]
         assert "não foi gasto" in r["message"]

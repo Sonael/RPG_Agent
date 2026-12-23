@@ -121,6 +121,13 @@ aplica.
 - Como o resto da Mochila, usar não manda nada ao mestre: a vida e os efeitos
   ficam na ficha, que ele lê.
 
+- **Poder de item**: cada poder da Trompa, do Cubo de Força ou da Pérola do Poder
+  é um botão, com o que ele faz e quantos usos restam. O que o motor resolve,
+  resolve ali. O que é de cena, ou mira alguém de fora do grupo, fecha a Mochila e
+  deixa "Stelar usa Cubo de Força: barreira contra magia." escrito na conversa, para
+  o jogador completar e enviar: é o Mestre quem gasta o uso, por `use_magic_item`.
+  O que só existe na luta aparece travado, com o motivo.
+
 `test_mochila_usar.py` (10) cobre o que dá para usar e por quê, beber, dar a
 outro e levantar caído, caído que não bebe, teto da exaustão, alvo inválido,
 arremesso e desconhecido sem gastar, combate, resistência de 1 hora (sobrevive

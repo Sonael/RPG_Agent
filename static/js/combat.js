@@ -661,9 +661,11 @@
     // bônus ou a ação da Velocidade. A lista mostra só as que ainda cabem.
     const manobrasDis = (!manobrasPossiveis(cur, eco).length || _busy) ? 'disabled' : '';
 
-    const hasAcaoAbil  = (cur.habilidades || []).some(h => h.tipo_acao === 'acao');
-    const hasBonusAbil = (cur.habilidades || []).some(h => h.tipo_acao === 'bonus');
-    const hasLivreAbil = (cur.habilidades || []).some(h => h.tipo_acao === 'livre');
+    // O consumível com poder próprio (veneno, estrepes) mora no botão Item.
+    const habilidades  = (cur.habilidades || []).filter(h => !h.consumivel);
+    const hasAcaoAbil  = habilidades.some(h => h.tipo_acao === 'acao');
+    const hasBonusAbil = habilidades.some(h => h.tipo_acao === 'bonus');
+    const hasLivreAbil = habilidades.some(h => h.tipo_acao === 'livre');
     // Item sem efeito conhecido aparece na lista, mas não conta como opção.
     const itensUsaveis = (cur.itens_combate || []).filter(i => i.usavel !== false);
     const hasAcaoItem  = itensUsaveis.some(i => i.tipo_acao !== 'bonus');
@@ -681,9 +683,9 @@
       acao('espada', `Atacar${golpes > 0 ? ` <small>· mais ${golpes}</small>` : ''}`,
            armas.length ? primeiros(armas, 2) : 'de mãos nuas', atkDis, "window.Combat._sel('attack')"),
     ];
-    if ((cur.habilidades || []).length) {
+    if (habilidades.length) {
       const d = (habUsable && !_busy) ? '' : 'disabled';
-      botoes.push(acao('raio', 'Habilidade', primeiros(cur.habilidades.map(h => h.nome_exibido || h.nome), 1), d, "window.Combat._sel('ability')"));
+      botoes.push(acao('raio', 'Habilidade', primeiros(habilidades.map(h => h.nome_exibido || h.nome), 1), d, "window.Combat._sel('ability')"));
     }
     if ((cur.itens_combate || []).length) {
       const d = (itemUsable && !_busy) ? '' : 'disabled';
@@ -1327,6 +1329,7 @@
     const html = grupos.map(([slot, titulo]) => {
       const itens = _habs
         .map((h, i) => [h, i])
+        .filter(([h]) => !h.consumivel)          // veneno, estrepes: no botão Item
         .filter(([h]) => (['bonus', 'livre'].includes(h.tipo_acao) ? h.tipo_acao : 'acao') === slot);
       if (!itens.length) return '';
       return `<div class="cbt-hab-grupo"><div class="cbt-hab-grupo-titulo">${titulo}</div>`
@@ -1431,9 +1434,12 @@
         if (window.showToast) window.showToast('Nenhum item utilizável no combate.');
         return;
       }
+      // Muitos itens não cabem no canto da barra: abrem na folha, como as habilidades.
+      const folha = itens.length > 4;
       abrirSeletor(
-        `<div class="cbt-tgt-title">Item:</div>`
-        + `<div class="cbt-picker-btns">`
+        (folha ? `<div class="cbt-tgt-title cbt-folha-titulo"><span>Item:</span>${BOTAO_CANCELAR}</div>`
+               : `<div class="cbt-tgt-title">Item:</div>`)
+        + `<div class="cbt-picker-btns${folha ? ' cbt-itens-folha' : ''}">`
         + itens.map(it => {
             // O que o motor não sabe resolver fica travado e diz por quê:
             // antes era gasto sem efeito nenhum.
@@ -1442,14 +1448,14 @@
             const dica  = conhecido ? (it.descricao || it.dice || '') : it.motivo;
             const nota  = conhecido
               ? `×${it.qtd}${it.dice ? ' · ' + esc(it.dice) : ''}`
-              : `×${it.qtd} · efeito desconhecido`;
+              : `×${it.qtd} · ${it.kind === 'poder' ? esc(it.motivo) : 'efeito desconhecido'}`;
             return `<button class="cbt-btn${conhecido ? '' : ' cbt-fora cbt-item-desconhecido'}" ${trava} title="${esc(dica)}" `
-              + `onclick="window.Combat._selItem('${jsNome(it.nome)}','${esc(it.kind)}')">`
-              + `${esc(it.nome)} <small>${nota}</small>`
+              + `onclick="window.Combat._selItem('${jsNome(it.nome)}','${esc(it.kind)}','${jsNome(it.poder || '')}')">`
+              + `${esc(it.rotulo || it.nome)} <small>${nota}${folha && conhecido && it.kind === 'poder' && it.descricao && !String(it.dice || '').includes(it.descricao) ? ` · ${esc(it.descricao)}` : ''}</small>`
               + ` <em class="cbt-eco-tag eco-${it.tipo_acao}">${tag(it.tipo_acao)}</em></button>`;
           }).join('')
-        + BOTAO_CANCELAR
-        + `</div>`, false);
+        + (folha ? '' : BOTAO_CANCELAR)
+        + `</div>`, folha);
       return;
     }
 
@@ -1461,10 +1467,15 @@
     seletorDeHabilidades(cur);
   }
 
-  function _selItem(name, kind) {
+  function _selItem(name, kind, poder) {
     if (_busy) return;
     const cur = (_last.combatants || []).find(c => c.is_current);
     if (!cur) return;
+    if (poder) {
+      const h = (cur.habilidades || []).find(x => x.nome === poder);
+      if (h) _selHab(poder, h.target_mode || 'single');
+      return;
+    }
     const it = (cur.itens_combate || []).find(i => i.nome === name) || {};
     if (it.usavel === false) {
       if (window.showToast) window.showToast(it.motivo || 'Efeito desconhecido.');

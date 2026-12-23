@@ -1515,7 +1515,7 @@ def validar(char: dict, hab: dict, alvo: str, modo: str) -> str:
             if not a or not a.get("sheet"):
                 return f"Aviso: escolha quem {nome_pt} transforma. Nada foi gasto."
             if modo not in _modos_da_polimorfia(ef):
-                return (f"Aviso: escolha a forma de {nome_pt}. Nada foi gasto.")
+                return (f"Aviso: escolha a forma de {nome_pt} (Lobo, Gorila, Rã...). Nada foi gasto.")
             nd_fera = criaturas.nd_valor(criaturas.FICHAS[modo]["nd"]) if modo != "objeto" else 0.0
             if nd_fera > _nd_de(a):
                 return (f"Aviso: {criaturas.FICHAS[modo]['nome']} (ND {criaturas.FICHAS[modo]['nd']}) é forte "
@@ -1733,10 +1733,9 @@ def aplicar_magia(char: dict, hab: dict, alvo_nome: str, modo: str = "") -> str:
             if ef.get("some_ao_atacar"):
                 cond["some_ao_atacar"] = True
             a.setdefault("sheet", {}).setdefault("condicoes", []).append(cond)
-        for tirar in ef.get("tira") or []:
-            st = a.setdefault("sheet", {})
-            st["condicoes"] = [c for c in (st.get("condicoes") or [])
-                               if norm(c.get("nome", "") if isinstance(c, dict) else c) != norm(tirar)]
+        for livre in _tirar_condicoes(a, ef.get("tira") or []):
+            if livre.startswith("a maldição de "):
+                linhas.append(f"{a['name']} está livre: {livre} se quebrou")
         if ef["alvos"] == "marca":
             linhas.append(f"{char['name']} marca {alvo_nome}")
         elif not ef.get("save") and not ef.get("auxilio"):
@@ -2111,7 +2110,7 @@ def _modos_da_polimorfia(ef: dict) -> dict:
     verdadeira = ef.get("verdadeira")
     from rpg import criaturas
     saida = {chave: f"{f['nome']}: ND {f['nd']}, {f['pv']} PV, CA {f['ca']}"
-             for chave, f in criaturas.FICHAS.items()
+             for chave, f in criaturas.FICHAS.items() if not f.get("de_item")
              if verdadeira or f["tipo"] == "beast"
              or (ef.get("completa") and f["tipo"] not in ("undead", "construct"))}
     if verdadeira:
@@ -2853,7 +2852,19 @@ def _tirar_condicoes(char: dict, nomes) -> list[str]:
         nm = c.get("nome", "") if isinstance(c, dict) else str(c)
         (tiradas if norm(nm) in alvo else ficam).append(c)
     st["condicoes"] = ficam
-    return [c.get("nome", "") if isinstance(c, dict) else str(c) for c in tiradas]
+    livres = [c.get("nome", "") if isinstance(c, dict) else str(c) for c in tiradas]
+    if "amaldicoado" in alvo:
+        # Remover Maldição quebra a sintonia com o item amaldiçoado, e ele sai.
+        from rpg import tools_dnd as td
+        for nome in list(st.get("sintonizados") or []):
+            if td._maldito(char, nome):
+                item = td._item_do_inventario(char, nome)
+                if item is not None:
+                    item["sem_maldicao"] = True
+                st["sintonizados"] = [n for n in st["sintonizados"] if n != nome]
+                livres.append(f"a maldição de {nome}")
+        td._recalculate_ca(char) if len(livres) > len(tiradas) and st.get("equipamentos") is not None else None
+    return livres
 
 
 def _mente_tranquila(char, hab, alvo, modo):

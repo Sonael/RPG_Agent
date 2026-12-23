@@ -43,12 +43,16 @@ def app_no_ar():
 
 
 @pytest.fixture
-def pagina(app_no_ar):
+def pagina(app_no_ar, request):
+    """`request.param`: itens a mais na mochila de Stelar, de quem é a vez."""
     from playwright.sync_api import sync_playwright
     import requests
 
     url, nome, cap = app_no_ar
-    requests.post(f"{url}/__estado", json=copy.deepcopy(cap.COMBATE_ITENS), timeout=10)
+    estado = copy.deepcopy(cap.COMBATE_ITENS)
+    estado["characters"]["stelar"]["inventario"] += [
+        {"nome": n, "qtd": 1, "descricao": "", "identificado": True} for n in getattr(request, "param", ())]
+    requests.post(f"{url}/__estado", json=estado, timeout=10)
     with sync_playwright() as pw:
         nav = pw.chromium.launch()
         ctx = nav.new_context(viewport={"width": 1440, "height": 980})
@@ -74,7 +78,7 @@ def _abrir_itens(pg):
 def test_item_desconhecido_fica_travado_com_o_motivo(pagina):
     pg, erros = pagina
     _abrir_itens(pg)
-    forca = _botao(pg, "Poção de Força de Gigante")
+    forca = _botao(pg, "Poção do Lago Escuro")
     assert forca.is_disabled()
     assert "efeito desconhecido" in forca.inner_text()
     assert "Ação Livre" in forca.get_attribute("title")
@@ -121,3 +125,39 @@ def test_agua_benta_sem_efeito_em_quem_nao_e_morto_vivo(pagina):
     pg.wait_for_selector("#cbt-targets .cbt-tgt-title:has-text('Alvo de Água Benta')")
     victoria = _botao(pg, "Victoria")
     assert victoria.is_disabled() and "sem efeito" in victoria.inner_text()
+
+
+@pytest.mark.parametrize("pagina", [("Malícia", "Estrepes (saco com 20)", "Trompa da Explosão")], indirect=True)
+def test_consumivel_com_poder_fica_no_item_e_nao_na_habilidade(pagina):
+    pg, erros = pagina
+    _abrir_itens(pg)
+    texto = pg.inner_text("#cbt-targets")
+    assert "Malícia" in texto and "Estrepes" in texto and "Trompa" not in texto
+    pg.evaluate("window.Combat._sel('ability')")
+    texto = pg.inner_text("#cbt-targets").lower()
+    assert "trompa da explosão" in texto and "malícia" not in texto and "estrepes" not in texto
+    assert not erros, erros
+
+
+@pytest.mark.parametrize("pagina", [("Malícia", "Estrepes (saco com 20)")], indirect=True)
+def test_usar_o_consumivel_pelo_botao_item(pagina):
+    pg, erros = pagina
+    _abrir_itens(pg)
+    antes = pg.locator("#cbt-log .cbt-logline").count()
+    _botao(pg, "Estrepes").click()
+    pg.wait_for_function(f"document.querySelectorAll('#cbt-log .cbt-logline').length > {antes}", timeout=8000)
+    assert "strepes" in pg.text_content("#cbt-log")
+    assert not erros, erros
+
+
+def test_a_recusa_do_motor_se_le_inteira(pagina):
+    """Saía espremida em 56 px, na coluna do peão, e cortada no fim."""
+    pg, _ = pagina
+    pg.evaluate("""() => { const e = document.getElementById('cbt-recusa');
+        e.textContent = 'Aviso: Victoria ainda se defende: Algemas só em quem está preso, rendido ou incapaz.';
+        e.classList.remove('hidden'); }""")
+    pg.wait_for_timeout(600)          # a caixa se acomoda com transição
+    m = pg.evaluate("""() => { const e = document.getElementById('cbt-recusa'), r = e.getBoundingClientRect(),
+        c = e.parentElement.getBoundingClientRect();
+        return [r.width, c.bottom - r.bottom, e.scrollHeight - e.clientHeight]; }""")
+    assert m[0] > 200 and m[1] >= 0 and m[2] <= 1, m

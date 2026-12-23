@@ -304,6 +304,67 @@ FICHAS: dict[str, dict] = {
               "tracos": ["fortitude"], "imune_a": ["Envenenado"],
               "nota": "Fortitude Morta-Viva: o golpe que o derrubaria pede CON 5 + dano (não vale radiante nem crítico).",
               "imunidades": ["poison"]},
+
+    # ── As que saem de um item (rpg/itens_em_uso.py) ─────────────────────
+    # `de_item`: não entram nas listas da Forma Selvagem, da Polimorfia nem do
+    # Companheiro Animal. Quem as traz é a Bolsa de Truques, a estatueta, a
+    # trompa ou o cajado.
+    "berserker": {"nome": "Berserker", "nd": "2", "tipo": "humanoid", "ca": 13, "pv": 67, "de_item": True,
+                  "atr": (16, 12, 17, 9, 11, 9),
+                  "ataques": [{"nome": "machado grande", "dado": "1d12", "tipo": "slashing"}]},
+    "djinni": {"nome": "Djinni", "nd": "11", "tipo": "elemental", "ca": 17, "pv": 161, "de_item": True,
+               "atr": (21, 15, 22, 15, 16, 20), "multiataque": 3, "voa": True,
+               "ataques": [{"nome": "cimitarra", "dado": "2d6", "tipo": "slashing"}],
+               "imunidades": ["lightning", "thunder"], "visao_no_escuro": 36},
+    "serpente constritora gigante": {
+        "nome": "Serpente Constritora Gigante", "nd": "2", "tipo": "beast", "ca": 12, "pv": 60, "de_item": True,
+        "atr": (19, 14, 12, 1, 10, 3), "nada": True,
+        "ataques": [{"nome": "constrição", "dado": "2d8", "tipo": "bludgeoning", "agarra": {"cd": 16, "contido": True}},
+                    {"nome": "mordida", "dado": "2d6", "tipo": "piercing"}]},
+    "grifo": {"nome": "Grifo", "nd": "2", "tipo": "monstrosity", "ca": 12, "pv": 59, "de_item": True,
+              "atr": (18, 15, 16, 2, 13, 8), "multiataque": 2, "voa": True, "montaria": True, "visao_no_escuro": 18,
+              "ataques": [{"nome": "garras", "dado": "2d6", "tipo": "slashing"},
+                          {"nome": "bico", "dado": "1d8", "tipo": "piercing"}]},
+    "mosca gigante": {"nome": "Mosca Gigante", "nd": "0", "tipo": "beast", "ca": 11, "pv": 19, "de_item": True,
+                      "atr": (14, 13, 13, 2, 10, 3), "voa": True, "montaria": True, "nao_ataca": True,
+                      "ataques": []},
+    "leao": {"nome": "Leão", "nd": "1", "tipo": "beast", "ca": 12, "pv": 26, "de_item": True,
+             "atr": (17, 15, 13, 3, 12, 8),
+             "ataques": [{"nome": "mordida", "dado": "1d8", "tipo": "piercing"},
+                         {"nome": "garra", "dado": "1d6", "tipo": "slashing",
+                          "investida": {"derruba": {"salvaguarda": "forca", "cd": 13}}}],
+             "tracos": ["matilha"]},
+    "tigre": {"nome": "Tigre", "nd": "1", "tipo": "beast", "ca": 12, "pv": 37, "de_item": True,
+              "atr": (17, 15, 14, 3, 12, 8), "visao_no_escuro": 18,
+              "ataques": [{"nome": "mordida", "dado": "1d10", "tipo": "piercing"},
+                          {"nome": "garra", "dado": "1d8", "tipo": "slashing",
+                           "investida": {"derruba": {"salvaguarda": "forca", "cd": 13}}}]},
+    "elefante": {"nome": "Elefante", "nd": "4", "tipo": "beast", "ca": 12, "pv": 76, "de_item": True,
+                 "atr": (22, 9, 17, 3, 11, 6), "montaria": True,
+                 "ataques": [{"nome": "chifrada", "dado": "3d8", "tipo": "piercing",
+                              "investida": {"derruba": {"salvaguarda": "forca", "cd": 12}}},
+                             {"nome": "pisoteio", "dado": "3d10", "tipo": "bludgeoning"}]},
+    "pesadelo": {"nome": "Pesadelo", "nd": "3", "tipo": "fiend", "ca": 13, "pv": 68, "de_item": True,
+                 "atr": (18, 15, 16, 10, 13, 15), "voa": True, "montaria": True,
+                 "ataques": [{"nome": "cascos", "dado": "2d8", "tipo": "bludgeoning"}], "imunidades": ["fire"]},
+    "mastim": {"nome": "Mastim", "nd": "1/8", "tipo": "beast", "ca": 12, "pv": 5, "de_item": True,
+               "atr": (13, 14, 12, 3, 12, 7),
+               "ataques": [{"nome": "mordida", "dado": "1d6", "tipo": "piercing",
+                            "derruba": {"salvaguarda": "forca", "cd": 11}}]},
+    "coruja gigante": {"nome": "Coruja Gigante", "nd": "1/4", "tipo": "beast", "ca": 12, "pv": 19, "de_item": True,
+                       "atr": (13, 15, 12, 8, 13, 10), "voa": True, "montaria": True, "visao_no_escuro": 36,
+                       "ataques": [{"nome": "garras", "dado": "2d6", "tipo": "slashing"}]},
+    "javali": {"nome": "Javali", "nd": "1/4", "tipo": "beast", "ca": 11, "pv": 11, "de_item": True,
+               "atr": (13, 11, 12, 2, 9, 5),
+               "ataques": [{"nome": "presas", "dado": "1d6", "tipo": "slashing",
+                            "investida": {"derruba": {"salvaguarda": "forca", "cd": 11}}}]},
+    "cabra": {"nome": "Cabra", "nd": "0", "tipo": "beast", "ca": 10, "pv": 4, "de_item": True,
+              "atr": (12, 10, 11, 2, 10, 5),
+              "ataques": [{"nome": "chifres", "dado": "1d4", "tipo": "bludgeoning"}]},
+    "cabra gigante": {"nome": "Cabra Gigante", "nd": "1/2", "tipo": "beast", "ca": 11, "pv": 19, "de_item": True,
+                      "atr": (17, 11, 12, 3, 12, 6), "montaria": True,
+                      "ataques": [{"nome": "chifres", "dado": "2d4", "tipo": "bludgeoning",
+                                   "investida": {"derruba": {"salvaguarda": "forca", "cd": 13}}}]},
 }
 
 
@@ -394,7 +455,7 @@ def formas_permitidas(nivel: int, circulo_da_lua: bool = False) -> list[str]:
     teto = nd_maximo(nivel, circulo_da_lua)
     saida = []
     for chave, f in FICHAS.items():
-        if f["tipo"] != "beast" or f.get("nao_ataca"):
+        if f["tipo"] != "beast" or f.get("nao_ataca") or f.get("de_item"):
             continue
         if nd_valor(f["nd"]) > teto:
             continue

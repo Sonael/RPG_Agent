@@ -114,6 +114,7 @@ ORDEM_RARIDADE = ["comum", "incomum", "raro", "muito raro", "lendário", "artefa
 SLOT_POR_NOME = (
     ("Ring of", "anel"),
     ("Cloak of", "capa"), ("Cape of", "capa"), ("Mantle of", "capa"), ("Robe of", "capa"),
+    ("Wings of Flying", "capa"),
     ("Boots of", "botas"), ("Winged Boots", "botas"), ("Slippers of", "botas"),
     ("Gloves of", "luvas"), ("Gauntlets of", "luvas"), ("Bracers of", "luvas"),
     ("Helm of", "cabeca"), ("Hat of", "cabeca"), ("Circlet of", "cabeca"),
@@ -195,6 +196,8 @@ def gerar_comuns(pt: dict, relatorio: list[str]) -> dict:
             "preco_pc": int(round(_num(bruto.get("cost")) * 100)),
             "peso_kg": round(peso_lb * LB_PARA_KG, 2),
         }
+        if nomes.get("uso"):
+            entrada["uso"] = nomes["uso"]       # estrepes, algemas, venenos
         if cat == "arma":
             entrada["arma"] = _arma(chave, armas[chave], relatorio)
             _revisar_arma(entrada["arma"], rev)
@@ -329,7 +332,9 @@ def gerar_magicos(pt: dict, comuns: dict, relatorio: list[str]) -> dict:
             entrada["efeito"] = nomes["efeito"]
         if nomes.get("uso"):
             entrada["uso"] = nomes["uso"]
-        for campo in ("bonus", "qualquer_arma", "qualquer_armadura"):
+        if nomes.get("slot"):
+            entrada["slot"] = nomes["slot"]     # o cetro que vale na mão: "carregado"
+        for campo in ("bonus", "qualquer_arma", "qualquer_armadura", "tipo_dano"):
             if nomes.get(campo):
                 entrada[campo] = nomes[campo]
         if len(variantes) > 1:

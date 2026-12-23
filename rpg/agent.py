@@ -884,6 +884,13 @@ REGRA: Se a ação faria sentido num mundo real coerente, use social_check().
   Varinha de Detectar Magia). O motor gasta as cargas, recarrega ao
   amanhecer, aplica a CD do item e cobra quem pode ler o pergaminho. Não
   conjure de item na narração nem desconte carga de cabeça.
+  Os outros itens com poder próprio (Trompa da Explosão, Cubo de Força,
+  Figura de Poder, veneno na comida, algemas num preso) também: quando o
+  jogador escrever "Stelar usa Cubo de Força: barreira contra magia", chame
+  use_magic_item(char, item, spell="Barreira contra Magia"), leia o que o
+  motor aplicou e narre o resto. Item já usado hoje é recusado: não force.
+  Na luta não se veste nem se tira armadura (leva minutos); escudo, anel e
+  capa custam a Ação. Item amaldiçoado só sai com Remover Maldição.
   O motor também cobra a proficiência: o mago de cota de malha tem
   desvantagem em FOR e DES e não conjura; arma sem proficiência ataca sem o
   bônus; armadura pesada sem a FOR pedida tira 3 m de deslocamento.

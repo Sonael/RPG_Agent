@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from rpg import compendio
+from rpg import compendio, itens
+from rpg import itens_em_uso
 from rpg import tools_dnd as td
 
 REGRAS = Path(__file__).resolve().parent.parent / "docs" / "regras"
@@ -72,3 +73,46 @@ def test_toda_condicao_esta_no_documento():
     texto = td._norm_txt(re.sub(r"\s+", " ", _texto("condicoes.md")))
     faltam = [c for c in td.CONDITION_EFFECTS if td._norm_txt(c) not in texto]
     assert not faltam, faltam
+
+
+# ---------------------------------------------------------------------------
+# Itens (docs/regras/itens-um-a-um.md)
+# ---------------------------------------------------------------------------
+
+def _itens_do_documento():
+    """Nome → a linha dele. Uma linha pode falar de vários ("Lupa; Luneta; ...")."""
+    saida = {}
+    for p in _linhas("itens-um-a-um.md", 5):
+        for nome in p[0].split("; "):
+            assert nome == "Item" or nome not in saida, f"{nome} tem duas linhas"
+            saida[nome] = p
+    return saida
+
+
+def test_todo_item_tem_a_sua_linha_na_luta_e_fora():
+    linhas = _itens_do_documento()
+    todos = {e["nome"]: e for e in (*itens.comuns().values(), *itens.magicos().values())}
+    assert not sorted(set(todos) - set(linhas))
+    assert not sorted(set(linhas) - set(todos) - {"Item"})
+    assert not [n for n, p in linhas.items() if not all(p)]
+    assert {p[4] for n, p in linhas.items() if n != "Item"} == {"motor", "em parte", "Mestre"}
+
+
+def test_o_documento_dos_itens_bate_com_o_motor():
+    linhas = _itens_do_documento()
+    conta = {"motor": 0, "em parte": 0, "Mestre": 0}
+    for nome, p in linhas.items():
+        if nome != "Item":
+            conta[p[4]] += 1
+    texto = _texto("itens-um-a-um.md")
+    assert (f"**motor** ({conta['motor']} itens)" in texto and f"**em parte** ({conta['em parte']})" in texto
+            and f"**Mestre** ({conta['Mestre']})" in texto), conta
+    for e in itens.magicos().values():
+        assert ("sintonia" in linhas[e["nome"]][1]) is bool(e.get("sintonizacao")), e["nome"]
+    for e in (*itens.comuns().values(), *itens.magicos().values()):
+        poderes = itens_em_uso.poderes(e.get("uso") or {})
+        so_cena = poderes and all(p.get("cena") for p in poderes) and not (e.get("uso") or {}).get("magias")
+        if so_cena and not (e.get("efeito") or {}).keys() - {"nota"}:
+            assert linhas[e["nome"]][4] != "motor", f"{e['nome']}: todo poder é de cena, e o documento diz motor"
+        if any(p.get("quando") == "fora" for p in poderes):
+            assert linhas[e["nome"]][2].startswith("Não dá"), e["nome"]

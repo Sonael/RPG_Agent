@@ -278,12 +278,22 @@ body.game-page .inv-item-acoes { display: flex; flex-wrap: wrap; gap: 9px; margi
 body.game-page .inv-item-acoes > :is(.inv-btn, .inv-dar) { flex: 1 1 40%; min-height: 42px; box-sizing: border-box; width: auto; padding: 5px 12px; border: 2px solid var(--tb-naval); border-radius: 12px; background: var(--tb-papel); color: var(--tb-naval); font-family: var(--tb-texto); font-weight: 700; font-size: 14.5px; }
 body.game-page .inv-item-acoes > :is(.inv-btn-equipar, .inv-btn-identificar) { flex-basis: 100%; background: var(--tb-naval); color: var(--tb-sobre-naval); }
 /* A primeira ação é a principal do item. */
-body.game-page .inv-item-acoes > .inv-btn:first-child:not(.inv-btn-largar, :disabled) { flex-basis: 100%; min-height: 52px; border: 0; border-radius: 14px; background: var(--tb-ouro-escuro); color: var(--tb-sobre-ouro); font-family: var(--tb-titulo); font-size: 16px; letter-spacing: .5px; box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-ouro); margin: 5px; }
+body.game-page .inv-item-acoes > .inv-btn:first-child:not(.inv-btn-largar, .inv-btn-dessintonizar, :disabled) { flex-basis: 100%; min-height: 52px; border: 0; border-radius: 14px; background: var(--tb-ouro-escuro); color: var(--tb-sobre-ouro); font-family: var(--tb-titulo); font-size: 16px; letter-spacing: .5px; box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-ouro); margin: 5px; }
 body.game-page .inv-item-acoes > .inv-btn:hover:not(:disabled) { filter: brightness(1.1); }
 body.game-page .inv-item-acoes > :is(.inv-dar, .inv-btn-largar) { border-width: 1px; font-weight: 400; }
 body.game-page .inv-item-acoes > .inv-btn-largar { border-color: var(--tb-vermelho); color: var(--tb-vermelho); }
 body.game-page .inv-item-acoes > .inv-btn:disabled { border-style: dashed; border-width: 1px; opacity: .75; }
 body.game-page .inv-uso-motivo { font-size: 13px; }
+/* Os poderes do item: uma linha para cada, com o que faz. Rolam com a descrição. */
+.inv-poderes { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+body.game-page .inv-poder { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px; align-items: baseline; width: 100%; min-height: 44px; box-sizing: border-box; padding: 8px 12px; border: 2px solid var(--tb-naval); border-radius: 12px; background: var(--tb-papel); color: var(--tb-naval); font-family: var(--tb-texto); text-align: left; }
+.inv-poder > b { font-size: 14.5px; line-height: 1.3; }
+.inv-poder > em { padding: 0 8px; border-radius: 9px; background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); font-style: normal; font-size: 12px; line-height: 18px; white-space: nowrap; }
+.inv-poder > small { grid-column: 1 / -1; font-weight: 400; font-size: 13px; line-height: 1.35; color: var(--tb-tinta-2); }
+body.game-page .inv-poder:hover:not(:disabled) { background: var(--tb-mesa); }
+body.game-page .inv-poder:disabled { border-style: dashed; border-width: 1px; opacity: .75; }
+.inv-poder-em { display: flex; flex-wrap: wrap; gap: 6px; }
+body.game-page .inv-poder-em > .inv-btn { min-height: 36px; padding: 4px 12px; border: 1px solid var(--tb-naval); border-radius: 10px; background: var(--tb-papel); color: var(--tb-naval); font-family: var(--tb-texto); font-size: 13.5px; }
 body.game-page .inv-ficha { min-height: 46px; padding: 0 24px; flex-shrink: 0; border: 0; border-radius: 13px; background: var(--tb-naval); color: var(--tb-sobre-naval); font-family: var(--tb-titulo); font-weight: 700; font-size: 15px; letter-spacing: 1px; cursor: pointer; }
 body.game-page .inv-ficha:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(var(--tb-sombra), .25); }
 body.game-page .inv-msg { font-size: 15px; }
@@ -337,7 +347,7 @@ body.game-page .inv-msg { font-size: 15px; }
   body.game-page .inv-slot .inv-slot-detalhe { font-size: 11px; }
   .inv-sintonia p { display: none; }
   .inv-item-on > .inv-item-dentro { padding: 14px 18px 12px; }
-  body.game-page .inv-item-acoes > .inv-btn:first-child:not(.inv-btn-largar, :disabled) { min-height: 44px; }
+  body.game-page .inv-item-acoes > .inv-btn:first-child:not(.inv-btn-largar, .inv-btn-dessintonizar, :disabled) { min-height: 44px; }
 }
 @media (max-width: 1000px) {
   body.game-page .inv-corpo { display: block; overflow-y: auto; padding: 12px 14px 20px; }
@@ -720,6 +730,11 @@ body.game-page .cbt-end-col h3 { font-family: var(--tb-titulo); border-color: va
   body.game-page .cbt-quem-linha .cbt-bar-row-mp .cbt-bar-num::before { content: 'Mana '; }
   body.game-page .cbt-economy { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 3px 0 0; }
   .cbt-vezbox .cbt-slot { flex: 0 0 calc(50% - 7px); }
+  /* A recusa toma o lugar da economia: a caixa não tem altura para as duas, e ela saía espremida na coluna do peão. */
+  body.game-page .cbt-recusa { grid-column: 1 / -1; margin: 3px 0 0; padding: 4px 10px; font-size: 13px; line-height: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  body.game-page .cbt-recusa.hidden { display: none; }
+  body.game-page .cbt-vezbox:has(> .cbt-recusa:not(.hidden)) { padding-block: 7px; }
+  body.game-page .cbt-vezbox:has(> .cbt-recusa:not(.hidden)) > .cbt-economy { display: none; }
 
   body.game-page .cbt-btn-grid { grid-column: 2; display: flex; flex-wrap: wrap; align-content: stretch; gap: 10px 12px; min-height: 0; }
   body.game-page .cbt-acao { position: relative; flex: 1 1 calc(33.3% - 12px); display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-areas: "ic txt" "ic leg"; align-content: center; align-items: center; column-gap: 12px; min-height: 50px; padding: 3px 12px; border: 2px solid var(--tb-linha); border-radius: 14px; box-shadow: 0 4px 10px rgba(var(--tb-sombra), .07); text-align: left; }
@@ -745,6 +760,7 @@ body.game-page .cbt-end-col h3 { font-family: var(--tb-titulo); border-color: va
   .cbt-action-panel:has(> .cbt-picker:not(.hidden)) + .cbt-log-panel { display: none !important; }
   body.game-page .cbt-picker:has(.cbt-modos) { height: auto; max-height: min(560px, calc(100vh - 190px)); }
   body.game-page #cbt-livre { height: auto; min-height: 202px; max-height: min(480px, calc(100vh - 190px)); }
+  body.game-page .cbt-escolhendo .cbt-itens-folha { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
   body.game-page .cbt-escolhendo > #cbt-targets { grid-column: 2 / -1; height: auto; max-height: min(600px, calc(100vh - 190px)); padding: 18px 22px; }
   body.game-page .cbt-picker-btns { gap: 8px; }
   body.game-page .cbt-picker-btns .cbt-btn { flex: 1 1 calc(50% - 8px); padding: 7px 11px; font-size: 14px; }

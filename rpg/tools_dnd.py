@@ -1660,6 +1660,34 @@ def _arma_de_duas_maos(nome: str) -> bool:
     return bool(n) and any(_norm_txt(w) in n for w in TWO_HANDED_WEAPONS)
 
 
+def _arma_grande_demais(char: dict, nome: str) -> str:
+    """
+    O porquê da desvantagem de quem empunha mal a arma, ou "": a pesada na mão
+    de halfling e gnomo, e a lança de montaria a pé sem as duas mãos livres
+    (SRD, Heavy e Lance). Só o grupo: o monstro ataca como o bloco dele diz.
+    """
+    a = _itens.arma(nome or "") if memory.is_party_member(char or {}) else None
+    if not a:
+        return ""
+    s = char.get("sheet") or {}
+    raca = _norm_txt(s.get("raca", ""))
+    if "pesada" in a["propriedades"] and any(r in raca for r in ("halfling", "gnomo")):
+        return f"{a['nome']} é pesada demais para {char.get('name')}: desvantagem"
+    if a["chave"] == "lance":
+        from rpg import manobras
+        eq = s.get("equipamentos") or {}
+        ocupada = eq.get("escudo") or (eq.get("arma_principal") and eq.get("arma_secundaria"))
+        if ocupada and not manobras.montaria_de(char):
+            return "a pé, a lança de montaria pede as duas mãos: desvantagem"
+    return ""
+
+
+def _precisa_recarregar(nome: str) -> bool:
+    """Besta e zarabatana: um tiro por ação, mesmo com Ataque Extra (SRD, Loading)."""
+    a = _itens.arma(nome or "")
+    return bool(a and "recarga" in a["propriedades"])
+
+
 def _arma_de_tiro(nome: str) -> bool:
     """Arco, besta, funda, zarabatana, dardo, rede: o compêndio, e a lista para o resto."""
     a = _itens.arma(nome)
@@ -2877,12 +2905,20 @@ def _rolar_salvaguarda(alvo: dict, atributo: str, cd: int,
             vantagem = True
             notas_extra.append(f"vantagem: {e.get('nome', 'efeito')}")
             break
+    for e in _efeitos(s):
+        if _norm_txt(atributo) in {_norm_txt(x) for x in e.get("desvantagem_save_atributos") or []}:
+            desvantagem = True
+            notas_extra.append(f"desvantagem: {e.get('nome', 'efeito')}")
+            break
     if contra:
         for e in _efeitos(s):
             if _norm_txt(contra) in {_norm_txt(x) for x in e.get("vantagem_save_contra") or []}:
                 vantagem = True
                 notas_extra.append(f"vantagem: {e.get('nome', 'efeito')}")
                 break
+        if _norm_txt(contra) == "envenenado" and _tem_antitoxina(s):
+            vantagem = True
+            notas_extra.append("vantagem: Antitoxina")
 
     def _rolar() -> tuple[bool, str]:
         d20 = random.randint(1, 20)
@@ -2908,6 +2944,13 @@ def _rolar_salvaguarda(alvo: dict, atributo: str, cd: int,
     if _escolhidas.refaz_a_rolagem(alvo):
         passou, linha2 = _rolar()
         linha += f"; Assassino Reflexivo, de novo: {linha2}"
+        if passou:
+            return passou, linha
+    # Anel de Evasão (uma carga) e Lâmina da Sorte (uma vez por dia).
+    from rpg import itens_em_uso as _itens_s
+    _do_item_s = _itens_s.depois_de_falhar(alvo, atributo, linha, _rolar)
+    if _do_item_s:
+        passou, linha = _do_item_s
         if passou:
             return passou, linha
     # Indomável (guerreiro) e Alma do Diamante (monge, 1 ki): refaz a
@@ -2968,8 +3011,12 @@ def _imune_a_condicao(char: dict | None, condicao: str) -> bool:
     from rpg import passivas
     if passivas.imune_a(char, c):
         return True
+    from rpg import tracos
     for e in _efeitos_de(char):
         if c in {_norm_txt(x) for x in e.get("imune_condicoes") or []}:
+            return True
+        # Anel da Ação Livre: a magia não prende nem paralisa; a corda, sim.
+        if tracos._magias_em_curso > 0 and c in {_norm_txt(x) for x in e.get("imune_condicoes_de_magia") or []}:
             return True
     return False
 
@@ -3246,6 +3293,22 @@ def prever_area(char_name: str, ability_name: str, target_name: str = "") -> dic
     hab = next((h for h in (char.get("habilidades") or [])
                 if isinstance(h, dict) and _norm_txt(h.get("nome", "")) == _norm_txt(ability_name)),
                None)
+    if hab is None and _magia_de_item_no_nome(ability_name):
+        # A magia da varinha e o poder do item: o fogo amigo avisa do mesmo jeito.
+        from rpg import compendio, itens_em_uso
+        nome_i, item_i = _magia_de_item_no_nome(ability_name)
+        poder = itens_em_uso.achar(_uso_do_item(item_i), nome_i)
+        if poder:
+            pegos = itens_em_uso.alvos_do_poder(char, poder, target_name)[0]
+            lado = memory.luta_com_o_grupo(char)
+            atingidos = [{"nome": a.get("name", ""), "aliado": memory.luta_com_o_grupo(a) == lado} for a in pegos]
+            area = poder.get("mira") in ("area", "area_em_si")
+            return {"ok": True, "area": "a zona inteira" if area else "", "zona": _zona_de(target_name or char_name),
+                    "max_alvos": int(poder.get("max", 4)) if area and not _zonas_ativas() else None,
+                    "alvos": "todos" if poder.get("todos") else "hostis", "atingidos": atingidos,
+                    "aliados_atingidos": [a["nome"] for a in atingidos if a["aliado"]] if area else []}
+        m = compendio.magia(nome_i)
+        hab = {"nome": m["nome"], "descricao": m.get("resumo", ""), "custo_mana": 0, "dado": ""} if m else None
     if hab is None:
         return {"ok": False, "erro": "habilidade não encontrada"}
     area = area_da_habilidade(hab)
@@ -3882,6 +3945,13 @@ def _traits_lookup(sheet: dict, campo: str) -> list[dict]:
                  for e in _efeitos(sheet or {}) if e.get("imunidades")]
         if extra:
             return list(base) + extra
+    if campo == "vulnerabilidades":
+        # Armadura da Vulnerabilidade: a maldição vale enquanto ela está no corpo.
+        extra = [{"tipos": list(e["vulnerabilidades"]), "requer_magica": False,
+                  "origem": e.get("origem", e.get("nome", ""))}
+                 for e in _efeitos(sheet or {}) if e.get("vulnerabilidades")]
+        if extra:
+            return list(base) + extra
     return base
 
 
@@ -4112,7 +4182,7 @@ def _soltar_concentracao_dos_incapazes() -> list[str]:
 def _apply_damage(target: dict, amount: int = 0, damage_type: str = "",
                   source_name: str = "", arma_magica: bool = False,
                   components: list | None = None, critico: bool = False,
-                  _vinculo: bool = False) -> dict:
+                  _vinculo: bool = False, ignora_resistencia=()) -> dict:
     """
     Aplica dano a um alvo na ordem do 5e e devolve o que aconteceu.
 
@@ -4174,6 +4244,9 @@ def _apply_damage(target: dict, amount: int = 0, damage_type: str = "",
         if _f_pas < 1.0 and mult > _f_pas:
             mult = 1.0 if mult == 2.0 and _f_pas == 0.5 else _f_pas
             notas.append(_nota_pas)
+        if mult == 0.5 and canon in ignora_resistencia:
+            mult = 1.0
+            notas.append("a arma ignora a resistência")
         parcela = int(parcela_bruta * mult) if mult != 1.0 else parcela_bruta
         # Resistência nunca zera um golpe que acertou; só imunidade zera.
         if mult > 0:
@@ -4187,6 +4260,8 @@ def _apply_damage(target: dict, amount: int = 0, damage_type: str = "",
         dano -= _corte_b
         notas.append(_nota_b)
     dano_sofrido = dano          # o que conta para a concentração, com os PV temporários
+    if dano_sofrido > 0 and any(e.get("apaga_com_dano") for e in _efeitos_dos_itens(sheet)):
+        sheet["_manto_apagado"] = True   # Manto do Deslocamento: volta no próximo turno dele
 
     # PV temporários absorvem primeiro e não voltam.
     temp = _temp_hp(sheet)
@@ -4425,10 +4500,14 @@ _VISAO_DA_RACA = {"anao": 18, "elfo": 18, "meio-elfo": 18, "meio elfo": 18, "gno
                   "hobgoblin": 18, "bugbear": 18, "gnoll": 18}
 
 
+_FONTES_DE_LUZ = ("tocha", "lanterna", "lamparina", "lampiao", "torch", "lantern", "vela")
+
+
 def _tem_tocha(ch: dict | None) -> bool:
-    return any(isinstance(i, dict) and any(p in _norm_txt(i.get("nome", "")) for p in ("tocha", "lanterna", "torch",
-                                                                                       "lantern", "vela"))
-               and int(i.get("qtd", 1) or 1) > 0 for i in (ch or {}).get("inventario") or [])
+    return any(isinstance(i, dict) and int(i.get("qtd", 1) or 1) > 0
+               and any(p in _norm_txt(i.get("nome", "")) for p in _FONTES_DE_LUZ)
+               and not _norm_txt(i.get("nome", "")).startswith(("oleo", "frasco"))
+               for i in (ch or {}).get("inventario") or [])
 
 
 def _ilumina(ch: dict | None) -> bool:
@@ -4708,6 +4787,9 @@ def _checar_alcance(attacker_name: str, target_name: str, weapon: str) -> tuple[
 
     a_ranged = _weapon_is_ranged(weapon) or _golpe_de_longe(attacker_name, weapon)
     if not a_ranged:
+        # Adaga, machadinha, lança: arremessadas, chegam à zona vizinha.
+        if dist == 1 and _arremessa(attacker_name, weapon):
+            return "", False
         if dist > 0:
             za, zb = _zona_de(attacker_name), _zona_de(target_name)
             return (
@@ -4718,12 +4800,26 @@ def _checar_alcance(attacker_name: str, target_name: str, weapon: str) -> tuple[
             ), False
         return "", False
 
+    # A rede e o dardo não atravessam o campo: o alcance máximo da arma, com
+    # uma zona a cada 9 m (a vizinha sempre alcança).
+    a = _itens.arma(weapon or "")
+    if a and a["distancia"] and a.get("alcance_m") and dist > max(1, int(a["alcance_m"][1] // 9)):
+        return (f"Erro: FORA DE ALCANCE: {a['nome']} chega a "
+                f"{a['alcance_m'][1]:g} m, e {target_name} está a {dist} zonas.").replace(".5 m", ",5 m"), False
+
     # À distância: colado no inimigo atrapalha; muito longe também.
     if dist == 0 and _inimigos_na_zona(attacker_name):
         return "", True
     if dist >= 2 and not _golpe_de_longe(attacker_name, weapon, "longo"):
         return "", True
     return "", False
+
+
+def _arremessa(nome: str, weapon: str) -> bool:
+    """A arma do personagem do grupo tem Arremesso (SRD). O inimigo prefere chegar perto."""
+    a = _itens.arma(weapon or "")
+    return bool(a and "arremesso" in a["propriedades"]
+                and memory.is_party_member(memory.campaign["characters"].get(memory.char_key(nome)) or {}))
 
 
 def _weapon_is_ranged(weapon: str) -> bool:
@@ -5564,7 +5660,8 @@ def _provoke_opportunity_attacks(leaving_name: str, motivo: str = "fugir") -> st
             weapon           = _melee_weapon_of(oponente),
             damage_dice_sides= 6,
             damage_dice_count= 1,
-            disadvantage     = bool(_escolhidas.foge_da_oportunidade(saindo)),
+            disadvantage     = bool(_escolhidas.foge_da_oportunidade(saindo)
+                                    or any(e.get("desvantagem_de_oportunidade") for e in _efeitos_de(saindo))),
             end_turn         = False,
             _skip_turn_check = True,
         ).replace(_BONUS_ACTION_HINT, "")
@@ -5965,7 +6062,10 @@ def _conjuracao(sheet: dict) -> dict | None:
                        key=lambda a: int(sheet.get(a, 10) or 10))
     prof = int(sheet.get("proficiencia", _proficiency_bonus(int(sheet.get("nivel", 1) or 1))) or 2)
     mod  = _modifier(int(sheet.get(atributo, 10) or 10))
-    cd, ataque = 8 + prof + mod, prof + mod
+    # Túnica do Arquimago (+2 na CD e no ataque), Varinha do Mago de Guerra (ataque).
+    dos_itens = _efeitos_dos_itens(sheet)
+    cd = 8 + prof + mod + sum(int(e.get("cd_magia", 0) or 0) for e in dos_itens)
+    ataque = prof + mod + sum(int(e.get("ataque_magico", 0) or 0) for e in dos_itens)
     if item:
         cd = int(item.get("cd") or cd)
         ataque = ataque if item.get("ataque") is None else int(item["ataque"])
@@ -6122,6 +6222,9 @@ def _recalculate_ca(char: dict) -> None:
             contas.append(sem_armadura)
         if _char_has_feature(char, "Resistência Dracônica"):
             contas.append(13 + dex)
+        # Túnica do Arquimago: 15 + DES.
+        contas += [int(m["efeito"]["ca_base_sem_armadura"]) + dex for _n, m in _itens_ativos(s)
+                   if (m.get("efeito") or {}).get("ca_base_sem_armadura")]
         new_ca = max(contas)
 
     if shield_data and shield_data["dex_bonus"] == "shield":
@@ -7812,21 +7915,31 @@ _MUNICAO_DA_ARMA = (
 )
 
 
-_MUNICAO_ESCOLHIDA_RE = re.compile(r"^(.+?)\s*\((.+\+\s*[123])\)\s*$")
+_MUNICAO_ESCOLHIDA_RE = re.compile(r"^(.+?)\s*\((.+)\)\s*$")
+
+
+def _municao_e_magica(nome: str) -> bool:
+    """A flecha +1, ou a que carrega algo (Flecha Assassina)."""
+    from rpg import itens_em_uso
+    return bool(_itens.separar_bonus(nome)[1] or itens_em_uso.municao_magica(nome))
 
 
 def _separar_municao(weapon: str) -> tuple[str, str]:
     """"Arco Longo (Flecha +1)" → ("Arco Longo", "Flecha +1"); sem munição, (weapon, "")."""
     m = _MUNICAO_ESCOLHIDA_RE.match(weapon or "")
-    if m and _itens.arma(m.group(1)) and (_itens.arma(m.group(1)) or {}).get("municao"):
+    if m and (_itens.arma(m.group(1)) or {}).get("municao") and _municao_e_magica(m.group(2)):
         return m.group(1).strip(), m.group(2).strip()
     return weapon, ""
 
 
 def _municao_compativel(arma: str, item_nome: str) -> bool:
+    from rpg import itens_em_uso
     a = _itens.arma(arma) or {}
     base = _itens.comum(_itens.separar_bonus(item_nome)[0]) or {}
-    return bool(a.get("municao")) and base.get("chave") == a["municao"]
+    chave = base.get("chave") or itens_em_uso.municao_magica(item_nome).get("municao")
+    if chave == "arrow-bow" and "virote" in _norm_txt(item_nome):
+        chave = "crossbow-bolt"
+    return bool(a.get("municao")) and chave == a["municao"]
 
 
 def _gastar_municao(char: dict, weapon: str, escolhida: str = "") -> tuple[str, str]:
@@ -7855,14 +7968,17 @@ def _gastar_municao(char: dict, weapon: str, escolhida: str = "") -> tuple[str, 
         # A flecha +1 só sai quando é escolhida; a comum, quando não há escolha.
         if escolhida and _norm_txt(it["nome"]) != _norm_txt(escolhida):
             continue
-        if not escolhida and _itens.separar_bonus(it["nome"])[1]:
+        if not escolhida and _municao_e_magica(it["nome"]):
             continue
         qtd = int(it.get("qtd", 0) or 0)
         if qtd <= 0:
             return (f"Erro: {char.get('name')} não tem mais {it.get('nome')} para "
                     f"a {weapon}. Recolha as que atirou ou compre mais."), ""
         it["qtd"] = qtd - 1
-        _anotar_gasto(char, "_municao_gasta", it.get("nome", ""))
+        # A Flecha Assassina gasta vira uma flecha comum: é ela que se recolhe.
+        _anotar_gasto(char, "_municao_gasta", it["nome"] if _itens.separar_bonus(it["nome"])[1]
+                      or not _municao_e_magica(it["nome"])
+                      else ("Virote" if "virote" in _norm_txt(it["nome"]) else "Flecha"))
         if it["qtd"] <= 0:
             (char.get("inventario") or []).remove(it)
             return "", f"Última {it.get('nome')} gasta — a {weapon} está sem munição."
@@ -8102,6 +8218,7 @@ def attack_roll(
     #   3. arma do SRD, buscada por nome.
     # O passo 2 é o que impede "bite"/"claw" (que não existem em /weapons/)
     # de cair no fallback genérico de 1d6 e achatar o dano de todo monstro.
+    from rpg import itens_em_uso as _iu
     _nota_versatil = ""
     if not matched_hab or not matched_hab.get("dado"):
         npc_dice = _npc_attack_dice(sa, weapon)
@@ -8115,6 +8232,8 @@ def attack_roll(
                 # Golpe desarmado: 1 + FOR (SRD), não 1d6. O monge troca pelo
                 # dado de Artes Marciais logo abaixo.
                 damage_dice_count, damage_dice_sides = 1, 1
+                if _iu.punhos(attacker, weapon):
+                    damage_dice_count, damage_dice_sides = _iu.punhos(attacker, weapon)["dado"]
             _versatil = _versatil_a_duas_maos(attacker, weapon, _mao_inabil)
             if _versatil:
                 damage_dice_count, damage_dice_sides = _versatil
@@ -8244,13 +8363,17 @@ def attack_roll(
     # Antes eles eram texto: a Bênção rolava 1d4 na hora de conjurar e o
     # número não ia para ataque nenhum; a Esquiva não impunha desvantagem.
     _corpo_for = (not is_ranged) and attack_attribute.lower() == "forca"
-    _mods = _mods_de_ataque(attacker, target, _corpo_for)
+    _mods = _mods_de_ataque(attacker, target, _corpo_for, arma="" if matched_hab else weapon)
     if _mods["vantagem"]:
         advantage = True
     if _mods["desvantagem"]:
         disadvantage = True
     cond_notes.extend(_mods["notas"])
     cond_notes.extend(_notas_santuario)
+    _pesada = "" if matched_hab else _arma_grande_demais(attacker, weapon)
+    if _pesada:
+        disadvantage = True
+        cond_notes.append(_pesada)
     # Quem troca golpes de perto fica "colado" (sem zonas, é o que diz quem
     # está ao lado de quem para a área).
     _cs_eng = memory.campaign.get("combat_state") or {}
@@ -8294,6 +8417,10 @@ def attack_roll(
 
     # ── A arma existe? Tem munição? É mágica? Carrega algo? ─────────────────
     _mag = _bonus_magico_da_arma(attacker, weapon)
+    if not matched_hab and _iu.punhos(attacker, weapon):
+        _mag, dmg_type = int(_iu.punhos(attacker, weapon)["bonus"]), _iu.punhos(attacker, weapon)["tipo"]
+    if not matched_hab and _iu.bonus_contra(attacker, target, weapon):
+        _mag += _iu.bonus_contra(attacker, target, weapon)
     _rider = efeito_extra_da_arma(attacker, weapon)
     _nota_arma = _nota_de_posse(attacker, weapon, matched_hab)
     _recusa_mun, _nota_mun = _gastar_municao(attacker, weapon, _municao_escolhida)
@@ -8310,7 +8437,9 @@ def attack_roll(
             and memory.is_party_member(attacker) and not matched_hab
             and (_distancia(attacker["name"], target["name"]) or 0) >= 1):
         _item_arr = _item_do_inventario(attacker, weapon)
-        if _item_arr:
+        if _item_arr and _iu.arma_viva(attacker, weapon).get("volta"):
+            _nota_arremesso = f"{_item_arr['nome']} arremessada: volta à mão"
+        elif _item_arr:
             _gastar_unidade(attacker, _item_arr)
             _anotar_gasto(attacker, "_arremessadas", _item_arr["nome"])
             _nota_arremesso = f"{_item_arr['nome']} arremessada: fica no chão até o fim da luta"
@@ -8330,6 +8459,10 @@ def attack_roll(
     attack_total  = d20 + mod + prof + style_atk_bonus + _mag + _mods["bonus"]
     # CA com os efeitos do alvo (Escudo da Fé, Pele de Árvore).
     target_ca     = _ca_efetiva(target) + _cob_bonus
+    _ca_longe, _nota_longe = _iu.ca_contra(target, is_ranged or bool(_nota_arremesso))
+    if _ca_longe:
+        target_ca += _ca_longe
+        cond_notes.append(_nota_longe)
     _ca_mult = _escolhidas.ca_contra_repetidos(attacker, target)
     if _ca_mult:
         target_ca += _ca_mult
@@ -8587,7 +8720,7 @@ def attack_roll(
                 _componentes.append((_col, dmg_type))
                 result += f"   {_col_txt}\n"
         # Efeitos de quem ataca: Marca do Caçador, Favor Divino, Fúria.
-        for _x in _dano_de_efeitos(attacker, target, _corpo_for, critico):
+        for _x in _dano_de_efeitos(attacker, target, _corpo_for, critico, arma="" if matched_hab else weapon):
             if _x["valor"] < 0:
                 _v0, _t0 = _componentes[0]
                 _componentes[0] = (max(1, _v0 + _x["valor"]), _t0)
@@ -8627,6 +8760,14 @@ def attack_roll(
         _componentes.extend(_g_comps)
         for _l in _g_linhas:
             result += f"   {_l}\n"
+        # O que a arma mágica, a flecha e o que foi preparado nela fazem ao acertar.
+        _i_conds: list = []
+        if not matched_hab:
+            _i_comps, _i_linhas, _i_conds = _iu.no_golpe(attacker, target, weapon, _municao_escolhida, d20,
+                                                         bool(critico), bool(_nota_arremesso))
+            _componentes.extend((v, t or dmg_type) for v, t in _i_comps)
+            for _l in _i_linhas:
+                result += f"   {_l}\n"
         # Golpe da Morte (assassino 17): acerto em quem está Surpreso pede CON
         # (CD 8 + DES + proficiência); falhou, o dano dobra.
         if _tem_habilidade(attacker, "golpe da morte", "death strike") and _surpreso(target):
@@ -8639,12 +8780,16 @@ def attack_roll(
                 result += f"   Golpe da Morte: {_linha_gm} — o dano DOBRA.\n"
         _componentes, _linhas_reducao = _reacoes.reduzir_dano(attacker, target, _componentes,
                                                               is_ranged, not matched_hab)
-        for _l in _linhas_reducao:
+        _componentes, _linhas_item = _iu.amortecer(target, _componentes, is_ranged or bool(_nota_arremesso),
+                                                   not matched_hab)
+        for _l in _linhas_reducao + _linhas_item:
             result += f"   {_l}\n"
 
         _res = _apply_damage(target, components=_componentes,
                              source_name=attacker["name"],
+                             ignora_resistencia=tuple(_iu.arma_viva(attacker, weapon).get("ignora_resistencia") or ()),
                              arma_magica=(_bypasses_material_resistance(weapon)
+                                          or bool(_municao_escolhida)
                                           or _tracos_a.armas_magicas(attacker)
                                           or (_pas_a.tem(attacker, "golpes ki aprimorados")
                                               and "desarmad" in _norm_txt(weapon))
@@ -8677,9 +8822,13 @@ def attack_roll(
             _cond = _rider["condicao"]
             _save = _rider.get("salvaguarda") or "constituicao"
             _cd_rider = int(_rider.get("cd") or 0) or (8 + prof + mod)
-            _passou, _linha_save = _rolar_salvaguarda(target, _save, _cd_rider)
+            _imune_r = _imune_a_condicao(target, _cond)
+            _passou, _linha_save = ((True, f"imune a {_cond}") if _imune_r
+                                    else _rolar_salvaguarda(target, _save, _cd_rider, contra=_cond))
             result += f"\n   {target['name']}: {_linha_save}"
-            if _passou:
+            if _imune_r:
+                result += "."
+            elif _passou:
                 result += f" — resistiu, {_cond} não pega."
             else:
                 _conds_alvo = st.setdefault("condicoes", [])
@@ -8694,6 +8843,12 @@ def attack_roll(
         # Forma de Fogo de quem foi tocado (rpg/tracos.py).
         for _l in _tracos_a.depois_do_acerto(attacker, target, weapon, bool(critico), is_ranged):
             result += f"\n   {_l}"
+        if not matched_hab:
+            _ja_caiu = int(st.get("vida_atual", 0) or 0) <= 0
+            for _l in _iu.depois_do_golpe(attacker, target, weapon, d20, bool(critico), hp_antes, _i_conds):
+                result += f"\n   {_l}"
+            if not _ja_caiu and int(st.get("vida_atual", 0) or 0) <= 0:
+                hp_antes = 0             # a arma já o matou (e já contou a queda)
         hp_depois = int(st.get("vida_atual", 0) or 0)
 
         if hp_depois > 0:
@@ -9568,6 +9723,9 @@ def use_ability(
                 if not _ok_p:
                     continue
                 _dobra = 2 if _crit_p else 1
+            elif any(e.get("imune_misseis") for e in _efeitos(_st_p)):
+                result += f"\n   {_rot}: o Broche Protetor de {_a_p['name']} absorve o dardo."
+                continue
             elif any(_norm_txt(e.get("nome", "")) == "escudo arcano" for e in _efeitos(_st_p)):
                 result += f"\n   {_rot}: o Escudo Arcano de {_a_p['name']} absorve o dardo."
                 continue
@@ -10159,6 +10317,44 @@ def _slots_ocupados_por(equip: dict, nome: str, exceto: str = "") -> list[str]:
     return [s for s, v in equip.items() if s != exceto and v and _norm_txt(v) == alvo]
 
 
+def _maldito(char: dict, nome: str) -> dict | None:
+    """O efeito do item amaldiçoado que não se tira, ou None (comum, ou já livre da maldição)."""
+    magico = _magico_por_nome(nome or "")
+    ef = (magico or {}).get("efeito") or {}
+    item = _item_do_inventario(char, nome)
+    if not ef.get("maldita") or (item or {}).get("sem_maldicao"):
+        return None
+    return ef if _esta_sintonizado(char.get("sheet") or {}, nome) else None
+
+
+def _trocar_agora(char: dict, slot: str, sai: str, entra: str) -> str:
+    """
+    A recusa de vestir ou tirar algo agora, ou "". Armadura leva minutos: não
+    sai nem entra no meio da luta. O escudo e o resto custam a Ação de quem
+    está na vez. O item amaldiçoado não sai enquanto a maldição durar.
+    """
+    if sai and _maldito(char, sai):
+        return (f"Aviso: {sai} é amaldiçoada: {char['name']} não consegue tirá-la. "
+                f"Remover Maldição liberta.")
+    cs = memory.campaign.get("combat_state") or {}
+    ordem = [memory.char_key(n) for n in cs.get("initiative_order") or []]
+    eu = memory.char_key(char["name"])
+    if not cs.get("is_active") or eu not in ordem:
+        return ""
+    if slot == "armadura":
+        return "Aviso: vestir ou tirar armadura leva minutos; não dá no meio da luta."
+    if slot in ("arma_principal", "arma_secundaria") or not memory.is_party_member(char):
+        return ""                          # sacar uma arma cabe no ataque
+    i = cs.get("current_turn_index", 0)
+    if not (isinstance(i, int) and 0 <= i < len(ordem) and ordem[i] == eu):
+        return f"Aviso: na luta, {char['name']} só troca o escudo ou o que veste na própria vez, com a Ação."
+    eco = cs.setdefault("turn_economy", {})
+    if eco.get("acao_usada"):
+        return f"Aviso: {char['name']} já usou a Ação: na luta, trocar o que veste custa ela."
+    eco["acao_usada"] = True
+    return ""
+
+
 def equip_item(char_name: str, item_name: str, slot: str = "") -> str:
     """
     Equipa um item de um personagem, recalculando a CA automaticamente.
@@ -10241,6 +10437,10 @@ def equip_item(char_name: str, item_name: str, slot: str = "") -> str:
         return (f"Erro: {char['name']} tem {item.get('qtd', 1)}x '{item['nome']}' e já "
                 f"está usando {'todas' if em_uso > 1 else 'essa'} em outro slot.")
 
+    recusa = _trocar_agora(char, slot, equip.get(slot) or "", item["nome"])
+    if recusa:
+        return recusa
+
     ca_antes     = s["ca"]
     old_item     = equip.get(slot)
     equip[slot]  = item["nome"]
@@ -10282,6 +10482,9 @@ def unequip_item(char_name: str, slot: str) -> str:
     item_removido = equip.get(slot)
     if not item_removido:
         return f"Nota: {char['name']} não tem nada equipado no slot [{slot}]."
+    recusa = _trocar_agora(char, slot, item_removido, "")
+    if recusa:
+        return recusa
 
     ca_antes   = s["ca"]
     equip[slot] = None
@@ -10398,6 +10601,8 @@ def end_attunement(char_name: str, item_name: str) -> str:
     s = char["sheet"]
     if not _esta_sintonizado(s, item_name):
         return f"Nota: {char['name']} não está sintonizado com '{item_name}'."
+    if _maldito(char, item_name):
+        return f"Aviso: {item_name} é amaldiçoada: a sintonia não se desfaz sem Remover Maldição."
     s["sintonizados"] = [n for n in s.get("sintonizados") or []
                          if _norm_txt(n) != _norm_txt(item_name)]
     _recalculate_ca(char)
@@ -10407,8 +10612,9 @@ def end_attunement(char_name: str, item_name: str) -> str:
 
 @functools.lru_cache(maxsize=512)
 def _magico_por_nome(nome: str) -> dict | None:
-    """O item mágico do compêndio com este nome — só leitura, em cache."""
-    return _itens.magico(nome)
+    """O item mágico do compêndio com este nome, já com a variante que o nome diz. Só leitura, em cache."""
+    from rpg import itens_em_uso
+    return itens_em_uso.do_nome(nome, _itens.magico(nome))
 
 
 def _itens_ativos(sheet: dict) -> list[tuple[str, dict]]:
@@ -10438,7 +10644,17 @@ def _itens_ativos(sheet: dict) -> list[tuple[str, dict]]:
 
 _CAMPOS_DE_EFEITO_DE_ITEM = ("save_fixo", "teste_dado", "vantagem_pericias", "resistencias",
                              "imunidades", "visao_no_escuro", "deslocamento_min", "dano_arco",
-                             "critico_vira_normal", "resistencia_a_magia", "proficiencia_armas")
+                             "critico_vira_normal", "resistencia_a_magia", "proficiencia_armas",
+                             # A CA não entra aqui: _recalculate_ca já a põe na ficha.
+                             "vantagem_save_atributos", "vantagem_save_contra", "vantagem_save_magia",
+                             "imune_condicoes", "imune_condicoes_de_magia", "vulnerabilidades",
+                             "desvantagem_contra_mim", "apaga_com_dano", "desvantagem_de_magia",
+                             "bonus_pericia", "vantagem_teste_atributos", "ver_invisivel",
+                             "movimento_por_turno", "vantagem_iniciativa", "cd_magia", "ataque_magico",
+                             "ignora_meia_cobertura", "resiste_nao_magico", "resiste_distancia",
+                             "ca_distancia", "aura_contra_magia", "apanha_projeteis", "regenera",
+                             "estabiliza", "dado_de_vida_dobrado", "extraplanar_contra", "outras_armas_pior",
+                             "vantagem_contra_tipo", "punhos", "imune_misseis", "ve_no_escuro_magico")
 
 
 def _efeitos_dos_itens(sheet: dict) -> list[dict]:
@@ -10459,6 +10675,9 @@ def _efeitos_dos_itens(sheet: dict) -> list[dict]:
             tipo = _damage_type_from_text(nome)
             if tipo:
                 d["resistencias"] = list(d.get("resistencias") or []) + [tipo]
+        if ef.get("condicao_raca") and not any(r in _norm_txt((sheet or {}).get("raca", ""))
+                                               for r in ef["condicao_raca"]["menos"]):
+            d.update(ef["condicao_raca"]["efeito"])     # Cinto dos Anões: o que o anão já tem
         if len(d) > 3:
             saida.append(d)
     return saida
@@ -10473,10 +10692,15 @@ def _aplicar_atributos_dos_itens(char: dict) -> None:
     A Constituição mexe na vida máxima, como no 5e.
     """
     s = char.get("sheet") or {}
+    from rpg import itens_em_uso
     alvo: dict[str, int] = {}
+    mais: list = []          # (atributo, quanto, teto): Pedras Ioun, Cinto dos Anões
     for _nome, magico in _itens_ativos(s):
-        for attr, v in ((magico.get("efeito") or {}).get("atributo") or {}).items():
+        ef = magico.get("efeito") or {}
+        for attr, v in (ef.get("atributo") or {}).items():
             alvo[attr] = max(alvo.get(attr, 0), int(v))
+        if ef.get("atributo_mais") and itens_em_uso._tem_os_itens(char, ef):
+            mais += [(attr, int(m["mais"]), int(m.get("max", 20))) for attr, m in ef["atributo_mais"].items()]
     # Poção de Força do Gigante: o mesmo, enquanto o efeito dura.
     for e in s.get("efeitos") or []:
         if isinstance(e, dict) and e.get("atributo") and e in _efeitos(s):
@@ -10484,11 +10708,16 @@ def _aplicar_atributos_dos_itens(char: dict) -> None:
                 alvo[attr] = max(alvo.get(attr, 0), int(v))
     registro = s.get("_atributos_dos_itens") or {}
     novo = {}
-    for attr in sorted(STAT_NAMES):
+    # A Pedra Ioun da Maestria soma na proficiência, que não é um atributo.
+    for attr in sorted(STAT_NAMES) + (["proficiencia"] if "proficiencia" in registro
+                                      or any(a == "proficiencia" for a, _q, _t in mais) else []):
         atual = int(s.get(attr, 10) or 10)
         r = registro.get(attr)
         base = int(r["base"]) if r and int(r.get("aplicado", -1)) == atual else atual
         valor = max(base, alvo[attr]) if attr in alvo else base
+        for _a_mais, _quanto, _teto in mais:
+            if _a_mais == attr:
+                valor = max(valor, min(valor + _quanto, _teto))
         if valor != base:
             novo[attr] = {"base": base, "aplicado": valor}
         if valor != atual:
@@ -11871,6 +12100,11 @@ _PONTOS_POR_ASI = 2          # +2 num atributo ou +1 em dois
 _TETO_ATRIBUTO  = 20         # o limite do 5e; set_stat sozinho não impõe
 
 
+def _teto_do_atributo(sheet: dict, atributo: str) -> int:
+    """20, ou mais para quem estudou um manual ou tomo mágico (rpg/itens_em_uso.py)."""
+    return int(((sheet or {}).get("teto_atributos") or {}).get(atributo, _TETO_ATRIBUTO))
+
+
 def _niveis_asi(classe: str) -> set[int]:
     return _NIVEIS_ASI_BASE | _NIVEIS_ASI_EXTRA.get(_norm_txt(classe), set())
 
@@ -11995,7 +12229,7 @@ def _escolhas_pendentes(char: dict) -> list[dict]:
                 {"nome": _ATRIBUTO_PT[a], "chave": a,
                  "valor": int(sheet.get(a, 10) or 10),
                  "mod": _modifier(int(sheet.get(a, 10) or 10)),
-                 "no_teto": int(sheet.get(a, 10) or 10) >= _TETO_ATRIBUTO}
+                 "no_teto": int(sheet.get(a, 10) or 10) >= _teto_do_atributo(sheet, a)}
                 for a in _ATRIBUTOS
             ],
         })
@@ -12041,11 +12275,12 @@ def apply_asi(char_name: str, stat_name: str, points: int = 1) -> str:
                 f"{char['name']}.")
 
     antes = int(sheet.get(chave, 10) or 10)
-    if antes >= _TETO_ATRIBUTO:
+    teto = _teto_do_atributo(sheet, chave)
+    if antes >= teto:
         return (f"Erro: {_ATRIBUTO_PT[chave]} de {char['name']} já está em "
-                f"{antes} — o teto do 5e é {_TETO_ATRIBUTO}. "
+                f"{antes} — o teto do 5e é {teto}. "
                 f"Escolha outro atributo ou um talento.")
-    depois = min(_TETO_ATRIBUTO, antes + pts)
+    depois = min(teto, antes + pts)
     usados = depois - antes
 
     sheet[chave] = depois
@@ -12582,9 +12817,38 @@ def _peso_na_bolsa(char: dict) -> float:
                      if isinstance(i, dict) and i.get("na_bolsa")), 2)
 
 
+# Aljava Eficiente: o que cabe em cada um dos três bolsos sem pesar (SRD).
+_NA_ALJAVA = (("munição", 60), ("azagaia", 18), ("arco", 6))
+
+
+def _bolso_da_aljava(nome: str) -> str:
+    comum = _itens.comum(nome) or {}
+    if comum.get("categoria") == "municao":
+        return "munição"
+    chave = (_itens.arma(nome) or {}).get("chave", "")
+    return {"javelin": "azagaia", "longbow": "arco", "shortbow": "arco", "quarterstaff": "arco",
+            "spear": "arco"}.get(chave, "")
+
+
+def _peso_na_aljava(char: dict) -> float:
+    """O peso que a Aljava Eficiente tira das costas."""
+    itens_ = [i for i in char.get("inventario") or [] if isinstance(i, dict)]
+    if not any(not i.get("nome_verdadeiro") and (_magico_por_nome(i.get("nome", "")) or {}).get("chave") == "efficient-quiver"
+               for i in itens_):
+        return 0.0
+    cabe, alivio = dict(_NA_ALJAVA), 0.0
+    for i in itens_:
+        bolso = "" if i.get("na_bolsa") else _bolso_da_aljava(i.get("nome", ""))
+        if bolso:
+            n = min(cabe[bolso], max(0, int(i.get("qtd", 1) or 1)))
+            cabe[bolso] -= n
+            alivio += n * _peso_do_item(i)
+    return alivio
+
+
 def _carga_atual(char: dict) -> float:
     bolsa = _bolsa_magica(char)
-    total = 0.0
+    total = -_peso_na_aljava(char)
     for item in (char.get("inventario") or []):
         if not isinstance(item, dict):
             continue
@@ -12782,14 +13046,21 @@ def _uso_na_mochila(dono: dict, item: dict) -> dict | None:
         rotulo = "Aplicar"
     uso = {"efeito": efeito, "rotulo": rotulo, "pode": True, "motivo": "",
            "detalhe": ficha.get("rotulo", ""), "alvos": []}
-    if efeito == "magia":
+    cs = memory.campaign.get("combat_state") or {}
+    if efeito in ("magia", "poder"):
+        from rpg import itens_em_uso
         restam = ""
         if ficha["uso"].get("tipo") == "cargas":
             restam = f" ({_cargas_do_item(item, ficha['uso'])}/{_cargas_maximas(item, ficha['uso'])} cargas)"
-        uso.update(pode=False, rotulo="Conjurar", detalhe=ficha.get("rotulo", "") + restam,
-                   motivo="Conjura pela tela tática (botão Habilidade), ou peça ao mestre fora da luta.")
+        caido = (dono.get("status") or "").lower() in ("inconsciente", "dormindo", "estabilizado")
+        poderes = [] if cs.get("is_active") or caido else itens_em_uso.na_mochila(dono, item, ficha["uso"])
+        uso.update(pode=any(p["pode"] for p in poderes), rotulo="Usar" if efeito == "poder" else "Conjurar",
+                   detalhe=ficha.get("rotulo", "") + restam, poderes=poderes,
+                   motivo="" if poderes else ficha["uso"].get("sozinho") or (
+                       "Em combate, use pela tela tática." if cs.get("is_active") else
+                       "Só faz diferença na luta, pela tela tática." if efeito == "poder" else
+                       "Conjura na luta, pela tela tática (botão Habilidade)."))
         return uso
-    cs = memory.campaign.get("combat_state") or {}
     if cs.get("is_active"):
         uso.update(pode=False, motivo="Em combate, use pela tela tática: custa Ação ou Ação Bônus.")
     elif (dono.get("status") or "").lower() in ("inconsciente", "dormindo", "estabilizado"):
@@ -12821,7 +13092,7 @@ def _uso_na_mochila(dono: dict, item: dict) -> dict | None:
     return uso
 
 
-def _usar_na_mochila(char: str, item_nome: str, alvo_nome: str = "") -> str:
+def _usar_na_mochila(char: str, item_nome: str, alvo_nome: str = "", poder: str = "") -> str:
     """Aplica o uso de um consumível fora do combate. Texto com o prefixo de recusa."""
     dono, err = _get_char(char, allow_dead=False)
     if not dono:
@@ -12840,6 +13111,17 @@ def _usar_na_mochila(char: str, item_nome: str, alvo_nome: str = "") -> str:
 
     ficha = _efeito_de_item(slot_inv["nome"])
     s = dono["sheet"]
+
+    if ficha["efeito"] in ("magia", "poder"):
+        nome_p, _, modo_p = (poder or "").partition("|")
+        escolhido = next((p for p in uso["poderes"] if _norm_txt(p["id"]) == _norm_txt(nome_p)), None)
+        if not escolhido:
+            return f"Aviso: escolha o que fazer com {slot_inv['nome']}. Nada foi gasto."
+        if not escolhido["pode"]:
+            return f"Aviso: {slot_inv['nome']}: {escolhido['motivo']} Nada foi gasto."
+        if escolhido["cena"]:
+            return f"Aviso: {escolhido['rotulo']} muda a cena: peça ao Mestre no chat. Nada foi gasto."
+        return _conjurar_do_item(dono["name"], slot_inv["nome"], escolhido["id"], alvo_nome, modo_p)
 
     if ficha["efeito"] == "cura":
         alvo_nome = (alvo_nome or dono["name"]).strip()
@@ -13014,7 +13296,7 @@ def inventory_action(action: str, char: str = "", item: str = "", slot: str = ""
     """
     a = (action or "").lower().strip()
     if a == "usar":
-        msg = _usar_na_mochila(char, item, alvo)
+        msg = _usar_na_mochila(char, item, alvo, slot)
     elif a == "dar":
         msg = give_item(char, alvo, item, 1)
     elif a in ("guardar", "tirar"):
@@ -14344,6 +14626,9 @@ def avancar_minutos(minutos: int, reason: str = "") -> str:
     antes = _hora_legivel()
     total = _minuto_do_relogio(r) + m
     r["minuto"] = total % 60
+    from rpg import itens_em_uso
+    if not total // 60:
+        itens_em_uso.no_relogio(m)
     if total // 60:
         r["_antes_minutos"] = antes      # advance_time mostra o início com os minutos
         return advance_time(total // 60, reason)
@@ -14433,6 +14718,8 @@ def advance_time(hours: int, reason: str = "") -> str:
         for i in _vencidas:
             _inv_f.remove(i)
             acabaram.append(f"{i.get('nome')} de {_ch_f.get('name')} perdeu a magia ({i.get('qtd', 1)})")
+    from rpg import itens_em_uso
+    acabaram += itens_em_uso.no_relogio(h * 60)
     # Varinhas e cajados recuperam as cargas ao amanhecer (6h).
     _amanheceres = (_agora_em_horas() - 6) // 24 - (_inicio_h - 6) // 24
     if _amanheceres > 0:
@@ -14454,7 +14741,13 @@ def _recarregar_itens(amanheceres: int) -> list[str]:
     linhas = []
     for ch in (memory.campaign.get("characters") or {}).values():
         for it in (ch or {}).get("inventario") or [] if isinstance(ch, dict) else []:
-            if not isinstance(it, dict) or it.get("cargas") is None:
+            if not isinstance(it, dict):
+                continue
+            from rpg import itens_em_uso
+            _voltou = itens_em_uso.ao_amanhecer(ch, it)
+            if _voltou:
+                linhas.append(_voltou)
+            if it.get("cargas") is None:
                 continue
             uso = _uso_do_item(it.get("nome", ""))
             if not uso or uso.get("tipo") != "cargas" or not uso.get("recarga"):
@@ -14680,7 +14973,9 @@ def _gastar_dados_de_vida(char: dict, quantos: int) -> dict:
         r = random.randint(1, faces)
         rolagens.append(r)
         restantes -= 1
-        vida = min(teto, vida + max(1, r + con_mod))
+        # Periapto do Fechamento de Feridas: o dado cura o dobro.
+        dobro = 2 if any(e.get("dado_de_vida_dobrado") for e in _efeitos_dos_itens(s)) else 1
+        vida = min(teto, vida + max(1, r + con_mod) * dobro)
 
     cancao = _cancao_de_repouso(char) if rolagens and vida < teto else None
     if cancao:
@@ -15895,6 +16190,14 @@ def end_combat() -> str:
         if _sh.get("concentracao"):
             _sh["concentracao"] = None
         _sh.pop("reacao_rodada", None)
+        _sh.pop("_manto_apagado", None)
+        # Acabada a luta, o grupo se desamarra com calma.
+        if memory.is_party_member(_ch) and _sh.get("condicoes"):
+            _sh["condicoes"] = [c for c in _sh["condicoes"]
+                                if not (isinstance(c, dict) and c.get("da_rede") and not c.get("fica"))]
+        if _sh.get("efeitos"):
+            from rpg import itens_em_uso
+            itens_em_uso.voltar_ao_braco(_ch)
         # A fera volta a ser druida, e o Frenesi cobra a exaustão.
         if _sh.get("_forma_selvagem") and not _sh["_forma_selvagem"].get("permanente"):
             from rpg import criaturas
@@ -18977,6 +19280,12 @@ def _trava_de_magia(ch: dict, hab: dict, slot: str) -> str:
     fera = _fera_nao_conjura(ch, hab)
     if fera:
         return f"na forma de {fera} não se conjura: volte à forma normal"
+    if cs.get("is_active"):
+        # Conjurar Elemental leva um minuto: o botão diz, em vez de recusar depois do clique.
+        from rpg import resolucao
+        demora = (resolucao.efeito_de_magia(hab)[1] or {}).get("fora_de_combate")
+        if demora:
+            return f"leva {demora} para conjurar"
     if not cs.get("is_active") or memory.char_key(_combat_current_actor() or "") != memory.char_key(ch.get("name", "")):
         return ""
     return _segunda_magia_do_turno(cs.get("turn_economy") or {}, slot, _magia_conjurada(hab, ch))
@@ -19244,6 +19553,8 @@ def _inicio_de_turno(cs: dict) -> None:
     from rpg import passivas as _pas_i
     cs["_lendarias_msg"] += (_soltar_concentracao_dos_incapazes() if cs.get("is_active") else []) \
         + _pas_i.no_inicio_do_turno(ch)
+    from rpg import itens_em_uso as _iu_t
+    cs["_lendarias_msg"] += _iu_t.no_inicio_do_turno(ch)
     from rpg import sustentadas as _sust_i
     if cs.get("is_active"):
         cs["_lendarias_msg"] += _sust_i.sofrer(ch)
@@ -19480,6 +19791,10 @@ def _uso_do_item(nome: str) -> dict | None:
     magico = _magico_por_nome(nome or "")
     if magico and magico.get("uso"):
         return magico["uso"]
+    # Os comuns que se usam com regra: estrepes, algemas, os venenos.
+    comum = None if magico else _itens.comum(nome or "")
+    if comum and comum.get("uso"):
+        return comum["uso"]
     magia = _magia_do_pergaminho(nome)
     if magia:
         cd, ataque = _PERGAMINHO_CD_ATAQUE[int(magia.get("nivel", 0) or 0)]
@@ -19505,6 +19820,10 @@ def _cargas_maximas(item: dict, uso: dict) -> int:
     return int(item.get("cargas_max") or uso.get("cargas") or 0)
 
 
+# Os itens que se usam pelo botão Habilidade: magias e poderes (rpg/itens_em_uso.py).
+_CONJURAM = ("cargas", "poderes", "pergaminho", "consumivel")
+
+
 def _efeito_de_item(item_name: str, descricao: str | None = None) -> dict | None:
     """
     Ficha de combate de um item, ou None quando ele não é consumível. O que o
@@ -19518,7 +19837,10 @@ def _efeito_de_item(item_name: str, descricao: str | None = None) -> dict | None
     if not n:
         return None
     uso = _uso_do_item(item_name)
-    if uso and uso.get("tipo") in ("cargas", "pergaminho"):
+    if uso and uso.get("tipo") == "consumivel":
+        return {"efeito": "poder", "slot": (uso.get("poderes") or [{}])[0].get("acao", "acao"),
+                "rotulo": uso.get("nota", ""), "uso": uso}
+    if uso and uso.get("tipo") in _CONJURAM:
         # Varinha, cajado, pergaminho: conjuram pelo botão Habilidade da tela.
         return {"efeito": "magia", "slot": "acao", "rotulo": uso.get("nota", ""), "uso": uso}
     if any(kw in n for kw in (_norm_txt(k) for k in _NON_CONSUMABLE_KEYWORDS)):
@@ -19615,20 +19937,12 @@ _FALHA_AUTOMATICA_EM_DES = ("paralisado", "atordoado", "inconsciente", "petrific
 
 
 def _salvaguarda_de_destreza(alvo: dict, cd: int) -> tuple[bool, str]:
-    """Salvaguarda de DES do alvo contra um item arremessado."""
-    s = alvo.get("sheet") or {}
-    conds = {_norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c))
-             for c in (s.get("condicoes") or [])}
-    status = (alvo.get("status") or "").lower()
-    if conds & set(_FALHA_AUTOMATICA_EM_DES) or status in ("inconsciente", "dormindo"):
-        return False, f"falha automática na salvaguarda de DES (CD {cd})"
-    mod = _modifier(int(s.get("destreza", 10) or 10))
-    classe = (s.get("classe") or "").lower()
-    if memory.is_party_member(alvo) and "destreza" in CLASS_DATA.get(classe, {}).get("saves", []):
-        mod += int(s.get("proficiencia", 2) or 2)
-    d20 = random.randint(1, 20)
-    total = d20 + mod
-    return total >= cd, f"salvaguarda de DES {d20}{mod:+d} = {total} vs CD {cd}"
+    """
+    Salvaguarda de DES do alvo contra um item arremessado: a mesma de todo o
+    resto. Tinha uma conta própria, sem cobertura, sem Bênção, sem vantagem
+    do Senso de Perigo e sem a desvantagem de quem está Contido.
+    """
+    return _rolar_salvaguarda(alvo, "destreza", cd)
 
 
 def _cd_de_arremesso(ator: dict) -> int:
@@ -19682,7 +19996,9 @@ def _beber_pocao(dono: dict, nome: str, uso: dict) -> str:
     if uso.get("condicao"):
         conds = s.setdefault("condicoes", [])
         if not any(_norm_txt(c.get("nome", "")) == _norm_txt(uso["condicao"]) for c in conds if isinstance(c, dict)):
-            conds.append({"nome": uso["condicao"], "duracao": None, "magia": nome})
+            conds.append({"nome": uso["condicao"], "duracao": None, "magia": nome,
+                          **({"ate_hora": prazo["ate_hora"]} if "ate_hora" in prazo else {}),
+                          **({"some_ao_atacar": True} if uso.get("some_ao_atacar") else {})})
     if uso.get("dano"):
         d = uso["dano"]
         n_d, faces, bonus = _parse_dice(d["dado"])
@@ -19690,9 +20006,14 @@ def _beber_pocao(dono: dict, nome: str, uso: dict) -> str:
         res = _apply_damage(dono, bruto, d.get("tipo", ""), source_name=nome, arma_magica=True)
         partes.append(f"{res['dano']} de dano ({_TIPO_DANO_ITEM_PT.get(d.get('tipo', ''), d.get('tipo', ''))})")
         if d.get("condicao") and res["hp_depois"] > 0:
-            passou, linha = _rolar_salvaguarda(dono, d.get("salvaguarda", "constituicao"), int(d.get("cd", 10)))
+            if _imune_a_condicao(dono, d["condicao"]):
+                passou, linha = True, f"imune a {d['condicao']}"
+            else:
+                passou, linha = _rolar_salvaguarda(dono, d.get("salvaguarda", "constituicao"),
+                                                   int(d.get("cd", 10)), contra=d["condicao"])
             if not passou:
-                s.setdefault("condicoes", []).append({"nome": d["condicao"], "duracao": None})
+                s.setdefault("condicoes", []).append({"nome": d["condicao"], "duracao": None,
+                                                      "ate_hora": _agora_em_horas() + max(1, horas)})
             partes.append(f"{linha}: {'resiste' if passou else d['condicao']}")
     if uso.get("atributo"):
         _recalculate_ca(dono)
@@ -19914,7 +20235,7 @@ def _ca_efetiva(char: dict) -> int:
     return max(ca, minima)
 
 
-def _mods_de_ataque(atacante: dict, alvo: dict, corpo_for: bool, com_arma: bool = True) -> dict:
+def _mods_de_ataque(atacante: dict, alvo: dict, corpo_for: bool, com_arma: bool = True, arma: str = "") -> dict:
     """
     O que os efeitos fazem com UM ataque de `atacante` em `alvo`:
     {vantagem, desvantagem, bonus, notas, gastar}. `gastar` são os efeitos de
@@ -19925,6 +20246,13 @@ def _mods_de_ataque(atacante: dict, alvo: dict, corpo_for: bool, com_arma: bool 
     for e in _efeitos(sa):
         nome = e.get("nome", "efeito")
         if e.get("so_arma") and not com_arma:
+            continue
+        # O que vale só com UMA arma: o veneno na lâmina, a Defensora, o Arco do Juramento.
+        if e.get("so_com_arma") and _norm_txt(arma) != _norm_txt(e["so_com_arma"]):
+            if (e.get("outras_armas_pior") and com_arma and arma
+                    and e.get("contra") != memory.char_key((alvo or {}).get("name", ""))):
+                r["desvantagem"] = True
+                r["notas"].append(f"{nome}: desvantagem com outra arma")
             continue
         if e.get("provocado_por") and e["provocado_por"] != memory.char_key((alvo or {}).get("name", "")):
             r["desvantagem"] = True
@@ -19948,6 +20276,11 @@ def _mods_de_ataque(atacante: dict, alvo: dict, corpo_for: bool, com_arma: bool 
         if e.get("contra") and e["contra"] != memory.char_key((alvo or {}).get("name", "")):
             if e.get("vantagem_ataque"):
                 continue
+        if e.get("vantagem_contra_tipo"):
+            from rpg import tracos as _tr_v
+            if _tr_v.tipo_de_criatura(alvo or {}) == e["vantagem_contra_tipo"]:
+                r["vantagem"] = True
+                r["notas"].append(f"{nome}: vantagem")
         if e.get("vantagem_ataque") or (e.get("vantagem_ataque_for") and corpo_for):
             r["vantagem"] = True
             r["notas"].append(f"{nome}: vantagem")
@@ -19966,7 +20299,20 @@ def _mods_de_ataque(atacante: dict, alvo: dict, corpo_for: bool, com_arma: bool 
             r["notas"].append(f"{nome} em {alvo.get('name', '')}: vantagem")
             if e.get("usos") is not None:
                 r["gastar"].append((st, e))
-        if e.get("desvantagem_contra_mim") and not (nome == "Esquiva" and _impedido_de_agir(alvo)):
+        # Escudo da Guarda contra Magia: só o ataque de magia.
+        if e.get("desvantagem_de_magia") and not com_arma:
+            r["desvantagem"] = True
+            r["notas"].append(f"{nome} de {alvo.get('name', '')}: desvantagem")
+        # O Manto do Deslocamento apaga com o dano, e em quem está preso ou incapaz.
+        _apagado = e.get("apaga_com_dano") and (st.get("_manto_apagado") or _impedido_de_agir(alvo)
+                                                or _condicao_com(alvo, "no_movement"))
+        if e.get("extraplanar_contra"):
+            from rpg import tracos
+            if tracos.tipo_de_criatura(atacante or {}) == e["extraplanar_contra"]:
+                r["desvantagem"] = True
+                r["notas"].append(f"{nome} de {alvo.get('name', '')}: desvantagem")
+        if (e.get("desvantagem_contra_mim") and not _apagado
+                and not (nome == "Esquiva" and _impedido_de_agir(alvo))):
             r["desvantagem"] = True
             r["notas"].append(f"{nome} em {alvo.get('name', '')}: desvantagem")
         if e.get("desvantagem_de_extraplanares"):
@@ -19977,7 +20323,7 @@ def _mods_de_ataque(atacante: dict, alvo: dict, corpo_for: bool, com_arma: bool 
     return r
 
 
-def _dano_de_efeitos(atacante: dict, alvo: dict, corpo_for: bool, critico: bool) -> list[dict]:
+def _dano_de_efeitos(atacante: dict, alvo: dict, corpo_for: bool, critico: bool, arma: str = "") -> list[dict]:
     """
     Dano extra que os efeitos somam a um golpe que ACERTOU: [{valor, tipo,
     texto}]. Dados extras dobram no crítico, como todo dado de dano.
@@ -19987,6 +20333,8 @@ def _dano_de_efeitos(atacante: dict, alvo: dict, corpo_for: bool, critico: bool)
     alvo_chave = memory.char_key((alvo or {}).get("name", ""))
     for e in _efeitos(sa):
         nome = e.get("nome", "efeito")
+        if e.get("so_com_arma") and _norm_txt(arma) != _norm_txt(e["so_com_arma"]):
+            continue
         if e.get("dano_dado") and (not e.get("contra") or e["contra"] == alvo_chave):
             sinal = -1 if str(e["dano_dado"]).strip().startswith("-") else 1
             n, faces, bonus = _parse_dice(str(e["dano_dado"]).strip().lstrip("+-"))
@@ -20497,6 +20845,8 @@ def _rolar_ataque_magico(char: dict, alvo: dict, hab: dict) -> tuple[bool, bool,
         desvantagem = True
         _notas_c.append("inimigo colado em quem conjura → desvantagem")
     _cob_n, _cob_b = _cobertura_contra(char, alvo, True)
+    if _cob_b == 2 and any(e.get("ignora_meia_cobertura") for e in _efeitos_dos_itens(s)):
+        _cob_b = 0                          # Varinha do Mago de Guerra
     mods = _mods_de_ataque(char, alvo, False, com_arma=False)
     vantagem = vantagem or mods["vantagem"]
     desvantagem = desvantagem or mods["desvantagem"]
@@ -20673,7 +21023,7 @@ def _combatant_weapons(ch: dict) -> list[dict]:
     # A munição mágica vira uma opção da arma: "Arco Longo (Flecha +1)".
     for w in list(out):
         for it in (ch.get("inventario") or []):
-            if (isinstance(it, dict) and _itens.separar_bonus(it.get("nome", ""))[1]
+            if (isinstance(it, dict) and _municao_e_magica(it.get("nome", ""))
                     and int(it.get("qtd", 0) or 0) > 0 and _municao_compativel(w["nome"], it["nome"])):
                 _add(f"{w['nome']} ({it['nome']})", "munição mágica")
     _add("Ataque desarmado", "desarmado")
@@ -20747,14 +21097,15 @@ def _magias_de_itens(ch: dict) -> list[dict]:
     que combat_action manda a conjuração para o item, que paga com cargas ou
     se desfaz. Os círculos acima são as cargas a mais.
     """
-    from rpg import compendio, habilidade as _habilidade
-    saida = []
+    from rpg import compendio, habilidade as _habilidade, itens_em_uso
+    saida, vistos = [], set()
     s = ch.get("sheet") or {}
     for it in ch.get("inventario") or []:
-        if not isinstance(it, dict) or int(it.get("qtd", 1) or 1) <= 0:
+        if not isinstance(it, dict) or int(it.get("qtd", 1) or 1) <= 0 or _norm_txt(it.get("nome", "")) in vistos:
             continue
+        vistos.add(_norm_txt(it.get("nome", "")))
         uso = _uso_do_item(it.get("nome", ""))
-        if not uso or uso.get("tipo") not in ("cargas", "pergaminho"):
+        if not uso or uso.get("tipo") not in _CONJURAM:
             continue
         magico = _magico_por_nome(it["nome"])
         if magico and magico.get("sintonizacao") and not _esta_sintonizado(s, it["nome"]):
@@ -20774,6 +21125,7 @@ def _magias_de_itens(ch: dict) -> list[dict]:
                 "usos": restam, "usos_max": _cargas_maximas(it, uso),
             })
             saida.append(cartao_m)
+        saida.extend(itens_em_uso.cartoes(ch, it, uso))
         for entrada in uso.get("magias") or []:
             m = compendio.magia(entrada["magia"])
             if not m:
@@ -20783,34 +21135,60 @@ def _magias_de_itens(ch: dict) -> list[dict]:
             if r["passiva"] or r["resolucao"] == "narrativa":
                 continue                   # Detectar Magia: o Mestre narra (use_magic_item)
             cartao_i = _cartao_de_habilidade(h, ch, r)
+            proprio = _limite_proprio(entrada, uso)
+            limite = itens_em_uso.restam(it, uso, entrada) if proprio else None
             circulos = _circulos_do_item(m, entrada, uso, restam)
             if not circulos:
                 continue
+            slot_i = entrada.get("acao", "acao")
             cartao_i.update({
                 "nome": f"{m['nome']} [{it['nome']}]",
                 "nome_exibido": f"{m['nome']} ({it['nome']})",
-                "custo_mana": 0, "tipo_acao": "acao", "de_item": it["nome"],
-                "trava": _trava_de_magia(ch, {"nome": m["nome"]}, "acao"),
-                "usos": restam, "usos_max": (_cargas_maximas(it, uso) if uso["tipo"] == "cargas" else None),
-                "modos": ([{"id": f"c{c}", "texto": f"{c}º círculo: {k} carga{'s' if k > 1 else ''}", "alvo": ""}
-                           for c, k in circulos] if len(circulos) > 1 else []),
+                "custo_mana": 0, "tipo_acao": slot_i, "de_item": it["nome"],
+                "trava": ("já usado" if limite and not limite[0]
+                          else _trava_de_magia(ch, {"nome": m["nome"]}, slot_i)),
+                "usos": limite[0] if limite else (None if proprio else restam),
+                "usos_max": (limite[1] if limite else
+                             _cargas_maximas(it, uso) if uso["tipo"] == "cargas" and not proprio else None),
+                # A escolha da magia (a forma da Metamorfose, segurar ou afastar) vem antes do círculo.
+                "modos": _escolhas_da_magia(r) or (
+                    [{"id": f"c{c}", "texto": f"{c}º círculo: {k} carga{'s' if k > 1 else ''}", "alvo": ""}
+                     for c, k in circulos] if len(circulos) > 1 else []),
                 "alvos_por_modo": _alvos_por_circulo_do_item(h, [c for c, _k in circulos]),
             })
             saida.append(cartao_i)
     return saida
 
 
+def _escolhas_da_magia(r: dict) -> list[dict]:
+    """Os modos de uma magia que não são círculos: no item, o círculo é o das cargas."""
+    return [m for m in r["modos"] if not re.search(r"(^|@)c\d+$", m.get("id", ""))]
+
+
+def _limite_proprio(entrada: dict, uso: dict) -> bool:
+    """A magia do item com o próprio limite (uma vez por dia, contas de um colar, à vontade), fora das cargas."""
+    return uso.get("tipo") == "poderes" or any(entrada.get(k) for k in ("por_dia", "a_cada_dias", "estoque"))
+
+
 def _circulos_do_item(m: dict, entrada: dict, uso: dict, restam: int) -> list[tuple[int, int]]:
     """(círculo, cargas) que o item consegue agora. Pergaminho: o círculo da magia."""
     # "circulo": o Cajado do Poder lança a Bola de Fogo no 5º, não no 3º.
     base = int(entrada.get("circulo") or m.get("nivel", 0) or 0)
-    if uso.get("tipo") != "cargas":
+    if uso.get("tipo") != "cargas" or _limite_proprio(entrada, uso):
         return [(base, 0)]
     custo = int(entrada.get("cargas", 1))         # 0: à vontade (Luz no Cajado do Mago)
     if not entrada.get("extra"):
         return [(base, custo)] if custo <= restam else []
     teto = min(9, int(entrada.get("max_circulo", 9) or 9))
     return [(c, custo + c - base) for c in range(base, teto + 1) if custo + c - base <= restam]
+
+
+def _entrada_da_magia(uso: dict | None, nome: str) -> dict:
+    """A linha da magia `nome` no uso do item ({} quando ele não a conjura)."""
+    from rpg import compendio
+    srd = (compendio.magia(nome) or {}).get("nome_srd")
+    return next((e for e in (uso or {}).get("magias") or []
+                 if srd and (compendio.magia(e["magia"]) or {}).get("nome_srd") == srd), {})
 
 
 def _alvos_por_circulo_do_item(h: dict, circulos: list[int]) -> dict:
@@ -20872,7 +21250,7 @@ def _conjurar_do_item(actor: str, item_nome: str, magia_nome: str, target: str =
     sobem o círculo), o pergaminho se desfaz. A CD e o ataque são os do item
     quando ele tem; quem conjura é o personagem, pelo mesmo use_ability.
     """
-    from rpg import compendio, resolucao as _resolucao_i
+    from rpg import compendio, itens_em_uso, resolucao as _resolucao_i
     char, err = _get_char(actor)
     if not char:
         return err
@@ -20881,24 +21259,36 @@ def _conjurar_do_item(actor: str, item_nome: str, magia_nome: str, target: str =
     if not item or int(item.get("qtd", 1) or 1) <= 0:
         return f"Erro: {char['name']} não tem '{item_nome}'."
     uso = _uso_do_item(item["nome"])
-    if not uso or uso.get("tipo") not in ("cargas", "pergaminho"):
+    if not uso or uso.get("tipo") not in _CONJURAM:
         return f"Aviso: {item['nome']} não conjura magia."
     magico = _magico_por_nome(item["nome"])
     if magico and magico.get("sintonizacao") and not _esta_sintonizado(s, item["nome"]):
         return f"Erro: {item['nome']} só funciona sintonizado (attune_item). Nada foi gasto."
     if uso.get("maravilha"):
         return _usar_maravilha(char, item, uso, target, end_turn)
+    poder = itens_em_uso.achar(uso, magia_nome)
+    if poder:
+        if poder.get("cena"):
+            return _poder_de_cena(char, item, uso, poder, target)
+        return itens_em_uso.usar(char, item, uso, poder, target, modo)
     m = compendio.magia(magia_nome)
     entrada = next((e for e in uso.get("magias") or []
                     if m and (compendio.magia(e["magia"]) or {}).get("nome_srd") == m.get("nome_srd")), None)
     if not m or not entrada:
         opcoes = ", ".join((compendio.magia(e["magia"]) or {}).get("nome", e["magia"])
                            for e in uso.get("magias") or [])
+        opcoes = ", ".join(x for x in [opcoes, *(p["nome"] for p in itens_em_uso.poderes(uso))] if x)
         return f"Erro: {item['nome']} não conjura '{magia_nome}'. Conjura: {opcoes}."
     base = int(m.get("nivel", 0) or 0)
     circulo = _resolucao_i.circulo_do_modo({}, modo) or int(entrada.get("circulo") or base)
     nota_teste = ""
-    if uso["tipo"] == "cargas":
+    proprio = _limite_proprio(entrada, uso)
+    if proprio:
+        limite = itens_em_uso.restam(item, uso, entrada)
+        if limite and limite[0] < 1:
+            return f"Aviso: {item['nome']}: {m['nome']} não tem mais uso agora. Nada foi gasto."
+        circulo, custo = int(entrada.get("circulo") or base), 0
+    elif uso["tipo"] == "cargas":
         restam = _cargas_do_item(item, uso)
         possiveis = dict(_circulos_do_item(m, entrada, uso, 10 ** 6))
         if circulo not in possiveis:
@@ -20918,11 +21308,16 @@ def _conjurar_do_item(actor: str, item_nome: str, magia_nome: str, target: str =
             return (f"{char['name']} tenta ler {item['nome']}: {nota_teste}. As palavras se "
                     f"embaralham e o pergaminho se desfaz sem efeito.")
 
-    msg = _lancar_pelo_item(char, m, target, (f"c{circulo}" if circulo > base else ""),
-                            uso.get("cd"), uso.get("ataque"), end_turn)
+    escolha = (modo or "").rsplit("@", 1)[0]
+    escolha = "" if re.fullmatch(r"c\d+", escolha) else escolha
+    sobe = f"c{circulo}" if circulo > base else ""
+    msg = _lancar_pelo_item(char, m, target, "@".join(x for x in (escolha, sobe) if x),
+                            entrada.get("cd", uso.get("cd")), entrada.get("ataque", uso.get("ataque")), end_turn)
     if msg.lstrip().startswith(("Erro:", "Aviso:")):
         return msg
-    if uso["tipo"] == "cargas":
+    if proprio:
+        nota = itens_em_uso.pagar(char, item, uso, entrada, 0)
+    elif uso["tipo"] == "cargas":
         item["cargas"] = _cargas_do_item(item, uso) - custo
         nota = f"\n   {item['nome']}: {item['cargas']}/{_cargas_maximas(item, uso)} cargas."
         # A última carga: num 1 no d20, a varinha se desfaz (SRD). As contas
@@ -20935,6 +21330,20 @@ def _conjurar_do_item(actor: str, item_nome: str, magia_nome: str, target: str =
         nota = f"\n   O pergaminho se desfaz." + (f" ({nota_teste})" if nota_teste else "")
     memory.save_campaign()
     return f"{char['name']} usa {item['nome']}.\n" + msg + nota
+
+
+def _poder_de_cena(char: dict, item: dict, uso: dict, poder: dict, alvo: str = "") -> str:
+    """O poder que muda a cena, e não um número: o motor cobra o uso e o Mestre narra."""
+    from rpg import itens_em_uso
+    limite = itens_em_uso.restam(item, uso, poder)
+    custo = int(poder.get("cargas", 0) or 0)
+    if limite and limite[0] < max(1, custo):
+        return f"Aviso: {item['nome']}: {poder['nome']} não tem mais uso agora. Nada foi gasto."
+    texto = (f"{char['name']} usa {item['nome']} ({poder['nome']})" + (f" em {alvo}" if alvo else "")
+             + f": {poder.get('texto', '')} (O Mestre narra o efeito.)")
+    texto += itens_em_uso.pagar(char, item, uso, poder, custo)
+    memory.save_campaign()
+    return texto
 
 
 def _lancar_pelo_item(char: dict, m: dict, target: str, modo: str, cd, ataque,
@@ -20994,21 +21403,46 @@ def _gastar_unidade(char: dict, item: dict) -> None:
         _desequipar_o_que_saiu(char, item.get("nome", ""))
 
 
-def use_magic_item(char_name: str, item_name: str, spell: str = "", target: str = "",
-                   charges: int = 0) -> str:
+def _escolha_do_item(char: dict, item: dict, uso: dict, poder: str, escolha: str) -> str:
     """
-    Usa um item mágico que conjura: pergaminho de magia, varinha ou cajado
-    (Varinha de Mísseis Mágicos, Cajado da Cura...). Fora da luta é aqui; na
-    luta o jogador usa pela tela tática. O motor gasta as cargas (ou o
-    pergaminho), aplica a CD do item e cobra quem pode ler o pergaminho.
+    O `modo` do motor para a escolha escrita pelo Mestre ("aranhas gigantes",
+    "Afastar"): vale o id ou um pedaço do texto da opção. "" quando não casa: o
+    motor então recusa e lista as opções.
+    """
+    from rpg import compendio, habilidade, itens_em_uso
+    p = itens_em_uso.achar(uso, poder)
+    if p:
+        opcoes = {k: v["texto"] for k, v in itens_em_uso.modos_do_poder(char, item, uso, p).items()}
+    else:
+        m = compendio.magia(poder)
+        if not m:
+            return ""
+        r = habilidade.resolver({"nome": m["nome"], "descricao": m.get("resumo", ""), "custo_mana": 0, "dado": ""}, char)
+        opcoes = {e["id"]: e["texto"] for e in _escolhas_da_magia(r)}
+    quer = _norm_txt(escolha)
+    exato = next((k for k in opcoes if _norm_txt(k) == quer), "")
+    return exato or next((k for k, texto in opcoes.items() if quer in _norm_txt(texto)), "")
+
+
+def use_magic_item(char_name: str, item_name: str, spell: str = "", target: str = "",
+                   charges: int = 0, choice: str = "") -> str:
+    """
+    Usa um item que faz algo quando usado: pergaminho, varinha e cajado que
+    conjuram, e os itens com poder próprio (Trompa da Explosão, Corda do
+    Enredamento, Anel dos Desejos, um veneno na comida, algemas num preso).
+    Fora da luta é aqui; na luta o jogador usa pela tela tática. O motor
+    gasta as cargas, o uso do dia ou a unidade, rola a salvaguarda e aplica
+    dano e condição; o que só muda a cena, você narra.
 
     Args:
         char_name: Quem usa o item.
         item_name: O item, como está no inventário.
-        spell:     A magia (vazio = a primeira que o item conjura).
+        spell:     A magia ou o poder do item (vazio = o primeiro que ele tem).
         target:    Alvo(s), separados por vírgula.
         charges:   Cargas a gastar quando cada carga a mais sobe o círculo
                    (0 = o mínimo).
+        choice:    A opção, quando o poder pede uma ("Afastar", "Elemental do
+                   Fogo"). Sem ela o motor recusa, não gasta nada e lista as opções.
     """
     from rpg import compendio
     char, err = _get_char(char_name)
@@ -21016,17 +21450,21 @@ def use_magic_item(char_name: str, item_name: str, spell: str = "", target: str 
         return err
     item = _item_do_inventario(char, item_name)
     uso = _uso_do_item(item["nome"]) if item else None
-    if not uso or uso.get("tipo") not in ("cargas", "pergaminho"):
-        return f"Erro: '{item_name}' não é item que conjure magia."
-    if not spell:
-        spell = uso["magias"][0]["magia"]
+    if not uso or uso.get("tipo") not in _CONJURAM:
+        return f"Erro: '{item_name}' não é item que conjure magia nem tem poder que o motor conheça."
+    if not spell and not uso.get("maravilha"):
+        spell = uso["magias"][0]["magia"] if uso.get("magias") else uso["poderes"][0]["nome"]
     modo = ""
     if charges:
         m = compendio.magia(spell) or {}
-        entrada = next((e for e in uso["magias"]
+        entrada = next((e for e in uso.get("magias") or []
                         if (compendio.magia(e["magia"]) or {}).get("nome_srd") == m.get("nome_srd")), {})
         if entrada.get("extra"):
             modo = f"c{int(m.get('nivel', 1) or 1) + max(0, int(charges) - int(entrada.get('cargas', 1)))}"
+        elif not entrada:
+            modo = f"n{int(charges)}"       # Anel do Aríete, Cajado do Golpe: de 1 a 3 cargas
+    if choice and not modo:
+        modo = _escolha_do_item(char, item, uso, spell, choice)
     return _conjurar_do_item(char["name"], item["nome"], spell, target, modo)
 
 
@@ -21141,6 +21579,17 @@ def _combatant_snapshot(name: str) -> dict | None:
             # travado com o motivo.
             if ficha["efeito"] == "magia":
                 continue           # conjura pelo botão Habilidade (magias_de_itens)
+            if ficha["efeito"] == "poder":
+                # O consumível com poder próprio (estrepes, veneno): o botão Item
+                # abre o cartão dele, que já vem em `habs` com `consumivel`.
+                for h_i in habs:
+                    if h_i.get("consumivel") and h_i.get("de_item") == entry["nome"]:
+                        itens_combate.append({
+                            **entry, "kind": "poder", "efeito": "poder", "poder": h_i["nome"],
+                            "rotulo": h_i["nome_exibido"] if len(ficha["uso"]["poderes"]) > 1 else entry["nome"],
+                            "tipo_acao": h_i["tipo_acao"], "dice": h_i["resumo"], "descricao": h_i["descricao"],
+                            "usavel": not h_i["trava"], "motivo": h_i["trava"], "alvos": {}})
+                continue
             kind = {"cura": "heal", "estabilizar": "heal", "arremesso": "arremesso", "pocao": "si",
                     "resistencia": "si", "antitoxina": "si"}.get(ficha["efeito"], "desconhecido")
             itens_combate.append({
@@ -21499,10 +21948,18 @@ def combat_action(action: str, actor: str = "", target: str = "",
                           ).get("arma_principal") or "ataque desarmado"
             # Mesma checagem que attack_roll faz, antes de gastar: recusa de
             # alcance não é ataque, e a Ação tem de continuar disponível.
+            if golpe_extra and _precisa_recarregar(weapon) and eco.get("recarregando") == _norm_txt(weapon):
+                _devolver_ataque()
+                return {"ok": False, "snapshot": combat_snapshot(),
+                        "message": (f"Aviso: {weapon} leva a ação inteira para recarregar: um tiro por ação. "
+                                    f"O outro ataque pode ser com outra arma. Nada foi gasto.")}
             recusa, _ = _checar_alcance(actor, target, weapon)
             if recusa:
                 _devolver_ataque()
                 zona_alvo = _zona_de(target) or "outra zona"
+                if _weapon_is_ranged(weapon):
+                    return {"ok": False, "message": recusa + " A Ação não foi gasta.",
+                            "snapshot": combat_snapshot()}
                 return {"ok": False,
                         "message": (f"Fora de alcance: {target} está em {zona_alvo}. "
                                     f"Corpo-a-corpo só na mesma zona; mova-se ou use "
@@ -21515,6 +21972,8 @@ def combat_action(action: str, actor: str = "", target: str = "",
                 _devolver_ataque()
                 return {"ok": False, "message": msg + "\nA Ação não foi gasta.",
                         "snapshot": combat_snapshot()}
+            eco["recarregando"] = _norm_txt(weapon) if _precisa_recarregar(weapon) else (
+                eco.get("recarregando") if golpe_extra else None)
             if int(eco.get("ataques_restantes", 0) or 0) > 0:
                 n = eco["ataques_restantes"]
                 msg += (f"\n   Ataque Extra: mais {n} {'ataque' if n == 1 else 'ataques'} "
@@ -21522,19 +21981,29 @@ def combat_action(action: str, actor: str = "", target: str = "",
 
         elif a == "ability" and _magia_de_item_no_nome(ability or ""):
             _magia_i, _item_i = _magia_de_item_no_nome(ability)
-            _conj_i = _magia_conjurada({"nome": _magia_i}, None)
-            _segunda = _segunda_magia_do_turno(eco, "acao", _conj_i)
+            from rpg import itens_em_uso as _iu_ca
+            _poder_i = _iu_ca.achar(_uso_do_item(_item_i), _magia_i)
+            _slot_i = (_poder_i or _entrada_da_magia(_uso_do_item(_item_i), _magia_i)).get("acao", "acao")
+            if _slot_i == "acao" and _poder_i and (_uso_do_item(_item_i) or {}).get("tipo") == "consumivel":
+                _slot_i = _escolhidas.slot_do_item(memory.campaign["characters"].get(memory.char_key(actor)),
+                                                   "acao", eco)
+            _conj_i = None if _poder_i else _magia_conjurada({"nome": _magia_i}, None)
+            _segunda = _segunda_magia_do_turno(eco, _slot_i, _conj_i) if _conj_i else ""
             if _segunda:
                 return {"ok": False, "message": f"Erro: {actor} {_segunda}. Nada foi gasto.",
                         "snapshot": combat_snapshot()}
-            err = _use_slot(eco, "acao")
+            err = _use_slot(eco, _slot_i) if _slot_i != "livre" else None
             if err:
                 return {"ok": False, "message": err, "snapshot": combat_snapshot()}
             msg = _conjurar_do_item(actor, _item_i, _magia_i, target, modo=(weapon or "").strip())
             if msg.lstrip().startswith(("Erro:", "Aviso:")):
-                _devolver_acao(eco)
+                if _slot_i == "acao":
+                    _devolver_acao(eco)
+                elif _slot_i == "bonus":
+                    eco["bonus_usada"] = False
                 return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
-            _anotar_magia_do_turno(eco, "acao", _conj_i)
+            if _conj_i:
+                _anotar_magia_do_turno(eco, _slot_i, _conj_i)
 
         elif a == "ability":
             if not ability:
@@ -21666,6 +22135,9 @@ def combat_action(action: str, actor: str = "", target: str = "",
             # Alvo validado ANTES de gastar a economia e a unidade: uma recusa
             # nunca custa o turno nem o item.
             chars = memory.campaign["characters"]
+            if ficha["efeito"] == "poder":
+                return {"ok": False, "message": f"Aviso: escolha o que fazer com {slot_inv['nome']}. Nada foi gasto.",
+                        "snapshot": combat_snapshot()}
             if ficha["efeito"] == "magia":
                 return {"ok": False,
                         "message": (f"Aviso: {slot_inv['nome']} conjura pelo botão Habilidade. "

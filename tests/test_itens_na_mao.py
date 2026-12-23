@@ -218,6 +218,9 @@ def test_o_aviso_nao_impede_o_ataque(mesa):
 
 def test_tirar_a_armadura_do_inventario_desequipa_e_corrige_a_ca(mesa):
     helena = memory.campaign["characters"]["helena"]
+    # Na luta ninguém troca de armadura: ela já vem vestida.
+    assert "minutos" in td.equip_item("Helena", "Cota de Malha", "armadura")
+    memory.campaign["combat_state"]["is_active"] = False
     td.equip_item("Helena", "Cota de Malha", "armadura")
     ca_vestida = helena["sheet"]["ca"]
     saida = td.remove_item("Helena", "Cota de Malha")
