@@ -2,8 +2,8 @@
 //  campo.js: o mapa do campo de batalha
 //
 //  O motor (rpg/campo.py) diz quais lugares existem, o que se liga a quê, o
-//  chão de cada um e os objetos. Aqui só se decide onde cada coisa fica na
-//  mesa e como ela é desenhada. Nenhuma regra mora neste arquivo.
+//  chão de cada um. Aqui só se decide onde cada coisa fica na mesa e como ela
+//  é desenhada. Nenhuma regra mora neste arquivo.
 //
 //    Campo.dispor(campo, W, H, emPe)  → retângulos, passagens e vagas
 //    Campo.cenario(campo, d)          → o SVG do cenário
@@ -102,56 +102,16 @@ window.Campo = (() => {
   };
   const PAREDE = { taverna: '#7b6243', casa: '#7b6243', navio: '#86603a', nave: '#5d6678', templo: '#9a94a6', masmorra: '#6f6b74', caverna: '#776d60' };
 
-  // ── Os objetos, todos em volta de 0,0 e com uns 90 de largura ─────────
-  const CHAMA = risco('M-14 14C-18 2 -8 0 -8 -12C2 -6 0 0 4 2C6 -2 5 -5 8 -8C16 2 18 14 12 18H-8Z', '#a83a16', 2, '#f0842e') + risco('M-4 16C-6 8 0 6 0 2C6 6 8 12 5 17Z', '', 0, '#ffd667');
-  const chama = (x, y, s) => em(x, y, s, `<g class="cen-chama">${CHAMA}</g>`);
-  const barril = (x = 0, y = 0, s = 1) => em(x, y, s, bola(2, 4, 17, SOMBRA) + bola(0, 0, 16, '#b98852', MARROM, 2.5) + bola(0, 0, 10, 'none', MARROM, 2) + risco('M-6 -14V14M6 -14V14', '#a06f3c', 1.5));
-  const caixa = (x = 0, y = 0, s = 1) => em(x, y, s, ret(-15, -12, 34, 32, SOMBRA, 3) + ret(-17, -17, 34, 34, '#cda268', 3, MARROM, 2.5) + risco('M-17 -17L17 17M17 -17L-17 17', '#a97b4a', 2));
+  // A árvore da beira da mata.
   const arvore = (x, y, s, cor = '#7fa86b') => em(x, y, s, bola(5, 9, 27, 'rgba(43,48,66,.13)') + roda(5, a => bola(18 * Math.cos(a), 18 * Math.sin(a), 16, cor)) + bola(0, 0, 19, cor) + bola(-6, -7, 10, 'rgba(255,255,255,.18)') + risco('M-14 6a5 5 0 0 1 9 3M8 -12a5 5 0 0 1 8 5M4 12a5 5 0 0 1 9 -2', 'rgba(43,70,43,.45)', 2));
-  const pedra = (x, y, s) => em(x, y, s, bola(2, 4, 13, SOMBRA) + bola(0, 0, 12, '#b8bdc8', N, 2) + bola(-3, -3, 5, '#d3d7de'));
-  const garrafa = (x, y, cor) => risco(`M${x} ${y}v-6h5v6l3 5v11h-11v-11z`, N, 1.5, cor);
-  const OBJ = {
-    lustre: (usado) => (usado ? em(0, 4, 1, bola(3, 6, 34, SOMBRA) + `<g transform="scale(1 .72) rotate(14)">${bola(0, 0, 32, 'none', '#7a6a45', 6)}${risco('M-30 0H30M0 -30V30', '#7a6a45', 4)}</g>` + roda(5, a => bola(38 * Math.cos(a), 26 * Math.sin(a), 3.5, '#b9ab86')))
-      : bola(3, 8, 36, 'rgba(43,48,66,.12)') + bola(0, 0, 32, 'none', '#8b6b16', 6) + risco('M-30 0H30M0 -30V30', '#8b6b16', 4) + bola(0, 0, 7, '#c9a64a', '#8b6b16', 2) + roda(6, a => bola(32 * Math.cos(a), 32 * Math.sin(a), 9, '#fff1c2') + `<g class="cen-vela">${bola(32 * Math.cos(a), 32 * Math.sin(a), 4.5, '#f0a22e')}</g>`)),
-    mesa: () => em(0, 0, .82, em(3, 6, 1, bola(0, 0, 30, SOMBRA)) + roda(4, a => bola(38 * Math.cos(a + .5), 38 * Math.sin(a + .5), 9, '#a97b4a', MARROM, 2)) + bola(0, 0, 28, '#c0915a', MARROM, 2.5) + bola(0, 0, 20, 'none', '#a97b4a', 2) + bola(-8, -5, 5, '#f7e7bd', MARROM, 1.5) + bola(9, 6, 4, '#f7e7bd', MARROM, 1.5)),
-    virada: () => risco('M-46 10H46', 'rgba(43,48,66,.16)', 14) + risco('M-44 0C-44 -26 44 -26 44 0Z', MARROM, 2.5, '#c0915a') + ret(-46, -3, 92, 11, '#a97b4a', 4, MARROM, 2.5) + risco('M-24 8V20M24 8V20', MARROM, 6),
-    balcao: () => ret(-47, -13, 100, 36, SOMBRA, 6) + ret(-50, -19, 100, 36, '#a97b4a', 6, MARROM, 2.5) + ret(-44, -13, 88, 13, '#c79a62', 4) + garrafa(8, -6, '#7fae86') + garrafa(24, -6, '#b9606f'),
-    garrafas: (usado) => (usado ? ret(-40, 6, 80, 12, 'rgba(60,40,30,.35)', 6) + chama(-24, 0, .9) + chama(20, 2, .8) + chama(-2, -10, 1.15)
-      : ret(-40, 4, 84, 22, SOMBRA, 5) + ret(-44, -2, 88, 22, '#a97b4a', 5, MARROM, 2.5) + ['#7fae86', '#b9606f', '#e0b64a', '#7fae86', '#8a78b0'].map((c, i) => garrafa(-36 + i * 16, -12, c)).join('')),
-    fogao: () => ret(-32, -18, 70, 48, SOMBRA, 5) + ret(-35, -24, 70, 48, '#8d929e', 5, N, 2.5) + chama(0, 0, .95),
-    braseiro: () => bola(3, 6, 22, SOMBRA) + bola(0, 0, 21, '#6a6f7d', N, 2.5) + bola(0, 0, 14, '#e2622a') + chama(-1, -4, .72),
-    fogueira: () => oval(2, 14, 30, 10, SOMBRA) + roda(8, a => bola(26 * Math.cos(a), 5 + 15 * Math.sin(a), 6, '#a6abb8', N, 1.6)) + risco('M-14 12L14 2M-14 2L14 12', '#7a5230', 6) + chama(0, -5, 1.05),
-    painel: () => ret(-30, -20, 66, 50, SOMBRA, 4) + ret(-33, -26, 66, 50, '#6b7690', 5, N, 2.5) + ret(-27, -20, 30, 16, '#8fd6c8', 2) + [0, 1, 2].map(i => bola(12 + i * 8, -13, 3, ['#e06a4c', '#e0b64a', '#7fae86'][i])).join('') + risco('M-6 2l-7 9h8l-5 9', '#ffe27a', 3.4),
-    espinhos: () => oval(2, 14, 40, 9, SOMBRA) + [-32, -16, 0, 16, 32].map((x, i) => risco(`M${x - 7} 14L${x + (i % 2 ? 3 : -3)} ${-16 - (i % 2) * 6}L${x + 7} 14Z`, N, 2, '#b8bdc8')).join(''),
-    barril: () => barril(-17, 2, 1) + barril(17, 4, .95) + barril(0, -12, .8),
-    caixa: () => caixa(-18, 4, 1.05) + caixa(19, 6, .9) + caixa(4, -14, .75),
-    coluna: () => bola(5, 9, 25, SOMBRA) + bola(0, 0, 25, '#c3c8d2', N, 2.5) + bola(0, 0, 18, '#e3e6ec', '#8a91a2', 2) + risco('M-9 -12a16 16 0 0 1 12 -4', '#fff', 3),
-    carroca: () => em(-6, 0, .72, ret(-50, -24, 108, 60, SOMBRA, 5) + [-40, 18].map(x => [-37, 28].map(y => ret(x, y, 24, 9, MARROM, 4)).join('')).join('') + ret(-54, -29, 108, 58, '#c0915a', 5, MARROM, 2.5) + risco('M-54 -10H54M-54 10H54', '#a06f3c', 2) + risco('M54 -8H82M54 8H82', MARROM, 5) + barril(-26, -2, .8) + caixa(12, 0, .85)),
-    tronco: () => oval(4, 12, 48, 12, SOMBRA) + ret(-46, -13, 90, 26, '#a9784a', 13, MARROM, 2.5) + risco('M-28 -5H10M-16 5H26', '#86592f', 2) + `<ellipse cx="42" cy="0" rx="8" ry="12.500" fill="#e0bd8a" stroke="${MARROM}" stroke-width="2.500"/>` + bola(42, 0, 3.5, 'none', '#a9784a', 1.6) + bola(-22, -13, 6, '#8fb074'),
-    arvore: () => arvore(0, 0, 1.05, '#6b9660'),
-    moita: () => oval(3, 14, 42, 9, SOMBRA) + [[-26, 4, 15], [0, -4, 19], [26, 4, 15]].map(([x, y, r]) => bola(x, y, r, '#86ad6e')).join('') + bola(-6, -10, 7, 'rgba(255,255,255,.2)') + bola(18, 2, 3, '#c05a5a') + bola(-20, 5, 3, '#c05a5a'),
-    mureta: () => ret(-45, 0, 96, 20, SOMBRA, 3) + ret(-48, -10, 96, 22, '#c3c8d2', 3, N, 2.5) + risco('M-48 1H48M-24 -10V1M8 -10V1M-8 1V12M26 1V12', '#8a91a2', 2),
-    altar: () => ret(-36, -10, 80, 36, SOMBRA, 4) + ret(-40, -17, 80, 34, '#d9dde4', 4, N, 2.5) + ret(-13, -17, 26, 34, '#a8456a') + bola(0, 0, 6, '#e6c25e', '#8b6b16', 1.6),
-    pedra: () => pedra(-18, 4, 1.35) + pedra(16, 6, 1.15) + pedra(2, -10, 1),
-    monte: (usado) => (usado ? roda(7, (a, k) => pedra(34 * Math.cos(a), 4 + 14 * Math.sin(a), .55 + (k % 3) * .12))
-      : risco('M-34 16C-36 2 -22 0 -20 -10C-10 -20 4 -20 10 -12C24 -12 34 2 32 16Z', '', 0, SOMBRA) + bola(-18, 6, 13, '#a6abb8', N, 2) + bola(17, 7, 14, '#b8bdc8', N, 2) + bola(0, -6, 14, '#c7cbd4', N, 2) + bola(0, 10, 11, '#9aa0ae', N, 2)),
-    estalactite: (usado) => (usado ? OBJ.monte(true) : oval(0, 0, 40, 22, 'rgba(43,48,66,.16)') + [[-22, 1], [0, 1.35], [22, .9]].map(([x, s]) => em(x, -14, s, risco('M-11 0H11L1 30Z', N, 2, '#a49a8b') + risco('M-4 3L0 20', '#c9bfae', 2))).join('')),
-    estatua: (usado) => em(0, 0, 1, ret(-19, 8, 42, 18, SOMBRA, 3) + ret(-22, 2, 44, 18, '#b8bdc8', 3, N, 2.5)
-      + `<g transform="${usado ? 'translate(26 6) rotate(82)' : ''}">${risco('M-11 4C-13 -14 -7 -20 0 -20S13 -14 11 4Z', N, 2.5, '#d3d7de')}${bola(0, -27, 8, '#d3d7de', N, 2.5)}</g>`),
-    sino: (usado) => em(0, 0, 1, bola(3, 8, 27, SOMBRA) + `<g transform="rotate(${usado ? 58 : 0})">${risco('M-24 16C-14 8 -16 -20 0 -22S14 8 24 16Z', '#8b6b16', 2.5, '#d9b44f')}${bola(0, 19, 5, '#8b6b16')}</g>`),
-    carga: (usado) => (usado ? '' : risco('M0 -38V-14M0 -20L-16 -8M0 -20L16 -8', MARROM, 2.5)) + oval(0, 22, 26, 7, 'rgba(43,48,66,.2)') + caixa(0, usado ? 8 : 2, 1.2),
-    beirada: () => risco('M-46 6C-30 -4 -18 10 -4 2S26 -4 46 6V20H-46Z', '', 0, 'rgba(43,48,66,.32)') + risco('M-46 5C-30 -5 -18 9 -4 1', MARROM, 4) + risco('M20 0C30 -3 38 2 46 5', MARROM, 4) + [-44, -28, 30, 44].map(x => risco(`M${x} 4V-16`, MARROM, 5)).join('') + risco('M-46 -13L-25 -17M27 -12L46 -14', '#a97b4a', 5),
-  };
-  const PEQUENO = { lustre: .9, estalactite: .85 };
 
   // ── Onde cada coisa fica ─────────────────────────────────────────────
   function dispor(campo, W, H, emPe) {
     const lugares = campo.lugares || [], colunas = Math.max(...lugares.map(l => l.col)) + 1;
     const vao = emPe ? 20 : Math.max(26, Math.min(44, W * .031)), entre = emPe ? 18 : 24, borda = campo.dentro ? (emPe ? 12 : 18) : (emPe ? 9 : 14);
-    const objetosDe = (z) => (campo.objetos || []).filter(o => o.zona === z);
     const ultimo = lugares.length - 1;
-    // Quem começa a luta com gente dentro, ou tem objeto, ganha um pouco mais de espaço.
-    const peso = (l, i) => 1 + objetosDe(l.nome).length * .16 + (i === 0 || i === ultimo ? .2 : 0);
+    // Quem começa a luta com gente dentro ganha um pouco mais de espaço.
+    const peso = (l, i) => 1 + (i === 0 || i === ultimo ? .2 : 0);
     const porColuna = Array.from({ length: colunas }, (_, c) => lugares.map((l, i) => ({ l, i })).filter(o => o.l.col === c).sort((a, b) => a.l.lin - b.l.lin));
     const pesoColuna = porColuna.map(g => Math.max(...g.map(o => peso(o.l, o.i))));
     const comp = (emPe ? H : W) - borda * 2 - vao * (colunas - 1), larg = (emPe ? W : H) - borda * 2;
@@ -189,32 +149,19 @@ window.Campo = (() => {
       return B.y > A.y ? { a, b, x1: xa, y1: A.y + A.h, x2: xb, y2: B.y } : { a, b, x1: xa, y1: A.y, x2: xb, y2: B.y + B.h };
     }).filter(Boolean);
 
-    // Objetos na beirada do lugar, e o resto dele para as fichas.
-    const esc = emPe ? .56 : Math.max(.62, Math.min(1, H / 430, W / 1180)), topo = emPe ? 22 : 32;
-    const objetos = {}, livre = {};
+    // O que sobra de cada lugar para as fichas, embaixo do nome dele.
+    const topo = emPe ? 22 : 32, livre = {};
     lugares.forEach(({ nome, selo_curto: selo }) => {
-      const r = caixas[nome], lista = objetosDe(nome), n = lista.length;
+      const r = caixas[nome];
       // Nome comprido no celular joga a etiqueta para a linha de baixo: a ficha desce junto.
       const desce = topo + (emPe && selo && nome.length * 8.6 + selo.length * 6.6 + 36 > r.w ? 18 : 0);
-      const area = { x: r.x + 4, y: r.y + desce, w: r.w - 8, h: r.h - desce - 4 };
-      if (n) {
-        const cabe = emPe ? 54 : 124 * esc, alto = emPe ? 46 : 84 * esc;
-        if (r.w - cabe >= (emPe ? 78 : 130) && (r.w > r.h * 1.25 || r.w > n * cabe * 2.2)) {
-          const cols = Math.max(1, Math.min(n, Math.ceil(n * alto / Math.max(alto, r.h - 12)))), linhas = Math.ceil(n / cols);
-          lista.forEach((o, i) => { objetos[o.id] = { x: r.x + r.w - cabe * (cols - Math.floor(i / linhas) - .5) - 4, y: r.y + (r.h) * ((i % linhas) + .5) / linhas, s: esc }; });
-          area.w -= cabe * cols;
-        } else {
-          lista.forEach((o, i) => { objetos[o.id] = { x: r.x + r.w * (i + .5) / n, y: r.y + r.h - alto * .56, s: Math.min(esc, r.w / n / 104) }; });
-          area.h = Math.max(24, area.h - alto);
-        }
-      }
-      livre[nome] = area;
+      livre[nome] = { x: r.x + 4, y: r.y + desce, w: r.w - 8, h: r.h - desce - 4 };
     });
-    return { W, H, emPe, caixas, passagens, objetos, livre, esc };
+    return { W, H, emPe, caixas, passagens, livre };
   }
 
   // As vagas das fichas de um lugar: o grupo de um lado, os inimigos do outro.
-  // Devolve o tamanho e o centro de cada uma; lugar cheio invade o dos objetos.
+  // Devolve o tamanho e o centro de cada uma; lugar cheio usa até a beirada.
   function vagas(d, lugar, lados, teto) {
     lados = lados.filter(l => l.length);
     const caber = (r) => {
@@ -325,22 +272,8 @@ window.Campo = (() => {
       }
     });
     s += `<g data-parte="pontos">${pontos}</g>`;
-    (campo.objetos || []).forEach(o => {
-      const v = d.objetos[o.id];
-      if (!v) return;
-      const corpo = (OBJ[o.desenho] || OBJ.caixa)(o.usado);
-      s += `<g transform="translate(${f1(v.x)} ${f1(v.y - (emPe ? 0 : 9 * v.s))}) scale(${f1(v.s * (PEQUENO[o.desenho] || 1) * 100) / 100})"><g class="cen-parte" data-parte="objeto" data-obj="${o.id}">${corpo}</g></g>`;
-    });
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg>`;
   }
 
-  const ICONES = {
-    protege: 'M12 3l7.5 2.5V11c0 5-3.2 8.3-7.500 10-4.300-1.700-7.500-5-7.500-10V5.500z',
-    derruba: 'M12 3v12M7 10l5 5 5-5M4 20h16',
-    fogo: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .5 2 1.500 2.500 2 2.500C12 9 11 6 12 3z',
-    queda: 'M4 5h9v14M13 9l5 5M18 9v5h-5',
-  };
-  const icone = (tipo, t = 18) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONES[tipo === 'perigo' || tipo === 'incendeia' ? 'fogo' : tipo] || ICONES.protege}"/></svg>`;
-
-  return { dispor, vagas, cenario, icone };
+  return { dispor, vagas, cenario };
 })();

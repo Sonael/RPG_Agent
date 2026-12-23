@@ -1,6 +1,6 @@
 """
 campo.py
-O campo de batalha: lugares ligados por caminhos, com propriedades e objetos.
+O campo de batalha: lugares ligados por caminhos, com propriedades.
 
 POR QUE EXISTE
 ──────────────
@@ -9,8 +9,6 @@ próxima", e o cenário que o Mestre descrevia não servia para nada. Aqui ficam
 
   • as LIGAÇÕES: quais lugares se tocam. A distância é o menor caminho;
   • o TIPO do lugar: alto, difícil, estreito, escondido, cada um com uma regra;
-  • os OBJETOS que se usam: o que protege, o que se derruba, o que queima, a
-    beirada de onde alguém cai;
   • os CAMPOS PRONTOS, para quando o Mestre abre a luta sem descrever o lugar;
   • a DISPOSIÇÃO: em que coluna e linha do mapa cada lugar fica.
 
@@ -21,7 +19,6 @@ fila de sempre, em que os vizinhos são os da lista.
 from __future__ import annotations
 
 import itertools
-import random
 import re
 from functools import lru_cache
 
@@ -264,330 +261,14 @@ def do_alto(atacante: str, alvo: str) -> str:
     return de if de and em and tipo_de(de) == "alto" and tipo_de(em) != "alto" else ""
 
 
-# ═══ Os objetos ══════════════════════════════════════════════════════════════
-#
-#   protege    gasta o movimento: meia cobertura (ou três quartos)
-#   derruba    gasta a Ação, uma vez: cai em todos os outros do lugar
-#   perigo     gasta a Ação: empurra alguém contra ele (disputa de força)
-#   incendeia  gasta a Ação, uma vez: o lugar pega fogo até o fim da luta
-#   queda      gasta a Ação: disputa na beirada, e quem perde cai
-
-_OBJ = [
-    # (padrão, nome quando é o sistema que põe, tipo, desenho, verbo, o resto)
-    (r"parapeito (quebrad|part|solt|rachad)|amurada|beirada|\bborda\b|precipicio|abismo|janela|vidraca|grade solta|"
-     r"guarda corpo|\bpoco\b|alcapao|buraco", "Beirada", "queda", "beirada", "Empurrar", {}),
-    (r"lustre|candelabro", "Lustre", "derruba", "lustre", "Cortar a corda", {"dado": "2d6", "cd": 12}),
-    (r"\bsino\b", "Sino", "derruba", "sino", "Soltar o sino", {"dado": "2d8", "cd": 13}),
-    (r"estalactite", "Estalactites", "derruba", "estalactite", "Derrubar", {"dado": "2d8", "cd": 13}),
-    (r"(pedra|rocha|telha|lenha|tora|tronco|barri|viga)s? (solt|empilhad|equilibrad|no alto)|pilha de|deslizamento|"
-     r"desmoron", "Pedras soltas", "derruba", "monte", "Derrubar", {"dado": "2d8", "cd": 13}),
-    (r"estatua|gargula|\bidolo", "Estátua", "derruba", "estatua", "Tombar", {"dado": "2d6", "cd": 12}),
-    (r"andaime|carga suspensa|guindaste|\bverga\b|vela solta|\brede\b|galho", "Carga suspensa", "derruba", "carga",
-     "Soltar", {"dado": "2d6", "cd": 12}),
-    (r"garrafa|bebida|oleo|lampia|lamparina|feno|\bpalha\b|combustivel|tanque|polvora|querosene|cortina|tapecaria",
-     "Garrafas", "incendeia", "garrafas", "Atear fogo", {"dado": "1d6", "cd": 12}),
-    (r"braseiro", "Braseiro", "perigo", "braseiro", "Empurrar", {"dado": "1d6", "dano": "fire"}),
-    (r"fogao|\bforno|lareira|\bforja\b|fornalha|caldeir", "Fogão", "perigo", "fogao", "Empurrar",
-     {"dado": "1d8", "dano": "fire"}),
-    (r"fogueira|chamas|\btochas?\b", "Fogueira", "perigo", "fogueira", "Empurrar", {"dado": "1d6", "dano": "fire"}),
-    (r"painel|eletric|\bcabos?\b|\bfios\b|gerador|\breator", "Painel elétrico", "perigo", "painel", "Empurrar",
-     {"dado": "1d8", "dano": "lightning"}),
-    (r"espinho|estaca|\blancas\b|cacto|arame", "Espinhos", "perigo", "espinhos", "Empurrar",
-     {"dado": "1d6", "dano": "piercing"}),
-    (r"\bacido\b|alquimi|frascos", "Frascos de ácido", "perigo", "garrafas", "Empurrar", {"dado": "1d8", "dano": "acid"}),
-    (r"mesa virada", "Mesa virada", "protege", "virada", "Abrigar-se", {"nivel": "meia"}),
-    (r"\bmesas?\b", "Mesa", "protege", "mesa", "Virar a mesa", {"nivel": "meia"}),
-    (r"balcao", "Balcão", "protege", "balcao", "Abrigar-se", {"nivel": "tres_quartos"}),
-    (r"coluna|pilar|pilastra", "Coluna", "protege", "coluna", "Abrigar-se", {"nivel": "tres_quartos"}),
-    (r"carroca|carruagem|\bcarro\b|veiculo|vagao|\bbarco\b|\bbote\b|\bnave\b", "Carroça", "protege", "carroca",
-     "Abrigar-se", {"nivel": "tres_quartos"}),
-    (r"barri[ls]", "Barris", "protege", "barril", "Abrigar-se", {"nivel": "meia"}),
-    (r"caix|bau\b|fardo|\bsacos?\b|engradado|conteiner|container", "Caixas", "protege", "caixa", "Abrigar-se",
-     {"nivel": "meia"}),
-    (r"tronco|\btoras?\b", "Tronco caído", "protege", "tronco", "Abrigar-se", {"nivel": "meia"}),
-    (r"arvore|carvalho|pinheiro", "Árvore", "protege", "arvore", "Abrigar-se", {"nivel": "meia"}),
-    (r"moita|arbusto|\bcerca\b", "Moita", "protege", "moita", "Abrigar-se", {"nivel": "meia"}),
-    (r"parapeito|mureta|\bmuro\b|ameia|barricada|parede baixa|trincheira", "Mureta", "protege", "mureta", "Abrigar-se",
-     {"nivel": "meia"}),
-    (r"\baltar\b|sarcofago|tumulo|lapide|\bfonte\b|estante|armario|banco|console|maquina|escrivaninha|\bcama\b|sofa",
-     "Altar", "protege", "altar", "Abrigar-se", {"nivel": "meia"}),
-    (r"pedra|rocha|rochedo", "Rochas", "protege", "pedra", "Abrigar-se", {"nivel": "meia"}),
-]
-MAX_OBJETOS = 6
 # O que é desta luta e sai com ela (roll_initiative e um campo novo apagam).
-CHAVES = ("ligas", "tipos", "objetos", "cena", "campo_completo", "veio_de")
-_CUSTO = {"protege": "movimento", "derruba": "acao", "perigo": "acao", "incendeia": "acao", "queda": "acao"}
-_FOGO = "fire"
-_TIPO_PT = {"fire": "fogo", "lightning": "elétrico", "piercing": "perfurante", "acid": "ácido"}
-
-
-def _ficha_do_objeto(nome: str, zona: str, alvo: str = "") -> dict | None:
-    """O objeto que o motor sabe usar, a partir do nome; None quando não sabe."""
-    t = _n(nome)
-    linha = next((l for l in _OBJ if re.search(l[0], t)), None)
-    if not linha:
-        return None
-    _, _, tipo, desenho, verbo, resto = linha
-    o = {"nome": nome.strip()[:1].upper() + nome.strip()[1:40], "tipo": tipo, "zona": zona, "alvo": alvo,
-         "desenho": desenho, "verbo": verbo, "usado": False, **resto}
-    if tipo == "queda" and not alvo:
-        o["dado"] = "2d6"
-    elif tipo == "queda":
-        o["dado"] = "1d6"
-    return o
-
-
-def objetos() -> list[dict]:
-    zonas = _td()._zonas()
-    return [o for o in _cs().get("objetos") or [] if isinstance(o, dict) and o.get("zona") in zonas]
-
-
-def _por_id(ident: str) -> dict | None:
-    return next((o for o in objetos() if o.get("id") == ident or _n(o.get("nome")) == _n(ident)), None)
-
-
-def _numerar(lista: list[dict]) -> list[dict]:
-    vistos: dict[str, int] = {}
-    for o in lista:
-        base = _n(o["nome"]).replace(" ", "-") or "objeto"
-        vistos[base] = vistos.get(base, 0) + 1
-        o["id"] = base if vistos[base] == 1 else f"{base}-{vistos[base]}"
-    return lista
+CHAVES = ("ligas", "tipos", "cena", "campo_completo", "veio_de")
 
 
 def _de_pe(ch: dict | None) -> bool:
     td = _td()
     return bool(ch and (ch.get("status", "vivo") or "").lower() not in td.OUT_OF_COMBAT_STATUSES
                 and int((ch.get("sheet") or {}).get("vida_atual", 0) or 0) > 0)
-
-
-def _gente_em(zona: str, menos: str = "") -> list[dict]:
-    td, saida = _td(), []
-    for n in _cs().get("initiative_order") or []:
-        ch = memory.campaign["characters"].get(memory.char_key(n))
-        if ch and _de_pe(ch) and td._zona_de(ch["name"]) == zona and memory.char_key(n) != memory.char_key(menos):
-            saida.append(ch)
-    return saida
-
-
-def _onde_cai(o: dict) -> list[str]:
-    """Os lugares em que o objeto derrubado pode cair."""
-    if o.get("alvo"):
-        return [o["alvo"]]
-    if tipo_de(o["zona"]) == "alto":
-        return [z for z in vizinhas(o["zona"]) if tipo_de(z) != "alto"] or [o["zona"]]
-    return [o["zona"]]
-
-
-def de_onde_se_usa(o: dict) -> list[str]:
-    """
-    Os lugares de onde dá para usar o objeto. O lustre também se derruba do alto
-    ao lado; as garrafas pegam fogo com uma tocha atirada do lugar vizinho.
-    """
-    aqui = o["zona"]
-    if o["tipo"] == "derruba" and tipo_de(aqui) != "alto":
-        return [aqui] + [z for z in vizinhas(aqui) if tipo_de(z) == "alto"]
-    if o["tipo"] == "incendeia":
-        return [aqui] + vizinhas(aqui)
-    return [aqui]
-
-
-def _lista(nomes: list[str], juntar: str = " ou ") -> str:
-    return nomes[0] if len(nomes) == 1 else ", ".join(nomes[:-1]) + juntar + nomes[-1] if nomes else ""
-
-
-def regra_do_objeto(o: dict) -> str:
-    td = _td()
-    if o["tipo"] == "protege":
-        return f"+{td._COBERTURA[o['nivel']]} na CA contra tiros"
-    if o["tipo"] == "derruba":
-        onde = _onde_cai(o)
-        quem = "todos" if onde == [o["zona"]] else f"quem está em {_lista(onde)}"
-        return f"{o['dado']} em {quem}, DES {o['cd']} evita"
-    if o["tipo"] == "perigo":
-        return f"{o['dado']} de {_TIPO_PT.get(o.get('dano'), 'dano')} em quem for empurrado"
-    if o["tipo"] == "incendeia":
-        return f"{o['dado']} de fogo em todos lá, até o fim da luta"
-    return f"Força contra força: quem perde cai{' (' + o['alvo'] + ')' if o.get('alvo') else ''}, {o['dado']}"
-
-
-def uso(ch: dict | None, o: dict) -> dict:
-    """
-    O que `ch` pode fazer com o objeto agora, sem olhar o que já gastou no turno:
-    {pode, motivo, alvos, lugares, aliados}. `alvos` são os nomes a escolher
-    (perigo, queda); `lugares`, onde pode cair (derruba); `aliados`, quem do lado
-    dele seria atingido.
-    """
-    td = _td()
-    r = {"pode": False, "motivo": "", "alvos": [], "lugares": [], "aliados": []}
-    if not ch:
-        return r
-    nome, aqui = ch.get("name", ""), td._zona_de(ch.get("name", ""))
-    if o.get("usado"):
-        r["motivo"] = "Em chamas" if o["tipo"] == "incendeia" else "Já caiu"
-        return r
-    onde = de_onde_se_usa(o)
-    if aqui not in onde:
-        r["motivo"] = f"Só de {_lista(onde)}"
-        return r
-    if o["tipo"] == "protege":
-        if td._COBERTURA.get(td._cobertura_de(ch), 0) >= td._COBERTURA[o["nivel"]] or td._cobertura_de(ch) == "total":
-            r["motivo"] = "Já está abrigado"
-            return r
-    elif o["tipo"] == "derruba":
-        r["lugares"] = [z for z in _onde_cai(o) if _gente_em(z, nome)]
-        if not r["lugares"]:
-            r["motivo"] = f"Ninguém em {_lista(_onde_cai(o))}"
-            return r
-    elif o["tipo"] == "incendeia":
-        if not _gente_em(o["zona"], nome):
-            r["motivo"] = f"Ninguém em {o['zona']}"
-            return r
-        r["lugares"] = [o["zona"]]
-    else:
-        r["alvos"] = td._inimigos_na_zona(nome, aqui)
-        if not r["alvos"]:
-            r["motivo"] = "Nenhum inimigo aqui"
-            return r
-    meu = memory.luta_com_o_grupo(ch)
-    r["aliados"] = sorted({c["name"] for z in r["lugares"] for c in _gente_em(z, nome)
-                           if memory.luta_com_o_grupo(c) == meu})
-    r["pode"] = True
-    return r
-
-
-def _dano(ch: dict, dado: str, tipo: str, fonte: str) -> str:
-    """Tira os PV e diz o que houve; quem chega a 0 cai pela regra de sempre."""
-    td = _td()
-    n, faces, bonus = td._parse_dice(dado)
-    total = sum(random.randint(1, faces) for _ in range(n)) + bonus
-    res = td._apply_damage(ch, total, tipo, source_name=fonte, arma_magica=True)
-    texto = f"{res['dano']} de dano"
-    if res["notas"]:
-        texto += f" [{'; '.join(res['notas'])}]"
-    texto += f" • HP {res['hp_antes']}→{res['hp_depois']}"
-    if res["hp_depois"] == 0 and res["hp_antes"] > 0:
-        texto += td._mark_at_zero_hp(ch, fonte)
-    return texto
-
-
-def _caido(ch: dict) -> str:
-    td = _td()
-    if not _de_pe(ch) or td._imune_a_condicao(ch, "Caído"):
-        return ""
-    conds = ch["sheet"].setdefault("condicoes", [])
-    if not any(_n(c.get("nome", "") if isinstance(c, dict) else c) == "caido" for c in conds):
-        conds.append({"nome": "Caído", "duracao": None})
-    return ", e fica Caído"
-
-
-def usar(ator: str, ident: str, alvo: str = "") -> str:
-    """
-    Usa o objeto `ident`. `alvo` é quem se empurra (perigo, queda) ou o lugar em
-    que ele cai (derruba com mais de um). "Erro:" quando não dá, sem gastar nada.
-    """
-    td = _td()
-    ch = memory.campaign["characters"].get(memory.char_key(ator))
-    o = _por_id(ident)
-    if not ch or not o:
-        return "Erro: esse objeto não está no campo."
-    nome = ch.get("name", ator)
-    r = uso(ch, o)
-    if not r["pode"]:
-        return f"Erro: {o['nome']}: {r['motivo'] or 'não dá para usar agora'}. Nada foi gasto."
-
-    if o["tipo"] == "protege":
-        _cs().setdefault("cobertura", {})[memory.char_key(nome)] = o["nivel"]
-        if o["verbo"].startswith("Virar"):
-            o.update(verbo="Abrigar-se", desenho="virada", nome="Mesa virada")
-            abre = f"{nome} vira a mesa e se abriga atrás dela"
-        else:
-            abre = f"{nome} se abriga ({o['nome']})"
-        msg = f"{abre}: +{td._COBERTURA[o['nivel']]} na CA contra quem ataca de longe, até sair daqui."
-        td._log_combat_event("cover", nome, "", msg=msg)
-        return msg
-
-    if o["tipo"] in ("derruba", "incendeia"):
-        lugar = td._zona_canonica(alvo) if alvo else ""
-        lugar = lugar if lugar in r["lugares"] else r["lugares"][0]
-        fogo = o["tipo"] == "incendeia"
-        tipo = _FOGO if fogo else "bludgeoning"
-        abre = (f"{nome} ateia fogo: {o['nome']}. {lugar} está em chamas até o fim da luta" if fogo
-                else f"{nome} derruba: {o['nome']}. Cai em {lugar}")
-        td._log_combat_event("objeto", nome, "", msg=abre, objeto=o["nome"], zona=lugar)
-        o["usado"] = True
-        linhas, pegos = [], _gente_em(lugar, "" if fogo else nome)
-        for c in pegos:
-            passou, linha = td._rolar_salvaguarda(c, "destreza", int(o["cd"]))
-            texto = f"{o['nome']} em {c['name']}: {linha} — " + ("escapa" if passou else _dano(c, o["dado"], tipo, nome))
-            td._log_combat_event("area_dano", nome, c["name"], msg=texto, objeto=o["nome"],
-                                 hp=c["sheet"].get("vida_atual"))
-            linhas.append(texto)
-        if fogo:
-            _cs().setdefault("efeitos_de_zona", []).append({
-                "tipo": "dano", "nome": "Fogo", "de": "", "zona": lugar, "dado": o["dado"], "tipo_dano": _FOGO,
-                "save": "destreza", "cd": int(o["cd"]), "ate_rodada": 9999, "objeto": o["id"],
-                "ja_pegou": [memory.char_key(c["name"]) for c in pegos]})
-        return abre + ".\n   " + "\n   ".join(linhas)
-
-    # Empurrar alguém contra o objeto, ou da beirada.
-    quem = next((n for n in r["alvos"] if memory.char_key(n) == memory.char_key(alvo)), "")
-    if not quem:
-        if len(r["alvos"]) > 1 or alvo:
-            return f"Erro: escolha quem empurrar: {', '.join(r['alvos'])}. Nada foi gasto."
-        quem = r["alvos"][0]
-    b = memory.campaign["characters"][memory.char_key(quem)]
-    from rpg import manobras
-    venceu, linha = manobras._disputa(ch, b)
-    if o["tipo"] == "perigo":
-        if not venceu:
-            msg = f"{nome} tenta empurrar {b['name']} ({o['nome']}): {linha} — não sai do lugar."
-        else:
-            msg = (f"{nome} empurra {b['name']} ({o['nome']}): {linha} — "
-                   + _dano(b, o["dado"], o.get("dano") or "bludgeoning", nome))
-        td._log_combat_event("area_dano" if venceu else "objeto", nome, b["name"], msg=msg,
-                             hp=b["sheet"].get("vida_atual"), objeto=o["nome"])
-        return msg
-    # Na beirada os dois se arriscam: quem perde a disputa cai.
-    cai = b if venceu else ch
-    destino = o.get("alvo") or ""
-    msg = f"{nome} e {b['name']} disputam ({o['nome']}): {linha} — {cai['name']} cai"
-    if destino:
-        msg += f" em {destino}"
-        td._por_zona(cai["name"], destino)
-    msg += ": " + _dano(cai, o["dado"], "bludgeoning", (nome if cai is b else b["name"]))
-    if tipo_de(destino) != "dificil":
-        msg += _caido(cai)                 # na água não se cai de bruços
-    td._log_combat_event("area_dano", nome if cai is b else b["name"], cai["name"], msg=msg,
-                         hp=cai["sheet"].get("vida_atual"), objeto=o["nome"])
-    if destino:
-        soltos = manobras.soltar_quem_agarrou(cai["name"])
-        if soltos:
-            msg += "\n   " + "; ".join(soltos)
-        if _de_pe(cai):
-            from rpg import sustentadas
-            msg += "".join(f"\n   {l}" for l in sustentadas.ao_mudar_de_zona(cai))
-    return msg
-
-
-def jogada_do_inimigo(npc: dict) -> tuple[str, str] | None:
-    """
-    (objeto, lugar) que vale a Ação do inimigo: derrubar algo em dois ou mais do
-    grupo sem acertar os seus. Bicho não corta corda.
-    """
-    from rpg import tracos
-    if tracos.tipo_de_criatura(npc) in ("fera", "besta", "limo", "planta", "enxame"):
-        return None
-    meu = memory.luta_com_o_grupo(npc)
-    for o in objetos():
-        if o["tipo"] not in ("derruba", "incendeia"):
-            continue
-        r = uso(npc, o)
-        for z in r["lugares"] if r["pode"] else []:
-            pegos = _gente_em(z, "" if o["tipo"] == "incendeia" else npc.get("name", ""))
-            if len(pegos) >= 2 and all(memory.luta_com_o_grupo(c) != meu for c in pegos):
-                return o["id"], z
-    return None
 
 
 # ═══ Ler o que o Mestre escreveu ═════════════════════════════════════════════
@@ -663,23 +344,6 @@ def ler_tipos(texto: str, zonas: list[str]) -> dict[str, str]:
     return saida
 
 
-def ler_objetos(texto: str, zonas: list[str]) -> tuple[list[dict], list[str]]:
-    """"Salão: lustre, mesa virada; Ponte: parapeito quebrado > Rio"."""
-    lista, avisos = [], []
-    for z, coisas in _por_lugar(texto, zonas):
-        for coisa in coisas.split(","):
-            nome, _, para = coisa.partition(">")
-            if not nome.strip():
-                continue
-            alvo = (_achar_zonas(para, zonas)[0] or [""])[0]
-            o = _ficha_do_objeto(nome.strip(), z, alvo if alvo != z else "")
-            if not o:
-                avisos.append(f"o motor não sabe usar: {nome.strip()} (só cenário)")
-            elif len(lista) < MAX_OBJETOS:
-                lista.append(o)
-    return _numerar(lista), avisos
-
-
 def ler_posicoes(texto: str, zonas: list[str], gente: list[str]) -> dict[str, str]:
     """"Goblin: Mata; Torre: Arqueiro 1, Arqueiro 2" em {nome: lugar}."""
     saida = {}
@@ -699,7 +363,7 @@ def ler_posicoes(texto: str, zonas: list[str], gente: list[str]) -> dict[str, st
     return saida
 
 
-def aplicar(cs: dict, links: str = "", features: str = "", objects: str = "") -> list[str]:
+def aplicar(cs: dict, links: str = "", features: str = "") -> list[str]:
     """Grava no combate o que o Mestre disse do campo. Devolve os avisos."""
     zonas, avisos = cs.get("zonas") or [], []
     if (links or "").strip():
@@ -709,21 +373,7 @@ def aplicar(cs: dict, links: str = "", features: str = "", objects: str = "") ->
             cs["ligas"] = [list(p) for p in pares]
     if (features or "").strip():
         cs["tipos"] = ler_tipos(features, zonas)
-    if (objects or "").strip():
-        cs["objetos"], a = ler_objetos(objects, zonas)
-        avisos += a
-        _dizer_a_cobertura(cs)
     return avisos
-
-
-def _dizer_a_cobertura(cs: dict) -> None:
-    """Buscar cobertura (a manobra) usa o melhor abrigo do lugar."""
-    td = _td()
-    for o in cs.get("objetos") or []:
-        if o["tipo"] == "protege":
-            atual = (cs.get("cobertura_zona") or {}).get(o["zona"], "")
-            if atual != "total" and td._COBERTURA[o["nivel"]] > td._COBERTURA.get(atual, 0):
-                cs.setdefault("cobertura_zona", {})[o["zona"]] = o["nivel"]
 
 
 def esconder_quem_comeca(cs: dict) -> list[str]:
@@ -742,106 +392,85 @@ def esconder_quem_comeca(cs: dict) -> list[str]:
 
 # ═══ O que o Mestre deixou de dizer ══════════════════════════════════════════
 
-# Cena → (o que o lugar diz, os lugares, descrições, ligações, tipos, objetos, onde ficam os atiradores).
+# Cena → (o que o lugar diz, os lugares, descrições, ligações, tipos, onde ficam os atiradores).
 # O primeiro lugar é por onde o grupo chega; o último, de onde vêm os inimigos, a dois passos.
 PRONTOS = {
     "taverna": (r"tavern|estalag|hosped|pousada|saloon|\bbar\b|cantina|restaurante|cervej|albergue",
         "Entrada, Salão, Mezanino, Cozinha, Balcão",
-        "a porta da rua; o meio da briga; de cima se vê o salão inteiro; apertada, com o fogão aceso; entre garrafas",
-        "Entrada-Salão, Salão-Mezanino, Salão-Balcão, Balcão-Cozinha, Mezanino-Cozinha", "Mezanino: alto",
-        "Salão: lustre, mesa; Mezanino: parapeito; Balcão: garrafas; Cozinha: fogão", "Mezanino"),
+        "a porta da rua; o meio da briga; de cima se vê o salão inteiro; apertada e quente; de onde o dono vê tudo",
+        "Entrada-Salão, Salão-Mezanino, Salão-Balcão, Balcão-Cozinha, Mezanino-Cozinha", "Mezanino: alto", "Mezanino"),
     "ponte": (r"\bpontes?\b|\brios?\b|travessia|\bvau\b|margem",
         "Estrada, Mata, Ponte, Rio, Rochedo, Outra margem",
         "terra batida; árvores fechadas; pedra velha sobre a água; a correnteza segura quem entra; "
         "de cima se vê a ponte; onde o caminho continua",
         "Estrada-Mata, Estrada-Ponte, Estrada-Rio, Ponte-Outra margem, Rio-Outra margem, Outra margem-Rochedo",
-        "Mata: escondido; Ponte: estreito; Rio: difícil; Rochedo: alto",
-        "Estrada: carroça; Ponte: parapeito quebrado > Rio; Rochedo: pedras soltas > Outra margem; "
-        "Outra margem: fogueira", "Rochedo"),
+        "Mata: escondido; Ponte: estreito; Rio: difícil; Rochedo: alto", "Rochedo"),
     "navio": (r"navio|barco|convés|conves|galeao|\bnau\b|veleiro|embarcac",
         "Proa, Convés, Porão, Castelo de popa, Popa",
-        "a ponta do navio; cordas e velas; escuro, cheio de carga; o leme e a vista de tudo; os fundos do navio",
+        "a ponta do navio; aberto ao vento; escuro e abafado; o leme e a vista de tudo; os fundos do navio",
         "Proa-Convés, Convés-Porão, Convés-Castelo de popa, Convés-Popa, Porão-Popa, Castelo de popa-Popa",
-        "Castelo de popa: alto", "Proa: amurada quebrada; Convés: verga solta; Porão: lampião a óleo; Popa: barris, caixas",
-        "Castelo de popa"),
+        "Castelo de popa: alto", "Castelo de popa"),
     "caverna": (r"caverna|gruta|\bminas?\b|covil|subterr|\bfurna|esgoto|\btoca\b",
         "Boca da caverna, Galeria, Fenda, Saliência, Lago, Fundo",
         "a luz acaba aqui; o teto cheio de pontas; um de cada vez; pedra a dois metros do chão; "
         "água gelada e escura; onde o ar para",
         "Boca da caverna-Galeria, Boca da caverna-Fenda, Fenda-Fundo, Galeria-Fundo, Galeria-Saliência, Galeria-Lago, "
-        "Lago-Fundo", "Fenda: estreito; Saliência: alto; Lago: difícil",
-        "Galeria: estalactites, rochas; Saliência: beirada > Lago; Fundo: fogueira", "Saliência"),
+        "Lago-Fundo", "Fenda: estreito; Saliência: alto; Lago: difícil", "Saliência"),
     "masmorra": (r"masmorra|cripta|ruina|tumba|catacumb|cemiterio|calabouco|prisao|\bcela|labirinto|mausoleu|necropole",
         "Entrada, Câmara, Corredor, Passarela, Cripta",
-        "degraus gastos; colunas e pó; parede dos dois lados; tábuas velhas lá no alto; onde ninguém devia entrar",
+        "degraus gastos; teto alto e pó; parede dos dois lados; tábuas velhas lá no alto; onde ninguém devia entrar",
         "Entrada-Câmara, Entrada-Corredor, Corredor-Cripta, Câmara-Cripta, Câmara-Passarela, Passarela-Cripta",
-        "Corredor: estreito; Passarela: alto",
-        "Câmara: coluna, lustre de ferro; Passarela: grade solta > Câmara; Cripta: estátua, braseiro", "Passarela"),
+        "Corredor: estreito; Passarela: alto", "Passarela"),
     "templo": (r"templo|capela|igreja|santuario|catedral|mosteiro|convento|\baltar\b",
         "Portal, Nave, Capela, Galeria, Altar",
-        "a porta pesada; fileiras de bancos; velas acesas; os vitrais de perto; onde se reza",
-        "Portal-Nave, Portal-Capela, Capela-Altar, Nave-Altar, Nave-Galeria, Galeria-Altar", "Galeria: alto",
-        "Nave: bancos, sino; Capela: cortinas; Galeria: parapeito; Altar: altar, braseiro", "Galeria"),
+        "a porta pesada; onde os fiéis se juntam; silêncio e incenso; os vitrais de perto; onde se reza",
+        "Portal-Nave, Portal-Capela, Capela-Altar, Nave-Altar, Nave-Galeria, Galeria-Altar", "Galeria: alto", "Galeria"),
     "castelo": (r"castelo|palacio|fortale|muralha|portao|quartel|\bforte\b|cidadela|\btorre\b",
         "Portão, Pátio, Estábulo, Muralha, Salão",
-        "ferro e madeira; pedra aberta ao céu; feno e cavalos; ameias e vento; o coração do lugar",
-        "Portão-Pátio, Portão-Estábulo, Estábulo-Salão, Pátio-Salão, Pátio-Muralha, Muralha-Salão", "Muralha: alto",
-        "Pátio: carroça; Estábulo: feno; Muralha: pedras soltas > Pátio; Salão: mesa, lareira", "Muralha"),
+        "ferro e madeira; pedra aberta ao céu; cheiro de cavalo; ameias e vento; o coração do lugar",
+        "Portão-Pátio, Portão-Estábulo, Estábulo-Salão, Pátio-Salão, Pátio-Muralha, Muralha-Salão", "Muralha: alto", "Muralha"),
     "nave": (r"\bnaves?\b|estacao|orbita|hangar|colonia|cargueiro|modulo|laborator|\bbase\b|espacial|complexo",
         "Eclusa, Hangar, Duto, Passarela, Controle",
-        "a porta de pressão; carga por todo lado; um de cada vez; grade de metal lá no alto; telas e alavancas",
+        "a porta de pressão; amplo e vazio; um de cada vez; grade de metal lá no alto; telas e alavancas",
         "Eclusa-Hangar, Eclusa-Duto, Duto-Controle, Hangar-Controle, Hangar-Passarela, Passarela-Controle",
-        "Duto: estreito; Passarela: alto",
-        "Hangar: caixas, guindaste; Passarela: grade solta > Hangar; Controle: painel elétrico, console", "Passarela"),
-    "casa": (r"\bcasas?\b|mansao|casarao|solar|apartament|escola|hospital|bibliotec|escritorio|orfanato|sotao|quarto",
+        "Duto: estreito; Passarela: alto", "Passarela"),
+    "casa": (r"\bcasas?\b|\bcabana\b|choupana|\bchale\b|casebre|celeiro|moinho|mansao|casarao|solar|apartament|escola|hospital|bibliotec|escritorio|orfanato|sotao|quarto",
         "Vestíbulo, Sala, Corredor, Andar de cima, Cozinha",
-        "casacos e um espelho; poltronas e cortinas; quadros dos dois lados; a escada range; o fogão ainda quente",
+        "o piso range; o coração da casa; parede dos dois lados; a escada estala; ainda cheira a comida",
         "Vestíbulo-Sala, Vestíbulo-Corredor, Corredor-Cozinha, Sala-Cozinha, Sala-Andar de cima, Andar de cima-Cozinha",
-        "Corredor: estreito; Andar de cima: alto",
-        "Sala: sofá, lustre; Andar de cima: parapeito; Cozinha: fogão, mesa", "Andar de cima"),
+        "Corredor: estreito; Andar de cima: alto", "Andar de cima"),
     "rua": (r"\bvilas?\b|vilarejo|cidade|aldeia|povoado|\bpraca|bairro|\brua\b|beco|avenida|mercad|feira|porto|\bcais\b|"
             r"\bdocas?\b|rancho|fazenda|loja|forja",
         "Rua, Praça, Beco, Telhado, Mercado",
-        "o caminho de quem chega; aberta para todos os lados; sombra e lixo; telhas que escorregam; barracas e gente correndo",
-        "Rua-Praça, Rua-Beco, Beco-Mercado, Praça-Mercado, Praça-Telhado, Telhado-Mercado", "Beco: estreito; Telhado: alto",
-        "Praça: fonte; Beco: caixas; Telhado: telhas soltas > Praça; Mercado: carroça, braseiro", "Telhado"),
+        "o caminho de quem chega; aberta para todos os lados; sombra e lixo; telhas que escorregam; gente correndo",
+        "Rua-Praça, Rua-Beco, Beco-Mercado, Praça-Mercado, Praça-Telhado, Telhado-Mercado", "Beco: estreito; Telhado: alto", "Telhado"),
     "neve": (r"\bneve\b|gelo|glacial|geleira|tundra|congelad|inverno",
         "Trilha, Clareira, Pinheiros, Neve funda, Penhasco, Passo",
         "neve pisada; aberta ao vento; galhos baixos; até a cintura; pedra e gelo; entre duas encostas",
         "Trilha-Clareira, Trilha-Pinheiros, Pinheiros-Passo, Clareira-Neve funda, Neve funda-Passo, Clareira-Passo, "
-        "Clareira-Penhasco", "Pinheiros: escondido; Neve funda: difícil; Penhasco: alto",
-        "Clareira: tronco, fogueira; Penhasco: rochas soltas; Passo: pedras", "Penhasco"),
+        "Clareira-Penhasco", "Pinheiros: escondido; Neve funda: difícil; Penhasco: alto", "Penhasco"),
     "pantano": (r"pantan|brejo|charco|mangue|\blodo",
         "Trilha seca, Ilhota, Juncal, Brejo, Raízes, Cabana",
         "o único chão firme; um pedaço de terra; mais alto que um homem; água parada até o joelho; "
         "uma árvore enorme; tábuas podres sobre estacas",
         "Trilha seca-Ilhota, Trilha seca-Juncal, Juncal-Cabana, Ilhota-Brejo, Brejo-Cabana, Ilhota-Raízes, Raízes-Cabana",
-        "Juncal: escondido; Brejo: difícil; Raízes: alto",
-        "Ilhota: tronco caído; Raízes: galho podre no alto; Cabana: barris, lamparina", "Raízes"),
+        "Juncal: escondido; Brejo: difícil; Raízes: alto", "Raízes"),
     "deserto": (r"desert|\bdunas?\b|oasis|canion|canyon|savana",
         "Trilha, Areal, Desfiladeiro, Duna, Ruína",
         "marcas de cascos; sol a pino; parede dos dois lados; areia que cede; pedras de outro tempo",
         "Trilha-Areal, Trilha-Desfiladeiro, Desfiladeiro-Ruína, Areal-Ruína, Areal-Duna, Duna-Ruína",
-        "Desfiladeiro: estreito; Duna: alto",
-        "Areal: carroça; Desfiladeiro: pedras soltas; Ruína: coluna, espinhos", "Duna"),
+        "Desfiladeiro: estreito; Duna: alto", "Duna"),
     "floresta": (r"florest|bosque|\bmata\b|selva|clareira|jardim|parque|estrada|trilha|caminho|encruzilh|campo|colina|"
                  r"montanha|\bserra\b|\bvale\b|acampamento|ermo",
         "Trilha, Clareira, Mata, Barranco, Riacho, Fundo do bosque",
-        "terra batida; aberta, com um tronco no meio; folhagem fechada; de cima se vê tudo; água fria e pedras lisas; "
+        "terra batida; aberta, de capim baixo; folhagem fechada; de cima se vê tudo; água fria e pedras lisas; "
         "onde a luz não chega",
         "Trilha-Clareira, Trilha-Mata, Mata-Fundo do bosque, Clareira-Riacho, Riacho-Fundo do bosque, "
-        "Clareira-Fundo do bosque, Clareira-Barranco", "Mata: escondido; Barranco: alto; Riacho: difícil",
-        "Clareira: tronco caído, fogueira; Barranco: pedras soltas; Fundo do bosque: árvore", "Barranco"),
+        "Clareira-Fundo do bosque, Clareira-Barranco", "Mata: escondido; Barranco: alto; Riacho: difícil", "Barranco"),
 }
 _ORDEM = ("ponte", "navio", "nave", "taverna", "templo", "masmorra", "caverna", "castelo", "neve", "pantano", "deserto",
           "casa", "floresta", "rua")
 _POR_GENERO = {"scifi": "nave", "faroeste": "rua", "horror": "casa", "misterio": "casa", "romance": "casa"}
-# O abrigo que cabe em qualquer lugar da cena, quando o Mestre não disse nenhum.
-_ABRIGO = {"taverna": "mesa", "ponte": "rochas", "navio": "barris", "caverna": "rochas", "masmorra": "coluna",
-           "templo": "bancos", "castelo": "barris", "nave": "caixas", "casa": "mesa", "rua": "caixas", "neve": "rochas",
-           "pantano": "tronco caído", "deserto": "rochas", "floresta": "tronco caído"}
-
-
 def cena_de(*textos: str) -> str:
     """A cena pronta que o texto sugere (o primeiro que disser alguma coisa); "" se nenhum."""
     for t in textos:
@@ -851,13 +480,52 @@ def cena_de(*textos: str) -> str:
     return ""
 
 
-def _cena_do_momento(zonas=(), descs=()) -> str:
+def _lugar_de_agora() -> tuple[str, str, str]:
+    """(o nome do lugar, o do lugar maior em que ele fica, a descrição)."""
     c = memory.campaign
     aqui = c.get("current_location") or ""
     ficha = next((l for k, l in (c.get("locations") or {}).items()
                   if isinstance(l, dict) and _n(l.get("name") or k) == _n(aqui)), {})
-    return (cena_de(" ".join(zonas), aqui, " ".join(descs), ficha.get("description", ""))
-            or _POR_GENERO.get(c.get("campaign_type") or "", "") or "floresta")
+    return aqui, ficha.get("dentro_de") or "", ficha.get("description") or ""
+
+
+def _cena_do_momento(zonas=(), descs=(), narracao: str = "") -> str:
+    aqui, dentro_de, desc = _lugar_de_agora()
+    return (cena_de(" ".join(zonas), aqui, " ".join(descs), desc, dentro_de,
+                    memory.campaign.get("current_scene") or "", narracao)
+            or _POR_GENERO.get(memory.campaign.get("campaign_type") or "", "") or "floresta")
+
+
+# Cenas ao ar livre, longe de casa: ali uma cozinha e um balcão não existem.
+_ERMO = ("floresta", "neve", "pantano", "deserto", "ponte")
+_COMODO = re.compile(r"\b(?:cozinha|balcao|salao|mezanino|salas?|quartos?|vestibulo|sotao|despensa|adega|escritorio|"
+                     r"andar de cima|hangar|eclusa)\b")
+
+
+def fora_do_lugar(zonas: list[str]) -> str:
+    """
+    A cena do lugar de agora, quando os lugares do campo não cabem nela; "" se
+    cabem ou se não dá para saber. Numa partida o grupo estava numa clareira e o
+    Mestre copiou o exemplo da ferramenta (salão, mezanino, cozinha, balcão): a
+    luta no bosque aconteceu dentro de uma taverna. Dois cômodos bastam; um só
+    pode ser a cabana no meio da mata.
+    """
+    aqui, dentro_de, desc = _lugar_de_agora()
+    if sum(bool(_COMODO.search(_n(z))) for z in zonas) < 2 or _COMODO.search(_n(aqui)):
+        return ""
+    cena = cena_de(aqui, dentro_de, desc)
+    return cena if cena in _ERMO else ""
+
+
+def recusa_do_campo(zonas: list[str]) -> str:
+    """O que dizer ao Mestre quando o campo não combina com o lugar; "" se combina."""
+    cena = fora_do_lugar(zonas)
+    if not cena:
+        return ""
+    return (f"Erro: a luta é em {memory.campaign.get('current_location')}, ao ar livre, e {', '.join(zonas)} são lugares de "
+            f"dentro de uma construção. Os nomes das instruções são só exemplo: não copie. Descreva o lugar que você "
+            f"narrou (algo como {PRONTOS[cena][1]}) e chame set_battlefield de novo. Se o grupo entrou numa "
+            f"construção, registre antes com update_world_state(current_location=...).")
 
 
 def _atira(ch: dict) -> bool:
@@ -873,21 +541,22 @@ def completar(narracao: str = "") -> bool:
     """
     A luta abriu e a resposta do Mestre acabou. Se ele não descreveu o campo, vale
     o pronto que combina com o lugar; se descreveu só os nomes, o motor lê neles
-    (e nas descrições) o que é alto, estreito ou dá para usar. Só antes da
-    primeira jogada: no meio da luta, a regra mudaria debaixo do jogador.
-    O que a narração cita e o campo não tem entra por último (_da_narracao).
+    (e nas descrições) o que é alto ou estreito. Só antes da primeira jogada: no
+    meio da luta, a regra mudaria debaixo do jogador. A narração só ajuda a
+    escolher o campo pronto, quando o nome do lugar não diz nada.
     """
     td, cs = _td(), _cs()
     if not cs.get("is_active") or int(cs.get("round") or 1) > 1 or cs.get("agiram") or cs.get("campo_completo"):
         return False
-    pronto = not cs.get("zonas")
-    if pronto:
-        cena = _cena_do_momento()
-        _, zonas, descs, links, tipos, objs, atirador = PRONTOS[cena]
+    # O campo que ficou de outro lugar (o Mestre só registrou a mudança depois)
+    # também dá a vez ao pronto.
+    if not cs.get("zonas") or fora_do_lugar(cs["zonas"]):
+        cena = _cena_do_momento(narracao=narracao)
+        _, zonas, descs, links, tipos, atirador = PRONTOS[cena]
         gente = {n: memory.campaign["characters"].get(memory.char_key(n)) or {} for n in cs.get("initiative_order") or []}
         postos = "; ".join(f"{n}: {atirador}" for n, c in gente.items()
                            if c and not memory.luta_com_o_grupo(c) and _atira(c))
-        td.set_battlefield(zonas, descs, links, tipos, objs, postos)
+        td.set_battlefield(zonas, descs, links, tipos, postos)
         cs["cena"] = cena
     else:
         zonas, descs = cs["zonas"], cs.get("zona_desc") or {}
@@ -899,140 +568,9 @@ def completar(narracao: str = "") -> bool:
             cs["tipos"] = {z: t for z in zonas if (t := _tipo_do_texto(z, _TIPO_PELO_NOME)
                                                    or _tipo_do_texto(descs.get(z, ""), _TIPO_PELA_DESCRICAO))}
             esconder_quem_comeca(cs)
-        if not cs.get("objetos"):
-            cs["objetos"] = _objetos_das_descricoes(zonas, descs, cs["cena"])
-            _dizer_a_cobertura(cs)
-    if (narracao or "").strip():
-        _da_narracao(cs, narracao, pronto)
     cs["campo_completo"] = True
     memory.save_campaign()
     return True
-
-
-def _objetos_das_descricoes(zonas: list[str], descs: dict, cena: str) -> list[dict]:
-    lista = []
-    for z in zonas:
-        t, daqui = _n(descs.get(z, "")), 0
-        for padrao, nome, *_ in _OBJ:
-            if daqui >= 2 or len(lista) >= MAX_OBJETOS or not t:
-                break
-            m = re.search(padrao, t)
-            if m and not any(o["zona"] == z and o["desenho"] == _ficha_do_objeto(nome, z)["desenho"] for o in lista):
-                lista.append(_ficha_do_objeto(nome, z))
-                daqui += 1
-                t = t[:m.start()] + " " + t[m.end():]
-    if not any(o["tipo"] == "protege" for o in lista):
-        meio = zonas[len(zonas) // 2]
-        lista.append(_ficha_do_objeto(_ABRIGO.get(cena, "caixas"), meio))
-    return _numerar(lista)
-
-
-# ── O que a narração citou ──────────────────────────────────────────────────
-# Mais rígido que o _OBJ: ali o texto já é uma lista de objetos; aqui é prosa, e
-# "chão de pedra", "ilustre" e "tronco nu" não são cenário. Palavras inteiras.
-_CITADO = re.compile(
-    r"\b(?:lustres?|sinos?|estalactites?|estatuas?|gargulas?|idolos?|andaimes?|guindastes?|cargas? suspensas?"
-    r"|(?:pedras|rochas|telhas|toras|vigas|barris) (?:soltas|soltos|empilhad[ao]s|equilibrad[ao]s)|pilhas? de (?:lenha|toras|pedras)"
-    r"|(?:barris|toneis|tanques?|tambores) de (?:oleo|polvora|combustivel|querosene)|garrafas|lampioes|lamparinas|feno|palha"
-    r"|cortinas?(?! de (?:neblina|nevoa|fumaca|chuva|fogo|poeira|luz))|tapecarias?|braseiros?|fogao|fogoes|fornos?|lareiras?|fornalhas?|caldeir(?:ao|oes|as?)|fogueiras?"
-    r"|(?:painel|paineis) (?:eletricos?|de controle)|gerador(?:es)?|reator(?:es)?|espinhos|estacas|cactos?"
-    r"|frascos de acido|mesas?(?: viradas?)?|balcao|balcoes|colunas?|pilar(?:es)?|pilastras?|carrocas?|carruagens?|vagao|vagoes"
-    r"|barril|barris|caixas|caixotes?|baus?|fardos|engradados?|conteiner(?:es)?|troncos? (?:caidos?|tombados?|de arvores?)"
-    r"|arvores?|moitas?|arbustos?|cercas?(?! de (?!madeira|arame|ferro|pedra|estacas))|muretas?|muros?|barricadas?|altar|altares|sarcofagos?|tumulos?|lapides?|fontes?(?! d[aeo]s? (?!agua|pedra|marmore|praca|bronze))"
-    r"|estantes?|armarios?|bancos?|escrivaninhas?|camas?|sofas?|consoles?|rochas|(?<=uma )rocha|rochedos?|precipicio|abismo|pocos?|alcapao"
-    r"|(?:parapeitos?|amuradas?|grades?)(?: (?:quebrad|solt|partid|rachad)[ao]s?)?)\b")
-# O que tira o objeto da cena: a negação, a comparação, a mão de alguém ou a ruína dele.
-_NAO_ESTA = re.compile(r"\b(?:nao|nem|sem|nenhum|nenhuma|jamais|nunca|como|feito|parecem?|lembram?|tal qual|igual a|"
-                       r"segur\w+|empunh\w+|brand\w+|carreg\w+|lembranca|sonh\w+|imagin\w+)(?: \w+){0,4} $")
-_JA_ERA = re.compile(r"^(?: \w+){0,2} (?:em pedacos|em cinzas|destruid|despedacad|reduzid|consumid|carbonizad)|"
-                     r"^ (?:de (?:fumaca|fogo|luz|agua|poeira|soldados?|som|renda|poder|inspiracao|informac)|vertebral)")
-_CHEIO_DE = re.compile(r"\b(?:chei[ao]s?|replet[ao]s?|cercad[ao]s?|cobert[ao]s?|rodead[ao]s?|pilhas?|fileiras?|filas?|monte|"
-                       r"montes|amontoado|par|dezenas?|duzia|atras|perto|entre|fila|centenas?|conjunto) de $")
-# Onde o objeto costuma ficar, quando a frase não diz o lugar.
-_COSTUMA = [
-    (r"fogao|fogoes|forno|caldeir", r"cozinha"), (r"garrafa|balcao|balcoes", r"balcao|\bbar\b|adega|cozinha"),
-    (r"feno|palha|fardos", r"estabulo|celeiro|curral"), (r"altar", r"altar|santuario|capela"),
-    (r"arvore|moita|arbusto|tronco|cerca", r"mata|bosque|floresta|clareira|jardim|pinheiros"),
-    (r"cama|armario|escrivaninha", r"quarto|andar|dormitorio"), (r"painel|paineis|console|reator", r"controle|ponte de comando"),
-    (r"sarcofago|tumulo|lapide", r"cripta|tumba|cemiterio"), (r"barri[ls]|caix|engradad", r"porao|adega|deposito|despensa"),
-    (r"parapeito|amurada|grade", r"mezanin|sacada|ponte|muralha|passarela|galeria|proa|varanda"),
-    (r"lustre|mesa|coluna|pilar", r"salao|\bsala\b|camara|\bnave\b|taverna"),
-]
-
-
-def _dobrar(texto: str) -> str:
-    """Sem acento e em minúsculas, com o MESMO tamanho: a posição vale no original."""
-    import unicodedata
-    return "".join((unicodedata.normalize("NFD", ch)[0].lower() or ch)[:1] for ch in texto)
-
-
-def _citados(narracao: str) -> list[tuple[str, str]]:
-    """[(objeto como foi escrito, frase dele)], sem falas, negações e comparações."""
-    # A fala de um personagem não descreve o lugar: "pago a mesa quando voltar".
-    texto = re.sub(r"[\"“”«»][^\"“”«»\n]{0,400}[\"“”«»]", " ", narracao)
-    texto = re.sub(r"(?m)^\s*[—–-]\s*[^—–\n]*", " ", texto)
-    saida, vistos = [], set()
-    for frase in re.split(r"[.!?;:\n]+", re.sub(r"[*_`#]", "", texto)):
-        plano = re.sub(r"\s", " ", _dobrar(frase))
-        for m in _CITADO.finditer(plano):
-            # A negação não passa da vírgula: "não há saída, só mesas viradas".
-            antes, depois = re.split(r"[,()]", plano[:m.start()])[-1], plano[m.end():]
-            if _NAO_ESTA.search(" " + antes) or _JA_ERA.search(depois):
-                continue
-            if re.search(r"\bde $", antes) and not _CHEIO_DE.search(antes):
-                continue                       # "ponte de pedra", "caixa de madeira de barris"
-            if m.group() not in vistos:
-                vistos.add(m.group())
-                saida.append((frase[m.start():m.end()], frase))
-    return saida
-
-
-def _lugar_do_citado(nome: str, frase: str, zonas: list[str], lista: list[dict]) -> str:
-    """O lugar que a frase diz; senão o que combina; senão o mais vazio no meio."""
-    quantos = lambda z: sum(o["zona"] == z for o in lista)
-    cabem = [z for z in zonas if quantos(z) < 2]
-    ditos = [z for z in _achar_zonas(frase, zonas)[0] if z in cabem]
-    if ditos:
-        return ditos[0]
-    for objeto, lugar in _COSTUMA:
-        if re.search(objeto, _n(nome)):
-            certo = next((z for z in cabem if re.search(lugar, _n(z))), "")
-            if certo:
-                return certo
-            break
-    meio = (len(zonas) - 1) / 2
-    return min(cabem, key=lambda z: (tipo_de(z) in ("dificil", "estreito", "alto"), quantos(z),
-                                     abs(zonas.index(z) - meio)), default="")
-
-
-def _da_narracao(cs: dict, narracao: str, pronto: bool) -> None:
-    """
-    Põe no campo o que a narração citou e ele não tem, até MAX_OBJETOS. O que o
-    Mestre pôs nunca sai; o do campo pronto cede a vaga para o que foi narrado.
-    """
-    zonas, lista = cs["zonas"], [dict(o) for o in cs.get("objetos") or []]
-    nomes = {p for z in zonas for p in _n(z).split()}
-    citados = [(n, f, o) for n, f in _citados(narracao)
-               if _n(n) not in nomes and (o := _ficha_do_objeto(n, ""))]
-    ditos = {o["desenho"] for _, _, o in citados}
-    novos = 0
-    for nome, frase, ficha in citados:
-        if any(o["desenho"] == ficha["desenho"] for o in lista):
-            continue
-        if len(lista) >= MAX_OBJETOS:
-            sobra = next((o for o in reversed(lista) if pronto and o["desenho"] not in ditos), None)
-            if not sobra:
-                break
-            lista.remove(sobra)
-        zona = _lugar_do_citado(nome, frase, zonas, lista)
-        if not zona:
-            break
-        lista.append(_ficha_do_objeto(nome, zona))
-        novos += 1
-    if novos:
-        cs["objetos"] = _numerar(lista)
-        cs.pop("cobertura_zona", None) if pronto else None
-        _dizer_a_cobertura(cs)
 
 
 # ═══ A tela ══════════════════════════════════════════════════════════════════
@@ -1116,8 +654,8 @@ def _chao_de(zona: str, cena: str) -> str:
 
 def para_a_tela(vez: str = "") -> dict:
     """
-    O campo como a tela o desenha. {} sem zonas. As regras já vêm resolvidas: o
-    que `vez` pode usar e por que não, aonde chega e quanto custa.
+    O campo como a tela o desenha. {} sem zonas. As regras já vêm resolvidas:
+    aonde `vez` chega e quanto custa.
     """
     td, cs = _td(), _cs()
     if not td._zonas_ativas():
@@ -1128,12 +666,6 @@ def para_a_tela(vez: str = "") -> dict:
     lugar = _dispor(len(zonas), tuple((zonas.index(a), zonas.index(b)) for a, b in pares))
     ch = memory.campaign["characters"].get(memory.char_key(vez)) if vez and cs.get("is_active") else None
     descs = cs.get("zona_desc") or {}
-    lista = []
-    for o in objetos():
-        r = uso(ch, o)
-        lista.append({"id": o["id"], "nome": o["nome"], "tipo": o["tipo"], "zona": o["zona"], "para": o.get("alvo", ""),
-                      "desenho": o["desenho"], "verbo": o["verbo"], "custo": _CUSTO[o["tipo"]],
-                      "usado": bool(o.get("usado")), "regra": regra_do_objeto(o), "usa_de": de_onde_se_usa(o), **r})
     return {
         "cena": cena, "dentro": cena in _DENTRO, "fundo": _FUNDO.get(cena, "grama"),
         "lugares": [{"nome": z, "tipo": tipo_de(z), "selo": TIPOS.get(tipo_de(z), {}).get("nome", ""),
@@ -1142,14 +674,13 @@ def para_a_tela(vez: str = "") -> dict:
                      "chao": _chao_de(z, cena), "col": lugar[i][0], "lin": lugar[i][1], "na_coluna": lugar[i][2]}
                     for i, z in enumerate(zonas)],
         "ligas": [list(p) for p in pares],
-        "objetos": lista,
         "rotas": rotas(ch["name"]) if ch else {},
         "passos": {a: _distancias(zonas, pares, a) for a in zonas},
     }
 
 
 def em_texto() -> list[str]:
-    """As linhas de describe_battlefield sobre caminhos, tipos e objetos."""
+    """As linhas de describe_battlefield sobre caminhos e tipos de lugar."""
     cs, linhas = _cs(), []
     if cs.get("ligas"):
         linhas.append("  Caminhos: " + ", ".join(f"{a}–{b}" for a, b in ligas()))
@@ -1157,7 +688,4 @@ def em_texto() -> list[str]:
     com_tipo = [f"{z} ({TIPOS[tipo_de(z)]['nome'].lower()})" for z in zonas if tipo_de(z)]
     if com_tipo:
         linhas.append("  Lugares: " + ", ".join(com_tipo))
-    objs = [f"{o['nome']} em {o['zona']}" + (" (já usado)" if o.get("usado") else "") for o in objetos()]
-    if objs:
-        linhas.append("  Dá para usar: " + "; ".join(objs))
     return linhas

@@ -49,7 +49,8 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── escolhidas.py      O que o jogador marca no nível: totem, técnica, especialização, invocações
 │   ├── reacoes.py         Reações que o motor usa sozinho
 │   ├── sustentadas.py     Magias que voltam a agir sem mana, e áreas que ficam no chão
-│   ├── campo.py           O campo de batalha: caminhos, tipos de lugar, objetos e campos prontos
+│   ├── campo.py           O campo de batalha: caminhos, tipos de lugar e campos prontos
+│   ├── figuras.py         Com que desenho cada combatente entra nas cenas, e quem é o chefe
 │   ├── itens_em_uso.py    O que cada item faz ao ser usado, ao golpear e ao ser vestido
 │   ├── criaturas.py       Formas de fera, polimorfia e invocações
 │   ├── tracos.py          Em que tipo de criatura a magia pega

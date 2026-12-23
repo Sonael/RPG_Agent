@@ -194,18 +194,9 @@ html.anim-on .cbt-zona-ir { animation: zonaChama 1.15s ease-in-out infinite alte
   from { background-color: rgba(255, 236, 170, .04); }
   to { background-color: rgba(255, 226, 130, .2); }
 }
-/* O cenário respira: a chama dança, a vela pisca, a água anda. */
-.cen-chama { transform-box: fill-box; transform-origin: 50% 100%; }
-html.anim-on .cen-chama { animation: chamaDanca .7s ease-in-out infinite alternate; }
-html.anim-on g:nth-of-type(2n) > .cen-chama { animation-duration: .9s; animation-delay: -.4s; }
-@keyframes chamaDanca { from { transform: scale(1, .94) skewX(-3deg); } to { transform: scale(.94, 1.1) skewX(4deg); } }
-html.anim-on .cen-vela { animation: velaPisca 1.1s ease-in-out infinite alternate; }
-html.anim-on .cen-vela:nth-of-type(2n) { animation-delay: -.6s; }
-@keyframes velaPisca { to { opacity: .55; } }
+/* O cenário respira: a água anda. */
 html.anim-on .cen-ondas { animation: ondaAnda 3.4s ease-in-out infinite alternate; }
 @keyframes ondaAnda { from { transform: translateX(-5px); } to { transform: translateX(6px); } }
-html.anim-on .cbt-obj-pode { animation: objetoChama 1.6s ease-in-out infinite alternate; }
-@keyframes objetoChama { to { box-shadow: 0 0 0 4px rgba(201, 166, 74, .55); } }
 html.anim-on .cbt-zona-convite { animation: conviteCai .34s cubic-bezier(.2, 1.3, .4, 1) backwards; }
 html.anim-on .cbt-zona-ir:hover .cbt-zona-convite .ms-rosto { animation: rostoChama .5s ease-in-out infinite alternate; }
 @keyframes conviteCai { from { opacity: 0; transform: translateY(-16px) scale(.85); } }

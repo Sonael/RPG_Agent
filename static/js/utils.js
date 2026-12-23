@@ -1435,7 +1435,7 @@ const _GUIDE_HTML = `
           <h4 class="guide-h4">Onde cada um está</h4>
           <p>
             A luta acontece num mapa: lugares ligados por caminhos pontilhados.
-            Toque num lugar ou num objeto para ver o que ele faz.
+            Toque num lugar para ver a regra dele.
           </p>
           <ul>
             <li><b>Corpo a corpo só no mesmo lugar.</b> Para alcançar quem está
@@ -1447,14 +1447,10 @@ const _GUIDE_HTML = `
             <li><b>O lugar conta.</b> Do alto se atira com vantagem; sair de
               terreno difícil custa mais; numa passagem estreita, o inimigo
               fecha o caminho; quem começa escondido ataca com vantagem.</li>
-            <li><b>Use o cenário.</b> Vire a mesa e se abrigue, derrube o
-              lustre em quem está embaixo, empurre alguém no braseiro ou da
-              ponte. Se um aliado estiver no caminho, a tela avisa antes.</li>
           </ul>
           <p class="guide-tip">
-            Mover e se abrigar gastam o <b>Movimento</b>, não a Ação. A
-            Disparada (dois passos de uma vez) e os outros objetos custam a
-            <b>Ação</b>.
+            Mover e buscar cobertura gastam o <b>Movimento</b>, não a Ação. A
+            Disparada (dois passos de uma vez) custa a <b>Ação</b>.
           </p>
 
           <h4 class="guide-h4">Chefes</h4>

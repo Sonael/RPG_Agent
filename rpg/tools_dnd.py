@@ -4406,8 +4406,8 @@ def _fmt_notas(notas: list[str], indent: str = "   ") -> str:
 #
 #     ["Portão", "Pátio", "Sacada"]     Portão↔Pátio = 1     Portão↔Sacada = 2
 #
-# O lugar pode ter um tipo (alto, difícil, estreito, escondido) e objetos que se
-# usam; as regras deles moram em rpg/campo.py.
+# O lugar pode ter um tipo (alto, difícil, estreito, escondido); as regras dele
+# moram em rpg/campo.py.
 #
 # Regras que isso passa a sustentar:
 #     mesma zona (0)   corpo-a-corpo vale; à distância fica com desvantagem
@@ -4847,10 +4847,9 @@ def _weapon_is_ranged(weapon: str) -> bool:
 
 
 def set_battlefield(zones: str, description: str = "", links: str = "",
-                    features: str = "", objects: str = "", positions: str = "") -> str:
+                    features: str = "", positions: str = "") -> str:
     """
-    Define o CAMPO DE BATALHA: os lugares, os caminhos entre eles e o que dá
-    para usar lá.
+    Define o CAMPO DE BATALHA: os lugares e os caminhos entre eles.
 
     Corpo-a-corpo só funciona dentro do MESMO lugar; ataques à distância
     alcançam qualquer um, com desvantagem a partir de dois passos. Sair de um
@@ -4864,17 +4863,15 @@ def set_battlefield(zones: str, description: str = "", links: str = "",
     Args:
         zones:       4 a 6 lugares separados por vírgula, de onde o grupo chega
                      até onde estão os inimigos.
-                     Ex: "Entrada, Salão, Mezanino, Cozinha, Balcão"
+                     Formato: "<por onde o grupo chega>, <lugar>, <lugar>, <onde estão os inimigos>"
         description: Opcional. Descrições na MESMA ordem, separadas por ';'.
         links:       Quais lugares se tocam. Sem isto, formam uma fila.
-                     Ex: "Entrada-Salão, Salão-Mezanino, Salão-Balcão, Balcão-Cozinha"
+                     Formato: "<lugar A>-<lugar B>, <lugar B>-<lugar C>"
         features:    O que o lugar tem de especial: alto (vantagem para atirar de
                      lá), difícil (sair custa mais), estreito (inimigo lá fecha a
                      passagem) ou escondido (quem começa lá começa escondido).
-                     Ex: "Mezanino: alto; Ponte: estreito; Rio: difícil"
-        objects:     O que dá para usar, por lugar; "> Lugar" diz onde cai.
-                     Ex: "Salão: lustre, mesa; Ponte: parapeito quebrado > Rio"
-        positions:   Quem começa em outro lugar. Ex: "Arqueiro: Mezanino"
+                     Formato: "<lugar>: alto; <lugar>: difícil"
+        positions:   Quem começa em outro lugar. Formato: "<nome>: <lugar>"
     """
     cs = memory.campaign.setdefault("combat_state", {})
 
@@ -4891,7 +4888,7 @@ def set_battlefield(zones: str, description: str = "", links: str = "",
         # Descrito antes de rolar: roll_initiative o usa, se vier neste turno.
         cs["campo_preparado"] = {"zones": ", ".join(nomes), "description": description or "",
                                  "links": links or "", "features": features or "",
-                                 "objects": objects or "", "positions": positions or "",
+                                 "positions": positions or "",
                                  "turno": memory.turno_atual()}
         memory.save_campaign()
         return "Campo anotado: " + " → ".join(nomes) + ". Agora chame roll_initiative(), e a luta já começa nele."
@@ -4912,8 +4909,8 @@ def set_battlefield(zones: str, description: str = "", links: str = "",
             cs["zona_desc"] = {n: (descs[i] if i < len(descs) else "")
                                for i, n in enumerate(atuais)}
         # O que ele acrescenta ao campo só vale antes da primeira jogada: depois,
-        # o lustre já caído voltaria ao teto.
-        avisos = [] if cs.get("agiram") else _campo_bt.aplicar(cs, links, features, objects)
+        # a regra mudaria debaixo do jogador.
+        avisos = [] if cs.get("agiram") else _campo_bt.aplicar(cs, links, features)
         memory.save_campaign()
         return ("Nota: o campo já está dividido assim; ninguém foi reposicionado.\n"
                 + describe_battlefield() + "".join(f"\nNota: {a}." for a in avisos))
@@ -4923,7 +4920,7 @@ def set_battlefield(zones: str, description: str = "", links: str = "",
                        for i, n in enumerate(nomes)}
     for _k in _campo_bt.CHAVES + ("cobertura_zona",):
         cs.pop(_k, None)
-    avisos = _campo_bt.aplicar(cs, links, features, objects)
+    avisos = _campo_bt.aplicar(cs, links, features)
 
     # Posicionamento inicial: grupo e aliados na frente, inimigos no fundo. É
     # o arranjo de quase todo encontro, e sem um padrão o campo nasceria vazio.
@@ -4951,7 +4948,7 @@ def dividir_o_campo_se_faltou(narracao: str = "") -> bool:
     servidor chama isto no fim do turno. Sem áreas não há movimento, alcance nem
     ataque de oportunidade, e o botão Mover some da tela. Só na primeira rodada:
     no meio da luta, quem estava ao alcance deixaria de estar (rpg/campo.py).
-    `narracao` é o que ele contou do lugar: o objeto citado e esquecido entra.
+    `narracao` é o que ele contou do lugar: ajuda a escolher o campo pronto.
     """
     return _campo_bt.completar(narracao)
 
@@ -15968,7 +15965,7 @@ def roll_initiative(characters_names: str, allies: str = "", surprised: str = ""
                       order=[r["name"] for r in results])
     if _campo.get("turno") == memory.turno_atual():
         set_battlefield(**{k: _campo.get(k, "") for k in
-                           ("zones", "description", "links", "features", "objects", "positions")})
+                           ("zones", "description", "links", "features", "positions")})
     from rpg import bestiario, rapida
     bestiario.comecou_a_luta(cs["initiative_order"])
     rapida.comecou_a_luta()
@@ -19110,11 +19107,6 @@ def _executar_turno_npc(npc_name: str = "") -> str:
     if magia:
         return "\n".join(avisos_recarga + [magia])
 
-    # 2c) O CENÁRIO: soltar o lustre em cima de dois do grupo vale mais que um golpe.
-    _jogada = _campo_bt.jogada_do_inimigo(npc) if _zonas_ativas() and not _impedido_de_agir(npc) else None
-    if _jogada:
-        return "\n".join(avisos_recarga + [_campo_bt.usar(npc_name, *_jogada)]) + _auto_advance_turn(npc_name)
-
     # 3) ATIRADOR trancado no corpo-a-corpo recua antes de atirar. Sem isso,
     #    um arqueiro com inimigo colado ficava atirando com desvantagem para
     #    sempre, que nenhum arqueiro faria.
@@ -21781,7 +21773,7 @@ def combat_snapshot() -> dict:
         "zonas":       _zonas(),
         "zona_desc":   dict(cs.get("zona_desc") or {}),
         "zonas_efeito": {z: [e.get("nome", "") for e in _efeitos_de_zona(z)] for z in _zonas()},
-        # Caminhos, tipos de lugar e objetos, com o que quem está na vez pode usar.
+        # Caminhos, tipos de lugar e aonde quem está na vez chega.
         "campo":       _campo_bt.para_a_tela(current),
         "combatants":  combatants,
         # O turno do inimigo parado numa reação em "perguntar" (rpg/reacoes.py).
@@ -22498,34 +22490,6 @@ def combat_action(action: str, actor: str = "", target: str = "",
             return {"ok": True, "message": (f"{actor} acende a luz: a zona dele fica clara."
                                             if _s_l["luz_acesa"] else f"{actor} apaga a luz."),
                     "snapshot": combat_snapshot()}
-
-        elif a == "objeto":
-            # O que há no cenário (rpg/campo.py): item é o objeto, target é quem se
-            # empurra ou o lugar em que ele cai. Abrigar-se gasta o movimento; o
-            # resto, a Ação.
-            _obj = _campo_bt._por_id(item)
-            if not _obj:
-                return {"ok": False, "message": "Erro: esse objeto não está no campo.", "snapshot": combat_snapshot()}
-            if _campo_bt._CUSTO[_obj["tipo"]] == "movimento":
-                extra_ob = int(eco.get("movimento_extra", 0) or 0)
-                if eco.get("movimento_usado") and extra_ob <= 0:
-                    return {"ok": False, "message": f"Erro: {actor} já usou o movimento neste turno.",
-                            "snapshot": combat_snapshot()}
-                msg = _campo_bt.usar(actor, item, target)
-                if not msg.startswith("Erro:"):
-                    if eco.get("movimento_usado"):
-                        eco["movimento_extra"] = extra_ob - 1
-                    eco["movimento_usado"] = True
-            else:
-                err = _use_slot(eco, "acao")
-                if err:
-                    return {"ok": False, "message": err, "snapshot": combat_snapshot()}
-                msg = _campo_bt.usar(actor, item, target)
-                if msg.startswith("Erro:"):
-                    _devolver_acao(eco)
-            if msg.startswith("Erro:"):
-                return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
-            memory.save_campaign()
 
         elif a == "cover":
             # Buscar cobertura: gasta o movimento, não a Ação.

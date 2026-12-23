@@ -255,8 +255,8 @@ lutas abertas antes desta versão.
 | adjacente | só à distância, sem penalidade |
 | 2 ou mais | só à distância, com desvantagem (alcance longo) |
 
-Ferramentas: `set_battlefield` (2 a 6 lugares, com `links`, `features`, `objects`
-e `positions`; grupo no primeiro, inimigos no último), `describe_battlefield`,
+Ferramentas: `set_battlefield` (2 a 6 lugares, com `links`, `features` e
+`positions`; grupo no primeiro, inimigos no último), `describe_battlefield`,
 `move_combatant` (um passo; `dash=True` para dois, gastando a Ação).
 
 **O tipo do lugar** (`features`):
@@ -268,21 +268,9 @@ e `positions`; grupo no primeiro, inimigos no último), `describe_battlefield`,
 | estreito | um inimigo de pé lá fecha a passagem; dá para voltar por onde se veio |
 | escondido | quem começa a luta lá começa escondido |
 
-**Os objetos** (`objects`), que o jogador usa pela tela (`combat_action`
-`"objeto"`) e o inimigo também:
-
-| tipo | exemplos | custo | o que faz |
-|---|---|---|---|
-| protege | mesa, barris, caixas, rochas | Movimento | +2 na CA contra tiros, até sair do lugar |
-| protege mais | balcão, coluna, carroça | Movimento | +5 na CA contra tiros, até sair do lugar |
-| cai | lustre, pedras soltas, sino | Ação | dano em todos os que estão embaixo; DES evita; uma vez só |
-| queima | garrafas, feno, óleo | Ação | dano na hora, e o lugar pega fogo até o fim da luta |
-| fere | fogão, braseiro, espinhos | Ação | disputa de força para empurrar alguém nele |
-| beirada | parapeito quebrado, amurada | Ação | disputa de força: quem perde cai no lugar de baixo |
-
-O dano do objeto pega aliado também: a resposta traz `aliados`, e a tela pergunta
-antes. Recusa (longe, já usado, fora da vez) não gasta nada. O inimigo só derruba
-ou queima se não atingir os dele, e bicho não corta corda (`jogada_do_inimigo`).
+O mapa já teve objetos para usar (virar a mesa, derrubar o lustre, empurrar no fogão).
+Saíram inteiros em 2026-12-23, porque o jogador não gostou: o que resta é o terreno.
+O gesto criativo com o cenário vai por **Ação Livre**, que o Mestre arbitra.
 
 Três decisões que valem registro:
 

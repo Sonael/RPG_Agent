@@ -60,7 +60,6 @@
         <div id="cbt-cenario" class="cbt-cenario" aria-hidden="true"></div>
         <div id="cbt-zonas" class="cbt-zonas hidden"></div>
 
-        <div id="cbt-objetos" class="cbt-objetos"></div>
         <div class="cbt-battlefield">
           <section class="cbt-lado cbt-lado-inimigo">
             <h2 class="cbt-lado-titulo">Inimigos <span id="cbt-n-inimigos"></span></h2>
@@ -117,8 +116,8 @@
       if (zona) { _mover(zona.dataset.zona, zona.dataset.dash === '1'); return; }
       const linha = ev.target.closest('.cbt-card[data-nome]');
       if (!linha) {
-        // Tocar num lugar ou num objeto do mapa mostra o que há lá.
-        const la = ev.target.closest('.cbt-zona[data-zona], .cbt-obj[data-zona]');
+        // Tocar num lugar do mapa mostra a regra dele.
+        const la = ev.target.closest('.cbt-zona[data-zona]');
         if (la && !_pick && !document.querySelector('.cbt-movendo')) _ver(la.dataset.zona);
         return;
       }
@@ -258,12 +257,12 @@
   let _emPe = false;
   let _lugares = '';       // os lugares da luta: outros, e o cenário é montado de novo
 
-  // O mapa: o cenário, a moldura de cada lugar, os objetos e as fichas.
+  // O mapa: o cenário, a moldura de cada lugar e as fichas.
   function posicionarNoMapa(snap, campo, W, H) {
     const c = snap.campo, emPe = W < 620 && H > W * .8;
     const d = window.Campo.dispor(c, W, H, emPe);
     if (campo.classList.toggle('cbt-em-pe', emPe) !== _emPe) { _emPe = emPe; renderZonas(snap); renderLugar(snap); }
-    const chave = JSON.stringify([W, H, c.cena, c.lugares.map(l => [l.nome, l.tipo, l.chao]), c.ligas, c.objetos.map(o => [o.id, o.zona, o.desenho, o.usado])]);
+    const chave = JSON.stringify([W, H, c.cena, c.lugares.map(l => [l.nome, l.tipo, l.chao]), c.ligas]);
     if (chave !== _cenario) {
       _cenario = chave;
       document.getElementById('cbt-cenario').innerHTML = window.Campo.cenario(c, d);
@@ -271,17 +270,6 @@
     campo.querySelectorAll('.cbt-zona[data-zona]').forEach(el => {
       const r = d.caixas[el.dataset.zona];
       if (r) Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
-    });
-    campo.querySelectorAll('.cbt-obj[data-obj]').forEach(el => {
-      const v = d.objetos[el.dataset.obj];
-      if (!v) return;
-      const r = d.caixas[el.dataset.zona];
-      el.classList.toggle('cbt-obj-junto', c.objetos.filter(o => o.zona === el.dataset.zona).length > 1);
-      el.style.maxWidth = emPe ? '' : `${Math.max(100, 124 * v.s + 14)}px`;
-      // A plaquinha não sai do lugar dela.
-      const w = el.offsetWidth / 2 + 4, x = emPe || !r ? v.x : Math.max(r.x + w, Math.min(r.x + r.w - w, v.x));
-      const y = emPe || !r ? v.y : Math.min(r.y + r.h - el.offsetHeight - 3, v.y + 27 * v.s);
-      Object.assign(el.style, { left: `${x}px`, top: `${y}px` });
     });
     c.lugares.forEach((l, i) => {
       const daqui = (snap.combatants || []).filter(x => x.zona === l.nome || (i === 0 && !d.caixas[x.zona]));
@@ -576,9 +564,8 @@
   // desenho é do Campo.cenario; a posição, de posicionarNoMapa.
   function renderZonas(snap) {
     const faixa = document.getElementById('cbt-zonas');
-    const objetos = document.getElementById('cbt-objetos');
     faixa.classList.toggle('hidden', !temMapa(snap));
-    if (!temMapa(snap)) { faixa.innerHTML = ''; objetos.innerHTML = ''; return; }
+    if (!temMapa(snap)) { faixa.innerHTML = ''; return; }
     const atual = (snap.combatants || []).find(c => c.is_current);
     faixa.innerHTML = snap.campo.lugares.map(l => {
       const z = l.nome;
@@ -589,25 +576,20 @@
       const aqui = (atual && atual.zona === z) ? ' cbt-zona-aqui' : '';
       // Escuridão, Névoa, Silêncio, fogo: a área cobre o lugar inteiro.
       const cobre = ((snap.zonas_efeito || {})[z] || []);
-      return `<div data-zona="${esc(z)}" class="cbt-zona${aqui}${cobre.length ? ' cbt-zona-coberta' : ''}${cobre.includes('Fogo') ? ' cbt-zona-fogo' : ''}">`
+      return `<div data-zona="${esc(z)}" class="cbt-zona${aqui}${cobre.length ? ' cbt-zona-coberta' : ''}">`
            + `<button type="button" class="cbt-zona-nome">${esc(z)}</button>`
            + (l.selo ? `<span class="cbt-zona-selo" title="${esc(l.regra)}">${esc(document.querySelector('.cbt-em-pe') ? l.selo_curto : l.selo)}</span>` : '')
            + (cobre.length ? `<span class="cbt-zona-efeito">${esc(cobre.join(' · '))}</span>` : '')
            + `<div class="cbt-zona-pins">${fichas || '<span class="cbt-zona-vazia">vazia</span>'}</div>`
            + `</div>`;
     }).join('');
-    objetos.innerHTML = snap.campo.objetos.map(o =>
-      `<button type="button" class="cbt-obj cbt-obj-${esc(o.tipo)}${o.usado ? ' cbt-obj-usado' : ''}${o.pode && snap.current_is_party ? ' cbt-obj-pode' : ''}" data-obj="${esc(o.id)}" data-zona="${esc(o.zona)}" `
-      + `title="${esc(o.nome)}: ${esc(o.regra)}" aria-label="${esc(o.nome)}, em ${esc(o.zona)}">`
-      + `<span class="cbt-obj-ic">${window.Campo.icone(o.tipo)}</span><span class="cbt-obj-nome">${esc(o.nome)}</span></button>`).join('');
   }
 
   // ---- O lugar -----------------------------------------------------
-  // O que há no lugar tocado (ou no de quem está na vez) e o que dá para usar
-  // de lá. O motor já diz o que pode, quem seria atingido e por que não pode.
+  // A regra do lugar tocado (ou do de quem está na vez), quem está lá e aonde se
+  // vai dali.
   let _verLugar = '';
   let _verDaVez = '';      // de quem era a vez, e onde: mudou, volta para o lugar dele
-  const CUSTO = { acao: 'Ação', movimento: 'Movimento' };
 
   function renderLugar(snap) {
     const el = document.getElementById('cbt-lugar');
@@ -617,31 +599,15 @@
     const c = snap.campo, aqui = cur.zona || '';
     if (_verDaVez !== `${cur.name}|${aqui}`) { _verDaVez = `${cur.name}|${aqui}`; _verLugar = ''; }
     const l = c.lugares.find(x => x.nome === _verLugar) || c.lugares.find(x => x.nome === aqui) || c.lugares[0];
-    const eco = snap.turn_economy || {};
-    const minha = !!(snap.is_active && snap.current_is_party && !cur.impedido && !snap.reacao_pendente);
-    const gasto = {
-      acao: eco.acao_usada ? 'A Ação já foi usada' : '',
-      movimento: eco.movimento_usado && Number(eco.movimento_extra || 0) <= 0 ? 'Já se moveu neste turno' : '',
-    };
-    // Os objetos do lugar e, no lugar de quem joga, os que se usam de lá.
-    const lista = c.objetos.filter(o => o.zona === l.nome || (l.nome === aqui && (o.usa_de || []).includes(aqui) && !o.usado))
-      .sort((a, b) => (b.zona === l.nome) - (a.zona === l.nome));
-    const linhas = lista.map(o => {
-      const nao = !minha ? '' : (o.pode ? gasto[o.custo] : o.motivo);
-      const um = o.alvos.length === 1 ? ` ${o.alvos[0]}` : '';
-      return `<li class="cbt-lugar-obj cbt-obj-${esc(o.tipo)}"><span class="cbt-obj-ic">${window.Campo.icone(o.tipo, 20)}</span>`
-        + `<span class="cbt-lugar-txt"><b>${esc(o.nome)}</b>${o.zona !== l.nome ? ` <small>· ${esc(o.zona)}</small>` : ''}<span>${esc(o.regra)}</span></span>`
-        + (minha && o.pode && !nao
-          ? `<button type="button" class="cbt-usar" ${_busy ? 'disabled' : ''} onclick="window.Combat._objeto('${jsNome(o.id)}')">${esc(o.verbo)}${esc(um)}<small>${CUSTO[o.custo]}</small></button>`
-          : (nao ? `<span class="cbt-lugar-nao">${esc(nao)}</span>` : ''))
-        + `</li>`;
-    }).join('');
-    const nota = l.regra || l.desc;
+    const gente = (snap.combatants || []).filter(x => x.zona === l.nome && !isOut(x.status)).map(x => x.name);
+    const viz = c.ligas.filter(p => p.includes(l.nome)).map(([a, b]) => (a === l.nome ? b : a));
+    const linha = (rotulo, nomes) => (nomes.length ? `<p class="cbt-lugar-linha"><b>${rotulo}</b> ${esc(nomes.join(', '))}</p>` : '');
+    const notas = [l.regra, l.desc].filter(Boolean).map(n => n.charAt(0).toUpperCase() + n.slice(1).replace(/\.?$/, '.'));
     el.innerHTML = `<div class="cbt-lugar-topo"><b class="cbt-lugar-nome">${esc(l.nome)}</b>`
       + (l.selo ? `<span class="cbt-lugar-selo">${esc(l.selo)}</span>` : '')
       + `<button type="button" class="cbt-troca" onclick="window.Combat._diario(true)">Diário</button></div>`
-      + (nota ? `<p class="cbt-lugar-nota" title="${esc(nota)}">${esc(nota.charAt(0).toUpperCase() + nota.slice(1))}</p>` : '')
-      + (linhas ? `<ul>${linhas}</ul>` : '<p class="cbt-lugar-vazio">Nada para usar neste lugar.</p>');
+      + (notas.length ? `<p class="cbt-lugar-nota">${esc(notas.join(' '))}</p>` : '')
+      + linha('Aqui:', gente) + linha('Leva a:', viz);
     document.querySelectorAll('#cbt-zonas .cbt-zona').forEach(z => z.classList.toggle('cbt-zona-vendo', z.dataset.zona === l.nome));
   }
 
@@ -658,40 +624,6 @@
     document.getElementById('combat-overlay').classList.toggle('cbt-diario', !!ver);
     const lg = document.getElementById('cbt-log');
     if (ver) lg.scrollTop = lg.scrollHeight;
-  }
-
-  // Usar um objeto: escolhe quem empurrar ou onde ele cai, e avisa antes se
-  // alguém do próprio lado está embaixo.
-  function _objeto(id, alvo, certeza) {
-    const cur = ((_last || {}).combatants || []).find(c => c.is_current);
-    const o = ((_last || {}).campo || { objetos: [] }).objetos.find(x => x.id === id);
-    if (_busy || !cur || !o) return;
-    _livreFechar();
-    const opcoes = o.alvos.length ? o.alvos : o.lugares;
-    if (!alvo && opcoes.length > 1) {
-      const gente = o.alvos.length > 0;
-      abrirSeletor(`<div class="cbt-tgt-title">${esc(o.nome)}: <small>${gente ? 'empurrar quem?' : 'onde cai?'}</small></div><div class="cbt-picker-btns">`
-        + opcoes.map(n => `<button class="cbt-btn${gente ? ' cbt-alvo-inimigo' : ''}" onclick="window.Combat._objeto('${jsNome(id)}','${jsNome(n)}')">${esc(n)}</button>`).join('')
-        + BOTAO_CANCELAR + '</div>', false);
-      if (gente) {
-        _pick = { kind: 'objeto', id };
-        marcarLinhas(Object.fromEntries((_last.combatants || []).map(c => [c.name, o.alvos.includes(c.name) ? 'ok' : 'fora'])), {});
-      }
-      return;
-    }
-    const onde = alvo || opcoes[0] || '';
-    const atingidos = o.alvos.length ? [] : (_last.combatants || []).filter(c => o.lugares.includes(onde) && c.zona === onde && !isOut(c.status)
-      && (o.tipo === 'incendeia' || c.name !== cur.name));
-    const meus = atingidos.filter(c => comOGrupo(c) === comOGrupo(cur));
-    if (meus.length && !certeza) {
-      abrirSeletor(`<div class="cbt-tgt-title">${esc(o.nome)} <small>· ${esc(onde)}</small></div>`
-        + `<div class="cbt-area-aviso" role="alert">Aviso: ${esc(meus.map(c => c.name).join(', '))} ${meus.length > 1 ? 'também estão' : 'também está'} em ${esc(onde)} e pode levar o dano.</div>`
-        + `<div class="cbt-picker-btns"><button class="cbt-btn cbt-perigo" onclick="window.Combat._objeto('${jsNome(id)}','${jsNome(onde)}',true)">${esc(o.verbo)} mesmo assim</button>`
-        + BOTAO_CANCELAR + '</div>', false);
-      marcarLinhas({}, Object.fromEntries(atingidos.map(c => [c.name, meus.includes(c) ? 'aliado' : 'inimigo'])));
-      return;
-    }
-    act({ action: 'objeto', actor: cur.name, item: id, target: onde });
   }
 
   function renderActionBar(snap) {
@@ -1914,8 +1846,7 @@
       showTargets('ability', Object.assign({}, _pick, { sel }));
       return;
     }
-    if (_pick.kind === 'objeto') _objeto(_pick.id, name, true);
-    else if (_pick.kind === 'manobra')
+    if (_pick.kind === 'manobra')
       act({ action: _pick.acao, actor: cur.name, target: name, weapon: _pick.modo || '' });
     else if (_pick.kind === 'attack')
       act({ action: 'attack', actor: cur.name, target: name, weapon: _pick.weapon || '' });
@@ -2154,7 +2085,7 @@
   window.Combat = {
     sync,
     _sel, _selHab, _usarHab, _modo, _circulo, _info, _reacao, _manobras, _manobra, _selWeapon, _selItem, _target, _confirmarAlvos, _desfazerAlvo, _naoLetal, _prepararMagiaEm, _mover, _cancel, _free,
-    _confirmarArea, _objeto, _ver, _diario,
+    _confirmarArea, _ver, _diario,
     _livreEnviar, _livreFechar,
     _act: act,
     _continue, _closeOnly, _dismiss, _reopen,

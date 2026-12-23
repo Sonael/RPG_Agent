@@ -1,6 +1,6 @@
 """
 test_campo_navegador.py
-O mapa do campo de batalha na tela: os lugares, os objetos e a montagem do
+O mapa do campo de batalha na tela: os lugares e a montagem do
 cenário, no computador e no celular.
 
 Depende do Playwright, que não está em requirements-dev.txt. Sem ele o arquivo
@@ -76,7 +76,7 @@ def test_o_mapa_cabe_e_ninguem_sai_dele(abrir, celular):
     pg = abrir(celular=celular)
     fora = pg.evaluate("""() => {
       const c = document.getElementById('cbt-campo').getBoundingClientRect(), saiu = [];
-      document.querySelectorAll('.cbt-zona, .cbt-ficha, .cbt-obj').forEach(el => {
+      document.querySelectorAll('.cbt-zona, .cbt-ficha').forEach(el => {
         const r = el.getBoundingClientRect();
         if (r.width < 8 || r.left < c.left - 8 || r.right > c.right + 8 || r.top < c.top - 8 || r.bottom > c.bottom + 8) saiu.push(el.className);
       });
@@ -100,52 +100,18 @@ def test_no_celular_a_barra_nao_corta_o_painel_nem_o_mapa(abrir):
     pg = abrir(celular=True)
     m = pg.evaluate("""() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect(), p = document.getElementById('cbt-actionbar');
-      return { rola: p.scrollHeight - p.clientHeight, barra: r('#cbt-actionbar').top, mapa: r('#cbt-campo').bottom, usar: document.querySelectorAll('.cbt-usar').length };
+      return { rola: p.scrollHeight - p.clientHeight, barra: r('#cbt-actionbar').top, mapa: r('#cbt-campo').bottom };
     }""")
-    assert m["usar"] == 2, "o parapeito e o lustre, os dois à vista"
     assert m["rola"] <= 1 and m["mapa"] <= m["barra"] + 2, m
 
 
-@pytest.mark.parametrize("celular", [False, True])
-def test_derrubar_o_lustre(abrir, celular):
-    pg = abrir(celular=celular)
-    toque = pg.tap if celular else pg.click
-    toque(".cbt-usar:has-text('Cortar a corda')")
-    pg.wait_for_selector(".cbt-obj-usado[data-obj='lustre']", timeout=5000)
-    s = _estado(pg)
-    assert s["turn_economy"]["acao_usada"] and not s["turn_economy"]["movimento_usado"]
-    assert "derruba: Lustre" in pg.evaluate("document.getElementById('cbt-log').textContent")
-    assert not pg.erros, pg.erros[:3]
-
-
-def test_com_aliado_embaixo_pergunta_antes(abrir):
-    pg = abrir({"natasha": "Salão"})
-    pg.click(".cbt-usar:has-text('Cortar a corda')")
-    assert "Natasha" in pg.inner_text(".cbt-area-aviso")
-    assert not _estado(pg)["turn_economy"]["acao_usada"]
-    pg.click("#cbt-targets .cbt-cancel")
-    assert pg.locator(".cbt-obj-usado").count() == 0
-    pg.click(".cbt-usar:has-text('Cortar a corda')")
-    pg.click("#cbt-targets .cbt-perigo")
-    pg.wait_for_selector(".cbt-obj-usado[data-obj='lustre']", timeout=5000)
-
-
-def test_escolher_quem_empurrar_tocando_na_ficha(abrir):
-    pg = abrir({"stelar": "Cozinha", "helena": "Cozinha", "victoria": "Cozinha", "cultista": "Cozinha"})
-    pg.click(".cbt-usar:has-text('Empurrar')")
-    assert pg.locator(".cbt-alvejavel").count() == pg.locator("#cbt-targets .cbt-alvo-inimigo").count() >= 2
-    pg.click(".cbt-card[data-nome='Victoria']")
-    pg.wait_for_function("() => /Victoria/.test(document.getElementById('cbt-faixa').textContent)", timeout=5000)
-    assert _estado(pg)["turn_economy"]["acao_usada"]
-
-
-def test_tocar_num_lugar_mostra_o_que_ha_la(abrir):
+def test_tocar_num_lugar_mostra_a_regra_dele(abrir):
     pg = abrir()
-    pg.click(".cbt-zona[data-zona='Cozinha'] .cbt-zona-nome")
-    assert pg.inner_text(".cbt-lugar-nome").lower() == "cozinha" and "Só de Cozinha" in pg.inner_text("#cbt-lugar")
-    assert pg.locator("#cbt-lugar .cbt-usar").count() == 0
-    pg.click(".cbt-obj[data-obj='lustre']")
-    assert pg.inner_text(".cbt-lugar-nome").lower() == "salão"
+    assert pg.locator("[class*='cbt-obj'], [data-parte='objeto']").count() == 0, "o mapa não tem objetos"
+    pg.click(".cbt-zona[data-zona='Mezanino'] .cbt-zona-nome")
+    texto = pg.inner_text("#cbt-lugar")
+    assert pg.inner_text(".cbt-lugar-nome").lower() == "mezanino" and "Vantagem para atirar" in texto
+    assert "Helena" in texto and "Leva a: Salão, Cozinha" in texto, texto
     pg.click("#cbt-lugar .cbt-troca")
     assert pg.is_visible("#cbt-log") and not pg.is_visible("#cbt-lugar")
     pg.click(".cbt-log-title .cbt-troca")
@@ -169,10 +135,10 @@ def test_o_cenario_se_monta_e_termina_inteiro(abrir, celular):
     assert pg.evaluate("""() => new Promise(ok => { const t0 = performance.now(); const ver = () => {
       const n = [...document.querySelectorAll('#cbt-cenario .cen-parte[data-parte="lugar"]')].filter(e => e.getAnimations().length).length;
       if (n) return ok(n); if (performance.now() - t0 > 2500) return ok(0); requestAnimationFrame(ver); }; ver(); })"""), "o chão devia estar caindo"
-    # Só os laços (chama, água, brilho) continuam; e tudo está à vista.
+    # Só os laços (água, brilho) continuam; e tudo está à vista.
     pg.wait_for_function("""() => ![...document.querySelectorAll('#cbt-campo *')].some(e => e.getAnimations()
       .some(a => a.playState === 'running' && a.effect.getTiming().iterations !== Infinity))""", timeout=9000)
-    sumidos = pg.evaluate("""() => [...document.querySelectorAll('#cbt-cenario .cen-parte, .cbt-zona, .cbt-obj, .cbt-ficha, .cbt-ficha-nome')]
+    sumidos = pg.evaluate("""() => [...document.querySelectorAll('#cbt-cenario .cen-parte, .cbt-zona, .cbt-ficha, .cbt-ficha-nome')]
       .filter(e => getComputedStyle(e).opacity !== '1').map(e => e.getAttribute('class'))""")
     assert not sumidos and not pg.erros, (sumidos, pg.erros[:3])
 
@@ -185,6 +151,7 @@ def test_com_as_animacoes_desligadas_ele_ja_esta_montado(abrir):
 def test_da_para_jogar_antes_de_ele_terminar(abrir):
     pg = abrir(animado=True)
     pg.wait_for_function("() => /O que fará/.test(document.getElementById('cbt-action-title').textContent)")
-    pg.evaluate("document.querySelector('.cbt-usar').click()")
+    pg.evaluate("[...document.querySelectorAll('#cbt-buttons button')].find(b => /Mover/.test(b.textContent)).click()")
+    pg.evaluate("document.querySelector('.cbt-zona-ir').click()")
     pg.wait_for_function("async () => (await (await authFetch((window.API || '') + '/api/combat/state')).json()).turn_economy.movimento_usado", timeout=5000)
     assert not pg.erros, pg.erros[:3]

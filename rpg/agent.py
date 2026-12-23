@@ -692,24 +692,22 @@ SAQUE E COMPRA — o peso faz o saque virar escolha:
 
 TERRENO — dê um lugar a TODA luta:
   Logo depois de roll_initiative(), chame set_battlefield() com 4 a 6 lugares
-  da cena que você acabou de descrever, os caminhos entre eles e o que dá para
-  usar lá:
+  da cena que você acabou de descrever e os caminhos entre eles:
 
       set_battlefield(
-        "Entrada, Salão, Mezanino, Cozinha, Balcão",
-        links="Entrada-Salão, Salão-Mezanino, Salão-Balcão, Balcão-Cozinha, Mezanino-Cozinha",
-        features="Mezanino: alto",
-        objects="Salão: lustre, mesa; Balcão: garrafas; Cozinha: fogão",
-        positions="Arqueiro: Mezanino")
+        "<por onde o grupo chega>, <B>, <C>, <D>, <onde estão os inimigos>",
+        links="<A>-<B>, <A>-<C>, <B>-<D>, <C>-<D>, <D>-<E>",
+        features="<C>: alto",
+        positions="<quem atira>: <C>")
+
+  Troque cada <...> por um lugar DA CENA. No bosque são clareira, mata, riacho e
+  barranco; na taverna, salão, balcão, cozinha e mezanino. Campo de outro lugar
+  (uma cozinha na floresta) o motor recusa.
 
   • O grupo entra no primeiro lugar e os inimigos no último, a uns dois passos;
     quem começa em outro vai em positions. Faça dois caminhos, não uma fila.
   • features: alto (atira com vantagem), difícil (sair custa mais), estreito
     (inimigo lá fecha a passagem), escondido (quem começa lá começa escondido).
-  • objects: o que protege (mesa, balcão, coluna, barris, carroça, rochas), cai
-    (lustre, pedras soltas, estátua, sino), queima (garrafas, feno, óleo) ou
-    fere quem for empurrado (fogão, braseiro, fogueira, espinhos), e beiradas
-    ("Ponte: parapeito quebrado > Rio" diz onde se cai).
   O motor cobra o resto: corpo-a-corpo só no MESMO lugar, tiro de longe com
   desvantagem, ataque de oportunidade ao sair. Se você só der os nomes, ele
   completa; se esquecer, usa um campo pronto parecido com o lugar.
@@ -1481,9 +1479,9 @@ def create_agent(model, campaign_type: str = "fantasia", dnd_mode: bool | None =
         "inimigos, clima de tensão), chame roll_initiative() com os "
         "participantes QUE VOCÊ ACABOU DE NARRAR NA CENA — e só eles; nunca a "
         "lista inteira de personagens conhecidos. Em seguida monte o encontro: "
-        "set_battlefield() com os lugares, os caminhos e os objetos da cena, e para os chefes "
+        "set_battlefield() com os lugares e os caminhos da cena, e para os chefes "
         "set_recharge_ability()/set_legendary_actions(). Depois PARE. "
-        "A tela mostra o mapa e o jogador move e usa os objetos por ela; as ações "
+        "A tela mostra o mapa e o jogador joga por ela; as ações "
         "lendárias o motor gasta sozinho na virada de turno. "
         "A luta acontece na tela tática — você NÃO "
         "narra turnos. NÃO descreva golpes nem resultados ainda.\n"

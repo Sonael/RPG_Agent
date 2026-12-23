@@ -283,7 +283,7 @@ def test_luta_sem_areas_ganha_as_de_sempre(luta):
     cs = memory.campaign["combat_state"]
     cs.update(zonas=[], round=1, agiram=[])
     assert td.dividir_o_campo_se_faltou()
-    assert len(cs["zonas"]) >= 4 and cs["ligas"] and cs["objetos"] and td._zona_de("Bram") != td._zona_de("Zix")
+    assert len(cs["zonas"]) >= 4 and cs["ligas"] and td._zona_de("Bram") != td._zona_de("Zix")
     assert not td.dividir_o_campo_se_faltou(), "as do Mestre (ou estas) ficam"
     cs.update(zonas=[], campo_completo=False, round=2)
     assert not td.dividir_o_campo_se_faltou(), "no meio da luta, não"

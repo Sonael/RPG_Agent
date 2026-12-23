@@ -39,18 +39,16 @@ Quando `combat_mode == "tela"`:
 ```
 
 Quando a luta tem lugares, o campo vira um **mapa**: cada lugar com o seu chão,
-ligado aos outros por caminhos pontilhados, com as fichas em cima e os objetos na
-beirada. No celular o mesmo mapa fica em pé. O motor manda tudo pronto em
-`snapshot.campo` (`campo.para_a_tela`: coluna e linha de cada lugar, caminhos,
-objetos e o que quem está na vez pode usar); `static/js/campo.js` só desenha, e
+ligado aos outros por caminhos pontilhados, com as fichas em cima. No celular o mesmo mapa fica em pé. O motor manda tudo pronto em
+`snapshot.campo` (`campo.para_a_tela`: coluna e linha de cada lugar, caminhos
+e aonde quem está na vez chega); `static/js/campo.js` só desenha, e
 `posicionarNoMapa`, em `combat.js`, põe as fichas.
 
-Embaixo, o painel **O lugar** mostra a regra de onde está quem joga e os objetos ao
-alcance, com o botão e o custo. Tocar noutro lugar ou num objeto troca o painel; no
-computador ele divide o espaço com o Diário.
+Embaixo, o painel **O lugar** mostra a regra de onde está quem joga, quem está lá e
+aonde se vai dali. Tocar noutro lugar troca o painel; no computador ele divide o espaço com o Diário.
 
 **O cenário se monta** na abertura (`Anim.montarCenario`): o chão entra lugar por
-lugar, os caminhos se desenham, os objetos caem e as fichas chegam por último. Dá
+lugar, os caminhos se desenham e as fichas chegam por último. Dá
 para jogar antes de terminar, e com as animações desligadas ele já aparece inteiro.
 
 **Mover é tocar na zona**, como atacar é tocar no alvo: escolhido o Mover, as

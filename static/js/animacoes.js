@@ -1067,14 +1067,12 @@ const Anim = (() => {
       attack_hit: golpe, attack_crit: golpe, attack_miss: golpe, attack_fumble: golpe,
       ability: magia, item_attack: magia, item_buff: reforco, temp_hp: reforco, defend: defesa, cover: defesa, stabilize: reforco,
       death_save: marcaDoAutor, condition: marca, burning: queima, legendary: marcaDoAutor, reaction: marcaDoAutor, surrender: marcaDoAutor, flee: foge,
-      objeto: cenaDoObjeto, area_dano: doObjeto,
     };
-    const lista = (eventos || []).filter(e => CENA[e.type] && (e.type !== 'area_dano' || e.objeto) && (P(e.actor) || P(e.target))).slice(-7);
+    const lista = (eventos || []).filter(e => CENA[e.type] && (P(e.actor) || P(e.target))).slice(-7);
     const passo = lista.length > 3 ? 430 : 620;
     for (const e of lista) {
       // A mesma magia em vários alvos é uma explosão só.
-      const junto = anterior && ((e.type === 'ability' && anterior.type === 'ability' && anterior.actor === e.actor && anterior.ability === e.ability)
-        || (e.type === 'area_dano' && anterior.objeto === e.objeto));
+      const junto = anterior && e.type === 'ability' && anterior.type === 'ability' && anterior.actor === e.actor && anterior.ability === e.ability;
       if (anterior && !junto) t += passo;
       const dur = CENA[e.type](e, t);
       if (e.target && dur !== undefined) acerto[e.target] = t + dur;
@@ -1135,35 +1133,6 @@ const Anim = (() => {
     }
     return fim;
 
-    // Um objeto do cenário caiu ou pegou fogo: ele cai no lugar, e a mesa sente.
-    function cenaDoObjeto(e, em) {
-      const lugar = [...mesa.querySelectorAll('.cbt-zona[data-zona]')].find(z => z.dataset.zona === e.zona);
-      if (!lugar) return 0;
-      const fogo = !!lugar.classList.contains('cbt-zona-fogo');
-      const peca = [...mesa.querySelectorAll('.cbt-obj')].find(o => o.textContent.trim() === e.objeto);
-      const desenho = peca && mesa.querySelector(`#cbt-cenario [data-obj="${peca.dataset.obj}"]`);
-      if (desenho && !fogo) mover(desenho, [{ transform: 'translate(0,-130px) rotate(-20deg)' }, { transform: 'translate(0,0) rotate(6deg)', offset: .6, easing: 'ease-out' }, { transform: 'none' }], { duration: 560, delay: em, easing: 'cubic-bezier(.6,0,1,.6)' });
-      depois(em + 330, () => {
-        const c = centro(lugar);
-        if (fogo) {
-          clarao(c.x, c.y, c.l * .5, 'rgba(255,190,90,.8)', 420);
-          explodir(c.x, c.y + c.a * .2, { n: 46, forca: 260, g: -260, vida: 1.2, formas: ['brasa', 'ponto'], cores: ['#ffd667', '#f0842e', '#e2622a'], tam: 10 });
-        } else {
-          onda(c.x, c.y, c.l * .42, '#e6c25e', { dur: 520 });
-          poeira(c.x, c.y + c.a * .25, c.l * .7, 22);
-          explodir(c.x, c.y, { n: 30, forca: 420, formas: ['caco', 'risco'], cores: ['#c9a64a', '#8b6b16', '#b8bdc8'], tam: 10, vida: .9 });
-        }
-        tremer(mesa, fogo ? 6 : 14, 420);
-      });
-      return 330;
-    }
-    // Quem o objeto pegou (ou quem foi empurrado contra ele).
-    function doObjeto(e, em) {
-      const B = P(e.target);
-      if (!B) return 0;
-      mover(B, [{ transform: 'none' }, { transform: 'translate(0,9px) rotate(-8deg)', offset: .3 }, { transform: 'none' }], { duration: 420, delay: em + 340 });
-      return 360;
-    }
     // As cenas: cada uma devolve em quanto tempo o efeito chega ao alvo.
     function golpe(e, em) {
       const A = P(e.actor), B = P(e.target);
@@ -1316,9 +1285,8 @@ const Anim = (() => {
   }
 
   // O cenário montado na frente do jogador: o chão de cada lugar cai na mesa, do
-  // lado do grupo para o dos inimigos; as árvores brotam; os caminhos se pontilham;
-  // os objetos são postos um a um. Devolve quando as fichas podem entrar.
-  const PENDURADO = /^(lustre|sino|estalactite|carga)/;
+  // lado do grupo para o dos inimigos; as árvores brotam; os caminhos se pontilham.
+  // Devolve quando as fichas podem entrar.
   function montarCenario(mesa, passou, inicio, soRotulos) {
     const svg = mesa && mesa.querySelector('#cbt-cenario svg');
     if (!ligadas() || !svg) return 0;
@@ -1341,19 +1309,11 @@ const Anim = (() => {
       partes('enfeite').forEach((el, i) => entra(el, [{ opacity: 0, transform: 'scale(0)' }, { opacity: 1, transform: 'scale(1.16)', offset: .65 }, { opacity: 1, transform: 'none' }], (hora[el.dataset.lugar] || inicio) + 300 + (i % 14) * 28, 380));
       partes('vaos').forEach(el => entra(el, [{ opacity: 0 }, { opacity: 1 }], fimDoChao - 260, 260));
       partes('pontos').forEach(g => [...g.children].forEach((liga, k) => [...liga.children].forEach((p, i) => entra(p, [{ opacity: 0 }, { opacity: 1 }], fimDoChao - 120 + k * 60 + i * 34, 140))));
-      partes('objeto').forEach((el, i) => {
-        const em = fimDoChao + i * 110, pende = PENDURADO.test(el.dataset.obj);
-        const a = entra(el, pende
-          ? [{ opacity: 0, transform: 'translate(0,-150px) rotate(-16deg)' }, { opacity: 1, transform: 'translate(0,0) rotate(11deg)', offset: .5 }, { transform: 'translate(0,0) rotate(-6deg)', offset: .75 }, { opacity: 1, transform: 'none' }]
-          : [{ opacity: 0, transform: 'translate(0,-130px) scale(1.25)' }, { opacity: 1, transform: 'translate(0,0) scale(1.06,.9)', offset: .6, easing: 'ease-out' }, { opacity: 1, transform: 'translate(0,-6px) scale(1)', offset: .8 }, { opacity: 1, transform: 'none' }], em, pende ? 720 : 440, pende ? 'ease-out' : 'ease-in');
-        if (!pende) pousa(a, el, em + 264, 7);
-      });
     }
-    // Os rótulos: o nome do lugar assim que ele pousa, o do objeto assim que ele cai.
+    // Os rótulos: o nome do lugar assim que ele pousa.
     const nomes = [...mesa.querySelectorAll('.cbt-zona[data-zona]')];
     nomes.forEach((el, i) => { const em = (hora[i] || inicio) + 380; if (em + 260 > passou) entra(el, [{ opacity: 0, transform: 'translate(0,8px)' }, { opacity: 1, transform: 'none' }], em, 260); });
-    [...mesa.querySelectorAll('.cbt-obj')].forEach((el, i) => { const em = fimDoChao + i * 110 + 330; if (em + 240 > passou) entra(el, [{ opacity: 0, transform: 'scale(.5)' }, { opacity: 1, transform: 'scale(1.1)', offset: .7 }, { opacity: 1, transform: 'none' }], em, 240); });
-    return fimDoChao + Math.min(4, partes('objeto').length) * 110 + 120;
+    return fimDoChao + 120;
   }
   // As fichas são postas na mesa uma a uma; as que ainda não caíram num redesenho
   // seguem o compasso.
