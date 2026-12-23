@@ -660,3 +660,58 @@ body.game-page .settings-quota .quota-barra { height: 8px; margin-top: 9px; bord
 body.game-page .settings-acoes-campanha { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 body.game-page .settings-acoes-campanha .clean-button { min-height: 46px; margin: 0; padding: 6px 12px; border: 2px solid var(--tb-naval); border-radius: 13px; background: var(--tb-papel); color: var(--tb-naval); font-family: var(--tb-texto); font-weight: 700; font-size: 15px; }
 body.game-page .settings-acoes-campanha .settings-sair { border-color: var(--tb-vermelho); color: var(--tb-vermelho); }
+
+/* "O que posso fazer?" (sugestoes.js): fechado, um botão em cima do campo; a
+   lista abre para cima, por cima da conversa, e nada sai do lugar. */
+.sugestoes { font-family: var(--tb-texto); }
+.sug-abrir {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 13px; border: 1.5px solid var(--tb-linha); border-radius: 18px;
+  background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 14px; cursor: pointer; white-space: nowrap;
+}
+.sug-abrir:hover:not(:disabled), .sug-abrir[aria-expanded=true] { border-color: var(--tb-naval); background: var(--tb-roxo-papel); }
+.sug-abrir:disabled { opacity: .55; cursor: default; }
+.sug-abrir svg { flex: 0 0 auto; }
+.sug-seta { transition: transform .15s; }
+.sug-abrir[aria-expanded=true] .sug-seta { transform: rotate(180deg); }
+.sug-painel {
+  position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; box-sizing: border-box; width: min(620px, 100%); max-height: min(56vh, 440px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 13px 15px 14px; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); color: var(--tb-tinta);
+  box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 16px 34px rgba(var(--tb-sombra), .25);
+}
+.sug-painel.hidden { display: none; }
+.sug-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.sug-cab b { font-family: var(--tb-titulo); font-weight: 900; font-size: 18px; }
+.sug-fechar { width: 40px; height: 40px; margin: -4px -4px -4px 0; border: 0; border-radius: 50%; background: none; color: var(--tb-tinta); font-size: 16px; cursor: pointer; }
+.sug-fechar:hover { background: var(--tb-roxo-papel); }
+.sug-lista { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.sug-item {
+  display: block; box-sizing: border-box; width: 100%; min-height: 44px; padding: 9px 13px; border: 1.5px solid var(--tb-linha); border-radius: 11px;
+  background: var(--tb-papel); color: var(--tb-tinta); font-family: var(--tb-texto); font-size: 15.5px; line-height: 1.4; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.sug-item:hover { border-color: var(--tb-naval); background: var(--tb-roxo-papel); }
+.sug-nota { margin: 0; font-size: 14px; line-height: 1.4; color: var(--tb-tinta-2); }
+.sug-painel > .sug-nota { padding: 6px 0; }
+.sug-fim { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 11px; }
+.sug-fim .sug-nota { flex: 1 1 0; }
+.sug-fim .tb-botao { flex: 0 0 auto; min-height: 42px; padding: 0 15px; }
+@media (min-width: 901px) {
+  /* Na faixa entre a conversa e o campo, antes dos botões do lugar. */
+  body.game-page .sugestoes { position: absolute; top: -36px; left: calc(var(--col-esq) + var(--vao)); width: min(620px, calc(100% - var(--col-esq) - var(--col-dir) - 2 * var(--vao))); pointer-events: none; }
+  .sugestoes > * { pointer-events: auto; }
+  body.barra-recolhida.game-page .sugestoes { left: 0; width: min(620px, calc(100% - var(--col-dir) - 18px)); }
+  body.game-page:not(.missao-acabou) #neste-lugar { padding-left: 196px; }
+}
+@media (min-width: 901px) and (max-width: 1280px) { body.game-page .composer-dica-desktop { display: none; } }
+@media (max-width: 900px) {
+  .sugestoes { position: relative; margin-bottom: 7px; }
+  .sug-abrir { min-height: 40px; border-radius: 20px; }
+  .sug-painel { max-height: max(200px, calc(var(--app-height, 100vh) - 340px)); }
+  .sug-painel { padding: 9px 13px 12px; }
+  .sug-cab { margin-bottom: 3px; }
+  .sug-lista { gap: 6px; }
+  .sug-item { padding: 7px 12px; line-height: 1.35; }
+  .sug-fim { margin-top: 9px; }
+  .sug-fim .sug-nota { display: none; }
+  /* Quem já está escrevendo precisa do espaço. */
+  .teclado-aberto .sugestoes { display: none; }
+}

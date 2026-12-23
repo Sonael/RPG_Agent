@@ -37,7 +37,7 @@ O que o jogador vê, com o motor por trás de cada uma.
 
 - [Frontend](telas/visual.md): páginas, scripts, temas, animações e espaçamento
 - [Barra lateral](telas/barra-lateral.md)
-- [A conversa](telas/conversa.md): reescrever o texto e recarregar a página
+- [A conversa](telas/conversa.md): reescrever o texto, ideias do que fazer e recarregar a página
 - [Combate](telas/combate.md)
 - [Nível ("A Ascensão")](telas/nivel.md)
 - [Magias ("O Grimório")](telas/grimorio.md)

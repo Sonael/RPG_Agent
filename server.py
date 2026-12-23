@@ -34,6 +34,7 @@ from rpg import chaves
 from rpg import medicao
 from rpg import modelos
 from rpg import rapida
+from rpg import sugestoes
 from rpg.auth import require_auth, register as auth_register, login as auth_login, refresh_session
 from rpg.agent import create_agent, get_campaign_config
 from rpg.session import APP_NAME, create_runner
@@ -3769,6 +3770,51 @@ def reescrever_fala():
 
 
 # ---------------------------------------------------------------------------
+# O que fazer agora: sugestões para quem joga
+# ---------------------------------------------------------------------------
+
+@app.route("/api/chat/sugestoes", methods=["POST"])
+@require_auth
+def sugerir_acoes():
+    """
+    Ideias do que fazer nesta cena, para pôr no campo de escrever. Só lê: não
+    entra na conversa do Mestre nem muda o jogo. A lista fica guardada enquanto
+    a cena é a mesma; {"outras": true} pede uma nova.
+    """
+    data = request.get_json(silent=True) or {}
+    sess = _sessions.get(g.user_id)
+    if not sess:
+        return jsonify({"error": "Sessão não iniciada"}), 400
+    if _em_turno(sess):
+        return jsonify({"error": "O Mestre ainda está respondendo. Espere a resposta chegar."}), 409
+    if (memory.campaign.get("combat_state") or {}).get("is_active"):
+        return jsonify({"aviso": "A luta está acontecendo: escolha a sua ação na tela de combate."})
+    conversa = [m for m in (memory.campaign.get("conversation_history") or [])[-12:]
+                if (m.get("text") or "").strip() and not (
+                    m.get("role") == "user" and _tipo_de_mensagem_interna(m["text"], m.get("interno")))]
+    if not conversa or conversa[-1].get("role") != "assistant":
+        return jsonify({"aviso": "As sugestões aparecem depois que o Mestre falar."})
+    cena = conversa[-1]["text"]
+    if _PEDIU_O_DADO_RE.search(cena):
+        return jsonify({"aviso": "O Mestre está esperando um dado: role no botão ao lado de onde você escreve."})
+
+    guardadas = sess.get("sugestoes") or {}
+    vistas = guardadas.get("vistas", []) if guardadas.get("cena") == cena else []
+    if vistas and not data.get("outras"):
+        return jsonify({"ok": True, "sugestoes": guardadas["lista"]})
+    aqui = _lugar_da_cena(memory.campaign)
+    genero = get_campaign_config(memory.campaign.get("campaign_type") or "fantasia",
+                                 bool(memory.campaign.get("dnd_mode")))["label"]
+    prompt = sugestoes.pedido(genero, conversa[-5:], memory.campaign.get("current_location") or "",
+                              aqui["pessoas"], _missoes_ativas(), vistas[-12:])
+    lista, erro = _json_da_ia(prompt, data, "sugestoes", 30, sugestoes.limpar, "as sugestões")
+    if erro:
+        return erro
+    sess["sugestoes"] = {"cena": cena, "lista": lista, "vistas": vistas + lista}
+    return jsonify({"ok": True, "sugestoes": lista})
+
+
+# ---------------------------------------------------------------------------
 # Memória
 # ---------------------------------------------------------------------------
 
@@ -4290,7 +4336,7 @@ def _rascunho(id_: str) -> dict | None:
     return _rascunhos_rapida.get(g.user_id, {}).get(id_)
 
 
-def _json_da_ia(prompt: str, data: dict, escopo: str, maximo: int, aproveitar):
+def _json_da_ia(prompt: str, data: dict, escopo: str, maximo: int, aproveitar, coisa: str = "a missão"):
     """
     Pede um JSON ao modelo do jogador e o passa por `aproveitar(dados)`.
     (resultado, None) ou (None, resposta de erro pronta).
@@ -4307,7 +4353,7 @@ def _json_da_ia(prompt: str, data: dict, escopo: str, maximo: int, aproveitar):
     try:
         return aproveitar(_extrair_json_da_ia(_texto_do_modelo(model, prompt, api_key))), None
     except ValueError as e:
-        return None, (jsonify({"error": str(e).replace("o mundo", "a missão")}), 502)
+        return None, (jsonify({"error": str(e).replace("o mundo", coisa)}), 502)
     except Exception as e:
         _dbg(f"[RAPIDA] {escopo}: {_short(str(e), 300)}")
         return None, (jsonify({"error": _motivo_da_falha_da_ia(str(e))}), 502)

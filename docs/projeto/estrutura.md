@@ -43,6 +43,7 @@ o nome do pacote. Também não há variável de ambiente nova.
 │   ├── diario.py          O diário como livro: capítulos com eventos, personagens e missões
 │   ├── tools_dnd.py       Motor D&D 5e + combate (~7900 linhas, 38 tools)
 │   ├── resolucao.py       Como cada magia e habilidade se resolve: efeito, alcance, modo, recusa
+│   ├── sugestoes.py       Ideias do que fazer na cena, só com o que o jogador sabe
 │   ├── subclasses.py      Ações de arquétipo e metamagia
 │   ├── passivas.py        O que vale sozinho: resistências, dano a mais, começo do turno
 │   ├── escolhidas.py      O que o jogador marca no nível: totem, técnica, especialização, invocações
@@ -121,5 +122,6 @@ o nome do pacote. Também não há variável de ambiente nova.
         ├── menu.js        Wizard, edição, importação, modelos
         ├── game.js        Chat, comandos, sidebar, dice tray
         ├── reescrever.js  Outro texto para a última fala do Mestre
+        ├── sugestoes.js   "O que posso fazer?", em cima do campo de escrever
         └── combat.js      Tela tática "Pergaminho Épico"
 ```

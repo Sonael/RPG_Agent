@@ -66,6 +66,7 @@
       // Voltar no passo 3 vai ao 2: fechar jogaria fora o que foi digitado.
       for (let p = 2; passo[id] && p <= passo[id](); p++) por(`${id}:${p}`, () => chamar(voltarPasso[id]));
     });
+    if (el('sug-painel') && aVista('sug-painel')) por('sug-painel', () => window.Sugestoes?.fechar());
     if (el('settings-panel')?.classList.contains('open')) por('settings-panel', () => chamar('toggleSettingsPanel'));
     if (el('levelup-popup')) por('levelup-popup', () => el('levelup-popup')?.remove());
     if (el('hab-info-popup')) por('hab-info-popup', () => chamar('fecharHabInfo'));

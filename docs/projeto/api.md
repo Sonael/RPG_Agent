@@ -44,6 +44,8 @@ acessam memória):
     andamento, 409.
 - `POST /api/chat/reescrever` `{pedido}` ou `{voltar: true}` → outro texto para a
   última fala do Mestre, sem mudar o jogo.
+- `POST /api/chat/sugestoes` `{outras}` → `{sugestoes: [...]}`, ideias do que fazer na
+  cena, ou `{aviso}` quando não é hora (dado pedido, luta em andamento).
 
 ## Memória (CRUD para a sidebar)
 

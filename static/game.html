@@ -164,6 +164,11 @@
         <div id="neste-lugar" class="neste-lugar"></div>
 
         <div id="input-area">
+          <!-- Ideias para quem não sabe o que fazer (sugestoes.js). -->
+          <div id="sugestoes" class="sugestoes">
+            <div id="sug-painel" class="sug-painel hidden" role="region" aria-label="Sugestões do que fazer"></div>
+            <button type="button" id="sug-abrir" class="sug-abrir" aria-expanded="false" aria-controls="sug-painel" onclick="Sugestoes.alternar()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.6.5 1 1.200 1 2.100h5c0-.9.4-1.600 1-2.100A6 6 0 0 0 12 3z"/></svg>O que posso fazer?<svg class="sug-seta" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg></button>
+          </div>
           <div style="position:relative;">
 
             <div id="cmd-menu" class="hidden">
@@ -283,6 +288,7 @@
   <script src="/static/js/oficina.js?v=1"></script>
   <script src="/static/js/game.js?v=56"></script>
   <script src="/static/js/reescrever.js?v=1"></script>
+  <script src="/static/js/sugestoes.js?v=1"></script>
   <script src="/static/js/combat.js?v=33"></script>
   <script src="/static/js/shop.js?v=18"></script>
   <script src="/static/js/levelup.js?v=14"></script>

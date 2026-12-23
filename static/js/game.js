@@ -238,7 +238,7 @@ function selectCmd(i) {
 
 function onInputChange(el) {
   autoResize(el);
-  if (el.value.startsWith('/')) openCmdMenu(el.value);
+  if (el.value.startsWith('/')) { window.Sugestoes?.fechar(); openCmdMenu(el.value); }
   else closeCmdMenu();
 }
 
@@ -313,6 +313,7 @@ async function sendToAgent(text, registrar, interno, aoTexto) {
   waiting = true;
   setInputDisabled(true);
   window.Reescrever?.tirar();
+  window.Sugestoes?.nova();
 
   const typId = appendTyping();
   let pendingTools = [];
@@ -1027,7 +1028,7 @@ function renderViolations(violations) {
 }
 
 function scrollDown() { const h = document.getElementById('chat-history'); h.scrollTop = h.scrollHeight; }
-function setInputDisabled(d) { document.getElementById('chat-input').disabled = d; document.getElementById('send-btn').disabled = d; }
+function setInputDisabled(d) { document.getElementById('chat-input').disabled = d; document.getElementById('send-btn').disabled = d; document.getElementById('sug-abrir').disabled = d; }
 
 // ═══════════════════════════════════════
 //  Sidebar (desenhada por barra.js)
@@ -1226,6 +1227,9 @@ function posicionarPilulas() {
   if (menu && !menu.classList.contains('hidden') && menu.offsetHeight > 0) {
     topo = Math.min(topo, menu.getBoundingClientRect().top);
   }
+  // A lista de sugestões flutua do mesmo jeito.
+  const sug = document.getElementById('sug-painel');
+  if (sug && sug.offsetHeight > 0) topo = Math.min(topo, sug.getBoundingClientRect().top);
   // 12px de folga acima do que estiver mais alto.
   const base = Math.max(20, Math.round(window.innerHeight - topo + 12));
   raiz.style.setProperty('--pilula-base', `${base}px`);
@@ -1270,7 +1274,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // altura quando a barra lateral desenha os botões, empurrando o campo para
   // cima: sem observá-la, a pílula ficava com a medida antiga, por cima dele.
   const obs = new ResizeObserver(posicionarPilulas);
-  ['input-area', 'cmd-menu', 'barra-inferior'].forEach(id => {
+  ['input-area', 'cmd-menu', 'sug-painel', 'barra-inferior'].forEach(id => {
     const el = document.getElementById(id);
     if (el) obs.observe(el);
   });

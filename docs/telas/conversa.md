@@ -21,6 +21,20 @@ algo. Não serve para rolar o dado de novo:
 Um fato que a IA mude sem mexer em dado nenhum não é detectado: a ordem do pedido é a
 única defesa, e o texto anterior está a um toque.
 
+## O que posso fazer?
+
+Em cima do campo de escrever há um botão fechado (`static/js/sugestoes.js`,
+`POST /api/chat/sugestoes`, `rpg/sugestoes.py`). Aberto, ele traz quatro ideias para a
+cena de agora. Escolher uma preenche o campo, e quem envia é o jogador, depois de mudar
+o que quiser. O que já estava escrito fica, com a sugestão depois.
+
+- **A IA só é chamada quando se abre**, uma vez por cena. "Outras ideias" pede mais uma.
+- **Só entra o que o jogador já sabe**: a conversa, o lugar, as pessoas, as missões em
+  aberto, a ficha e a mochila do personagem. O roteiro da missão rápida e os segredos
+  ficam de fora do pedido.
+- **Nada muda no jogo**: é um pedido avulso, sem ferramentas, fora da conversa do Mestre.
+- Com um dado pedido ou uma luta em andamento, a lista diz o que fazer, sem chamar a IA.
+
 ## Recarregar a página
 
 A abertura da campanha fica guardada no navegador, e cada recarga a mandava de novo: o
@@ -59,5 +73,6 @@ mochila, aparecia no meio da cena. O recado ao Mestre que vem dentro de um resul
 ## Testes
 
 `test_correcoes_da_partida.py` (as rotas e o motor) e
-`test_reescrever_e_recarregar_navegador.py` (as telas). `test_celular_navegador.py` usa
+`test_reescrever_e_recarregar_navegador.py` (as telas). `test_sugestoes.py` e
+`test_sugestoes_navegador.py` cobrem as ideias. `test_celular_navegador.py` usa
 360 px, toque e um teclado imitado: o de verdade só se vê num aparelho.

@@ -301,7 +301,9 @@ def test_magia_que_so_fere_hostis_nao_pede_confirmacao(celular):
     # O botão desliga já no clique; o diário só muda com a resposta do motor.
     pg.wait_for_function("() => document.getElementById('cbt-log').textContent.includes('Radiância')",
                          timeout=8000)
-    assert _vida(pg, "Natasha") == natasha and _vida(pg, "Lobo Sombrio") < lobo
+    # Em número: como texto, "6/22" vem depois de "22/22".
+    pv = lambda v: int(v.split("/")[0])
+    assert _vida(pg, "Natasha") == natasha and pv(_vida(pg, "Lobo Sombrio")) < pv(lobo)
     assert not erros, erros[:3]
 
 
