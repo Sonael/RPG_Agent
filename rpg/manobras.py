@@ -366,11 +366,10 @@ def empurrar(ator: str, alvo: str, modo: str) -> str:
         if not any(td._norm_txt(c.get("nome", "") if isinstance(c, dict) else str(c)) == "caido" for c in conds):
             conds.append({"nome": "Caído", "duracao": None})
         return f"{a['name']} derruba {b['name']}: {linha} — **CAÍDO**."
-    zonas = td._zonas()
-    aqui = td._zona_de(b["name"])
-    i = zonas.index(aqui) if aqui in zonas else 0
-    destino = zonas[i + 1] if i + 1 < len(zonas) else zonas[i - 1]
-    memory.campaign["combat_state"].setdefault("posicoes", {})[memory.char_key(b["name"])] = destino
+    from rpg import campo
+    aqui = td._zona_de(b["name"]) or td._zonas()[0]
+    destino = campo.para_longe(aqui)
+    td._por_zona(b["name"], destino)
     soltos = soltar_quem_agarrou(b["name"])
     return (f"{a['name']} empurra {b['name']} de {aqui} para {destino}: {linha}."
             + (f" ({'; '.join(soltos)})" if soltos else ""))

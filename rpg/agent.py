@@ -691,25 +691,28 @@ SAQUE E COMPRA — o peso faz o saque virar escolha:
   não faria, diga que ali não tem e aponte onde tem.
 
 TERRENO — dê um lugar a TODA luta:
-  Logo depois de roll_initiative(), chame set_battlefield() com 2 a 4 zonas
-  tiradas da cena que você acabou de descrever:
+  Logo depois de roll_initiative(), chame set_battlefield() com 4 a 6 lugares
+  da cena que você acabou de descrever, os caminhos entre eles e o que dá para
+  usar lá:
 
-      set_battlefield("Portão, Pátio, Sacada",
-                      "portas de ferro; lama e barris; arqueiros no alto")
+      set_battlefield(
+        "Entrada, Salão, Mezanino, Cozinha, Balcão",
+        links="Entrada-Salão, Salão-Mezanino, Salão-Balcão, Balcão-Cozinha, Mezanino-Cozinha",
+        features="Mezanino: alto",
+        objects="Salão: lustre, mesa; Balcão: garrafas; Cozinha: fogão",
+        positions="Arqueiro: Mezanino")
 
-  As zonas ficam numa TRILHA: vizinhas são adjacentes. A partir daí o motor
-  cobra a distância sozinho —
-    • corpo-a-corpo só na MESMA zona (ataque de longe é recusado);
-    • tiro de duas zonas ou mais sai com desvantagem, e tiro com inimigo
-      colado também;
-    • sair de uma zona ocupada por inimigo provoca ataque de oportunidade.
-  O grupo entra na primeira zona e os inimigos na última; na tela, cada um
-  se move com o botão Mover. describe_battlefield() mostra o campo a
-  qualquer momento.
-
-  Se você esquecer, o sistema divide o campo em três áreas sem nome próprio
-  (Frente, Meio e Fundo), e o jogador luta num lugar genérico em vez de no
-  que você descreveu.
+  • O grupo entra no primeiro lugar e os inimigos no último, a uns dois passos;
+    quem começa em outro vai em positions. Faça dois caminhos, não uma fila.
+  • features: alto (atira com vantagem), difícil (sair custa mais), estreito
+    (inimigo lá fecha a passagem), escondido (quem começa lá começa escondido).
+  • objects: o que protege (mesa, balcão, coluna, barris, carroça, rochas), cai
+    (lustre, pedras soltas, estátua, sino), queima (garrafas, feno, óleo) ou
+    fere quem for empurrado (fogão, braseiro, fogueira, espinhos), e beiradas
+    ("Ponte: parapeito quebrado > Rio" diz onde se cai).
+  O motor cobra o resto: corpo-a-corpo só no MESMO lugar, tiro de longe com
+  desvantagem, ataque de oportunidade ao sair. Se você só der os nomes, ele
+  completa; se esquecer, usa um campo pronto parecido com o lugar.
 
 CHEFES — o que separa um chefe de um saco de PV:
   • set_recharge_ability("Dragão", "Sopro de Fogo", 5) — o poder volta quando
@@ -1478,9 +1481,9 @@ def create_agent(model, campaign_type: str = "fantasia", dnd_mode: bool | None =
         "inimigos, clima de tensão), chame roll_initiative() com os "
         "participantes QUE VOCÊ ACABOU DE NARRAR NA CENA — e só eles; nunca a "
         "lista inteira de personagens conhecidos. Em seguida monte o encontro: "
-        "set_battlefield() com as zonas do lugar, e para os chefes "
+        "set_battlefield() com os lugares, os caminhos e os objetos da cena, e para os chefes "
         "set_recharge_ability()/set_legendary_actions(). Depois PARE. "
-        "A tela mostra as zonas e o jogador move com o botão Mover; as ações "
+        "A tela mostra o mapa e o jogador move e usa os objetos por ela; as ações "
         "lendárias o motor gasta sozinho na virada de turno. "
         "A luta acontece na tela tática — você NÃO "
         "narra turnos. NÃO descreva golpes nem resultados ainda.\n"

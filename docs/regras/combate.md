@@ -244,9 +244,10 @@ cada turno e uma tela de tabuleiro. Zonas dão o que importa — perto/longe,
 quem está trancado com quem, terreno com nome — ao custo de uma palavra por
 combatente.
 
-Topologia **linear**: as zonas formam uma trilha e a adjacência são os
-vizinhos na lista. `["Portão", "Pátio", "Sacada"]` → Portão↔Pátio = 1,
-Portão↔Sacada = 2.
+Os lugares formam um **mapa**: `links` diz quem se liga a quem, e a distância é
+o menor caminho entre dois lugares (`rpg/campo.py`). Sem `links`, vale a fila
+antiga (`["Portão", "Pátio", "Sacada"]`, vizinhos na lista), que é como seguem as
+lutas abertas antes desta versão.
 
 | distância | regra |
 |---|---|
@@ -254,9 +255,34 @@ Portão↔Sacada = 2.
 | adjacente | só à distância, sem penalidade |
 | 2 ou mais | só à distância, com desvantagem (alcance longo) |
 
-Ferramentas: `set_battlefield` (2 a 6 zonas; grupo na primeira, inimigos na
-última), `describe_battlefield`, `move_combatant` (uma zona; `dash=True` para
-duas, gastando a Ação).
+Ferramentas: `set_battlefield` (2 a 6 lugares, com `links`, `features`, `objects`
+e `positions`; grupo no primeiro, inimigos no último), `describe_battlefield`,
+`move_combatant` (um passo; `dash=True` para dois, gastando a Ação).
+
+**O tipo do lugar** (`features`):
+
+| tipo | regra |
+|---|---|
+| alto | atirar de lá em quem não está no alto tem vantagem |
+| difícil | sair custa dois passos: só com a Disparada |
+| estreito | um inimigo de pé lá fecha a passagem; dá para voltar por onde se veio |
+| escondido | quem começa a luta lá começa escondido |
+
+**Os objetos** (`objects`), que o jogador usa pela tela (`combat_action`
+`"objeto"`) e o inimigo também:
+
+| tipo | exemplos | custo | o que faz |
+|---|---|---|---|
+| protege | mesa, barris, caixas, rochas | Movimento | +2 na CA contra tiros, até sair do lugar |
+| protege mais | balcão, coluna, carroça | Movimento | +5 na CA contra tiros, até sair do lugar |
+| cai | lustre, pedras soltas, sino | Ação | dano em todos os que estão embaixo; DES evita; uma vez só |
+| queima | garrafas, feno, óleo | Ação | dano na hora, e o lugar pega fogo até o fim da luta |
+| fere | fogão, braseiro, espinhos | Ação | disputa de força para empurrar alguém nele |
+| beirada | parapeito quebrado, amurada | Ação | disputa de força: quem perde cai no lugar de baixo |
+
+O dano do objeto pega aliado também: a resposta traz `aliados`, e a tela pergunta
+antes. Recusa (longe, já usado, fora da vez) não gasta nada. O inimigo só derruba
+ou queima se não atingir os dele, e bicho não corta corda (`jogada_do_inimigo`).
 
 Três decisões que valem registro:
 
@@ -272,9 +298,17 @@ Três decisões que valem registro:
   liberada (`_campo_pronto`). `set_battlefield` chamado antes de `roll_initiative`, no
   mesmo turno, fica guardado e vale na luta. As áreas da luta anterior são apagadas:
   sobravam para a seguinte.
-- **O motor divide se o Mestre esquecer.** Luta aberta sem `set_battlefield`
-  ganha três áreas no fim do turno (Frente, Meio e Fundo, em
-  `dividir_o_campo_se_faltou`), só na primeira rodada. Combate já em andamento
+- **O motor completa o que o Mestre não disse.** Luta aberta sem `set_battlefield`
+  ganha um dos 14 campos prontos (`campo.PRONTOS`: taverna, ponte, caverna, nave,
+  rua...), escolhido pelo nome do lugar e pela cena; se vieram só os nomes, ele tira
+  os caminhos, os tipos e os objetos da descrição (`campo.completar`). Só na
+  primeira rodada, antes de alguém agir.
+- **O que foi narrado entra no campo.** A mesa em que o grupo estava sentado e que
+  o Mestre esqueceu em `objects` é posta por `campo._da_narracao`: ele lê a resposta
+  que abriu a luta e até três falas anteriores no mesmo lugar (`bastidores.lugar`).
+  Fala de personagem, negação ("não há mesas"), comparação ("como uma estátua") e
+  material ("ponte de pedra") não contam. O que o Mestre pôs nunca sai; os objetos
+  do campo pronto cedem a vaga. No máximo seis, dois por lugar. Combate já em andamento
   sem zonas segue sem elas e não muda de regra no meio do caminho.
 
 #### Dois defeitos que as zonas criaram na tela tática

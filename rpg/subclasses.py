@@ -359,12 +359,8 @@ def palma_vibrante(char, hab, alvo, modo):
 
 def _zonas_ate(char: dict, passos: int) -> dict:
     td = _td()
-    zonas = td._zonas()
-    aqui = td._zona_de(char.get("name", ""))
-    if aqui not in zonas:
-        return {}
-    i = zonas.index(aqui)
-    return {z: z for j, z in enumerate(zonas) if 0 < abs(j - i) <= passos}
+    from rpg import campo
+    return {z: z for z in campo.ate(td._zona_de(char.get("name", "")), passos)}
 
 
 def modos_salto_sombrio(char: dict) -> dict:

@@ -1000,6 +1000,7 @@ SPELL_LEVEL_OVERRIDE: dict[str, int] = {
 # quebrava a busca), e a arma mágica batia menos que a comum.
 from rpg import itens as _itens
 from rpg import fichas as _fichas
+from rpg import campo as _campo_bt
 
 
 # ── Tradução PT→EN para busca de raças no Open5e ─────────────────────────────
@@ -4400,10 +4401,13 @@ def _fmt_notas(notas: list[str], indent: str = "   ") -> str:
 # quem está trancado com quem, terreno com nome) a um custo de uma palavra por
 # combatente.
 #
-# Topologia LINEAR: as zonas formam uma trilha, e a adjacência são os vizinhos
-# na lista. Distância = diferença de índice.
+# Topologia: um mapa de lugares ligados (cs["ligas"], em rpg/campo.py). Distância =
+# menor caminho. Sem ligações, as zonas são uma fila e os vizinhos são os da lista:
 #
 #     ["Portão", "Pátio", "Sacada"]     Portão↔Pátio = 1     Portão↔Sacada = 2
+#
+# O lugar pode ter um tipo (alto, difícil, estreito, escondido) e objetos que se
+# usam; as regras deles moram em rpg/campo.py.
 #
 # Regras que isso passa a sustentar:
 #     mesma zona (0)   corpo-a-corpo vale; à distância fica com desvantagem
@@ -4716,6 +4720,8 @@ def _por_zona(char_name: str, zona: str, _junto: bool = True) -> None:
     if cs.get("posicoes", {}).get(memory.char_key(char_name)) != zona:
         # Sair do lugar é sair de trás da cobertura.
         (cs.get("cobertura") or {}).pop(memory.char_key(char_name), None)
+        from rpg import campo
+        campo.anotar_de_onde_veio(char_name, zona)
     cs.setdefault("posicoes", {})[memory.char_key(char_name)] = zona
     # Montado: cavaleiro e montaria andam juntos.
     if _junto:
@@ -4739,7 +4745,8 @@ def _distancia(a: str, b: str) -> int | None:
     za, zb = _zona_de(a), _zona_de(b)
     if za not in zonas or zb not in zonas:
         return None
-    return abs(zonas.index(za) - zonas.index(zb))
+    from rpg import campo
+    return campo.passos(za, zb)
 
 
 def _inimigos_na_zona(char_name: str, zona: str = "") -> list[str]:
@@ -4839,27 +4846,35 @@ def _weapon_is_ranged(weapon: str) -> bool:
                                 "lanca arremess", "flecha", "virote"))
 
 
-def set_battlefield(zones: str, description: str = "") -> str:
+def set_battlefield(zones: str, description: str = "", links: str = "",
+                    features: str = "", objects: str = "", positions: str = "") -> str:
     """
-    Define as ZONAS do campo de batalha — o terreno em que o combate acontece.
+    Define o CAMPO DE BATALHA: os lugares, os caminhos entre eles e o que dá
+    para usar lá.
 
-    As zonas formam uma trilha na ordem informada: vizinhas na lista são
-    adjacentes. Corpo-a-corpo só funciona dentro da MESMA zona; ataques à
-    distância alcançam qualquer zona, com desvantagem a partir de duas de
-    distância. Sair de uma zona ocupada por inimigo provoca ataque de
-    oportunidade.
+    Corpo-a-corpo só funciona dentro do MESMO lugar; ataques à distância
+    alcançam qualquer um, com desvantagem a partir de dois passos. Sair de um
+    lugar ocupado por inimigo provoca ataque de oportunidade.
 
     Chame na MESMA resposta de roll_initiative(), antes ou depois dela: a luta
-    só começa a ser jogada quando a sua resposta termina. Por padrão o grupo entra
-    na primeira zona e os inimigos na última — mova quem começar em outro
-    lugar com move_combatant(). Chamar de novo com as mesmas zonas não
-    reposiciona ninguém.
+    só começa a ser jogada quando a sua resposta termina. O grupo entra no
+    primeiro lugar e os inimigos no último; quem começa em outro vai em
+    positions. Chamar de novo com os mesmos lugares não reposiciona ninguém.
 
     Args:
-        zones:       Zonas separadas por vírgula, da frente para o fundo.
-                     Ex: "Portão, Pátio, Sacada"
+        zones:       4 a 6 lugares separados por vírgula, de onde o grupo chega
+                     até onde estão os inimigos.
+                     Ex: "Entrada, Salão, Mezanino, Cozinha, Balcão"
         description: Opcional. Descrições na MESMA ordem, separadas por ';'.
-                     Ex: "portas de ferro; lama e barris; arqueiros no alto"
+        links:       Quais lugares se tocam. Sem isto, formam uma fila.
+                     Ex: "Entrada-Salão, Salão-Mezanino, Salão-Balcão, Balcão-Cozinha"
+        features:    O que o lugar tem de especial: alto (vantagem para atirar de
+                     lá), difícil (sair custa mais), estreito (inimigo lá fecha a
+                     passagem) ou escondido (quem começa lá começa escondido).
+                     Ex: "Mezanino: alto; Ponte: estreito; Rio: difícil"
+        objects:     O que dá para usar, por lugar; "> Lugar" diz onde cai.
+                     Ex: "Salão: lustre, mesa; Ponte: parapeito quebrado > Rio"
+        positions:   Quem começa em outro lugar. Ex: "Arqueiro: Mezanino"
     """
     cs = memory.campaign.setdefault("combat_state", {})
 
@@ -4875,6 +4890,8 @@ def set_battlefield(zones: str, description: str = "") -> str:
     if not cs.get("is_active"):
         # Descrito antes de rolar: roll_initiative o usa, se vier neste turno.
         cs["campo_preparado"] = {"zones": ", ".join(nomes), "description": description or "",
+                                 "links": links or "", "features": features or "",
+                                 "objects": objects or "", "positions": positions or "",
                                  "turno": memory.turno_atual()}
         memory.save_campaign()
         return "Campo anotado: " + " → ".join(nomes) + ". Agora chame roll_initiative(), e a luta já começa nele."
@@ -4894,45 +4911,49 @@ def set_battlefield(zones: str, description: str = "") -> str:
         if any(descs):
             cs["zona_desc"] = {n: (descs[i] if i < len(descs) else "")
                                for i, n in enumerate(atuais)}
+        # O que ele acrescenta ao campo só vale antes da primeira jogada: depois,
+        # o lustre já caído voltaria ao teto.
+        avisos = [] if cs.get("agiram") else _campo_bt.aplicar(cs, links, features, objects)
         memory.save_campaign()
         return ("Nota: o campo já está dividido assim; ninguém foi reposicionado.\n"
-                + describe_battlefield())
+                + describe_battlefield() + "".join(f"\nNota: {a}." for a in avisos))
 
     cs["zonas"]     = nomes
     cs["zona_desc"] = {n: (descs[i] if i < len(descs) else "")
                        for i, n in enumerate(nomes)}
+    for _k in _campo_bt.CHAVES + ("cobertura_zona",):
+        cs.pop(_k, None)
+    avisos = _campo_bt.aplicar(cs, links, features, objects)
 
     # Posicionamento inicial: grupo e aliados na frente, inimigos no fundo. É
     # o arranjo de quase todo encontro, e sem um padrão o campo nasceria vazio.
     chars = memory.campaign.get("characters", {})
     cs["posicoes"] = {}
+    postos = _campo_bt.ler_posicoes(positions, nomes, list(cs.get("initiative_order") or []))
     for nome in cs.get("initiative_order", []) or []:
         ch = chars.get(memory.char_key(nome))
         if not ch:
             continue
-        _por_zona(nome, nomes[0] if memory.luta_com_o_grupo(ch) else nomes[-1])
+        _por_zona(nome, postos.get(nome) or (nomes[0] if memory.luta_com_o_grupo(ch) else nomes[-1]))
+    cs.pop("veio_de", None)
+    if (features or "").strip():
+        _campo_bt.esconder_quem_comeca(cs)
 
-    _log_combat_event("battlefield", msg="Campo dividido em zonas: " + " → ".join(nomes),
+    _log_combat_event("battlefield", msg="Campo de batalha: " + ", ".join(nomes),
                       zonas=nomes)
     memory.save_campaign()
-    return describe_battlefield()
+    return describe_battlefield() + "".join(f"\nNota: {a}." for a in avisos)
 
 
-CAMPO_PADRAO = "Frente, Meio, Fundo"
-
-
-def dividir_o_campo_se_faltou() -> bool:
+def dividir_o_campo_se_faltou(narracao: str = "") -> bool:
     """
-    A luta começou e o Mestre não dividiu o campo: o servidor chama isto no
-    fim do turno. Sem áreas não há movimento, alcance nem ataque de
-    oportunidade, e o botão Mover some da tela. Só na primeira rodada: no meio
-    da luta, quem estava ao alcance deixaria de estar.
+    A luta começou e o Mestre não descreveu o campo, ou só deu os nomes: o
+    servidor chama isto no fim do turno. Sem áreas não há movimento, alcance nem
+    ataque de oportunidade, e o botão Mover some da tela. Só na primeira rodada:
+    no meio da luta, quem estava ao alcance deixaria de estar (rpg/campo.py).
+    `narracao` é o que ele contou do lugar: o objeto citado e esquecido entra.
     """
-    cs = memory.campaign.get("combat_state") or {}
-    if not cs.get("is_active") or cs.get("zonas") or int(cs.get("round") or 1) > 1 or cs.get("agiram"):
-        return False
-    set_battlefield(CAMPO_PADRAO)
-    return bool(cs.get("zonas"))
+    return _campo_bt.completar(narracao)
 
 
 def set_combat_side(name: str, side: str) -> str:
@@ -5021,7 +5042,7 @@ def describe_battlefield() -> str:
     descs = cs.get("zona_desc") or {}
     chars = memory.campaign.get("characters", {})
 
-    linhas = ["**Campo de batalha:** " + " → ".join(zonas)]
+    linhas = ["**Campo de batalha:** " + (", " if cs.get("ligas") else " → ").join(zonas)]
     for z in zonas:
         ocupantes = []
         for nome in cs.get("initiative_order", []) or []:
@@ -5037,16 +5058,17 @@ def describe_battlefield() -> str:
         desc = descs.get(z) or ""
         linhas.append(f"  • **{z}**{' — ' + desc if desc else ''}: "
                       + (", ".join(ocupantes) if ocupantes else "vazia"))
-    return "\n".join(linhas)
+    return "\n".join(linhas + _campo_bt.em_texto())
 
 
 def move_combatant(name: str, zone: str, dash: bool = False,
-                   sem_oportunidade: bool = False) -> str:
+                   sem_oportunidade: bool = False, _folego: int = 0) -> str:
     """
     Move um combatente para outra zona.
 
-    Move UMA zona por turno (as zonas vizinhas na trilha). Com dash=True
-    (ação de Disparada) move DUAS, gastando a ação do turno.
+    Move UM passo por turno (para um lugar ligado ao dele). Com dash=True
+    (ação de Disparada) move DOIS, gastando a ação do turno. Sair de terreno
+    difícil custa um passo a mais.
 
     Sair de uma zona onde há inimigo consciente provoca ataque de
     oportunidade de cada um deles — é a regra que dá peso ao posicionamento.
@@ -5088,10 +5110,16 @@ def move_combatant(name: str, zone: str, dash: bool = False,
         memory.save_campaign()
         return f"{nome_real} entra em **{destino}**."
 
-    passos  = abs(zonas.index(destino) - zonas.index(origem))
-    maximo  = 2 if dash else 1
+    passos  = _campo_bt.custo(nome_real, destino)
+    maximo  = max(2 if dash else 1, int(_folego or 0))
+    if passos is None or (passos > maximo and _campo_bt.motivo_fechado(nome_real, destino)):
+        return (f"Erro: não dá para ir de **{origem}** até **{destino}**: "
+                f"{_campo_bt.motivo_fechado(nome_real, destino)}.")
     if passos > maximo:
         extra = "" if dash else " — ou passe dash=True para usar a Disparada"
+        if _campo_bt.tipo_de(origem) == "dificil":
+            return (f"Erro: **{origem}** é terreno difícil: ir até **{destino}** custa {passos} de movimento, "
+                    f"e há {maximo}{extra}.")
         return (f"Erro: **{destino}** está a {passos} zonas de **{origem}**. "
                 f"O movimento alcança {maximo}{extra}.")
 
@@ -8167,6 +8195,10 @@ def attack_roll(
         return _recusa_alcance
     if _desv_alcance:
         disadvantage = True
+    # De cima se atira melhor: vale para o tiro e para a arma arremessada.
+    _alto = _campo_bt.do_alto(attacker["name"], target["name"])
+    if _alto:
+        advantage = True
 
     # Exaustão nível 3+: desvantagem em ataques (e em saves, ver
     # resolve_saving_throw). É o degrau em que ficar de pé sem dormir começa
@@ -8271,7 +8303,7 @@ def attack_roll(
 
     # ── Verificação automática de condições ─────────────────────────────────
     from rpg import passivas as _pas_a
-    cond_notes = [n for n in (_nota_versatil, _nota_prof) if n]
+    cond_notes = [n for n in (_nota_versatil, _nota_prof, f"do alto ({_alto}) → vantagem" if _alto else "") if n]
     _arm_sem_prof = _armadura_sem_proficiencia(attacker)
     if _arm_sem_prof:
         disadvantage = True
@@ -15929,13 +15961,14 @@ def roll_initiative(characters_names: str, allies: str = "", surprised: str = ""
     # As áreas e as posições também são da luta passada, a não ser que o Mestre
     # tenha descrito o campo desta antes de rolar.
     _campo = cs.pop("campo_preparado", None) or {}
-    for _k in ("zonas", "zona_desc", "posicoes", "bestiario"):
+    for _k in ("zonas", "zona_desc", "posicoes", "bestiario", "cobertura_zona") + _campo_bt.CHAVES:
         cs.pop(_k, None)
     _surpresos = _marcar_surpresos([r["name"] for r in results], surprised)
     _log_combat_event("combat_start", msg="Combate iniciado",
                       order=[r["name"] for r in results])
     if _campo.get("turno") == memory.turno_atual():
-        set_battlefield(_campo.get("zones", ""), _campo.get("description", ""))
+        set_battlefield(**{k: _campo.get(k, "") for k in
+                           ("zones", "description", "links", "features", "objects", "positions")})
     from rpg import bestiario, rapida
     bestiario.comecou_a_luta(cs["initiative_order"])
     rapida.comecou_a_luta()
@@ -16167,7 +16200,8 @@ def end_combat() -> str:
     if isinstance(cs.get("result"), dict) and cs.get("initiative_order"):
         _fim = combat_snapshot()
         cs["result"]["quadro"] = {
-            **{k: _fim[k] for k in ("order", "turn_index", "current", "round", "zonas", "zona_desc", "zonas_efeito")},
+            **{k: _fim[k] for k in ("order", "turn_index", "current", "round", "zonas", "zona_desc", "zonas_efeito",
+                                   "campo")},
             "combatants": [{k: c.get(k) for k in _NO_QUADRO_FINAL if k in c} for c in _fim["combatants"]],
         }
     if cs.get("is_active"):
@@ -18574,22 +18608,18 @@ def _npc_recuar_para_atirar(npc: dict, npc_name: str) -> str:
     if not _inimigos_na_zona(npc_name):
         return ""
 
-    zonas  = _zonas()
-    atual  = _zona_de(npc_name)
-    if atual not in zonas:
+    zonas = _zonas()
+    if _zona_de(npc_name) not in zonas:
         return ""
-    i = zonas.index(atual)
 
-    # Recua para o lado oposto ao grosso do inimigo: se o NPC é do fundo da
-    # trilha, afasta-se para o fundo; se está na ponta, tenta o outro sentido.
-    candidatos = []
-    if memory.luta_com_o_grupo(npc):
-        candidatos = [i - 1, i + 1]
-    else:
-        candidatos = [i + 1, i - 1]
-    for j in candidatos:
-        if 0 <= j < len(zonas) and not _inimigos_na_zona(npc_name, zonas[j]):
-            return "Recua para atirar: " + move_combatant(npc_name, zonas[j])
+    # Recua para o lado oposto ao grosso do inimigo (o do fundo, para o fundo),
+    # e de preferência para um lugar alto.
+    casa = zonas[0] if memory.luta_com_o_grupo(npc) else zonas[-1]
+    candidatos = sorted(_campo_bt.ao_lado(npc_name),
+                        key=lambda z: (_campo_bt.tipo_de(z) != "alto", _campo_bt.passos(z, casa)))
+    for z in candidatos:
+        if not _inimigos_na_zona(npc_name, z):
+            return "Recua para atirar: " + move_combatant(npc_name, z)
     return ""
 
 
@@ -18620,13 +18650,14 @@ def _npc_aproximar(npc_name: str, alvo: str) -> tuple[str, bool]:
             from rpg import manobras as _manobras
             return _manobras.escapar(npc_name), False
         return f"{npc_name} está {_preso_mv} e não sai da zona.", False
-    i, j = zonas.index(za), zonas.index(zb)
-    dist = abs(j - i)
-    passo = 1 if j > i else -1
+    dist = _campo_bt.custo(npc_name, zb)
     if dist == 1:
         texto = move_combatant(npc_name, zb)
     else:
-        texto = move_combatant(npc_name, zonas[i + 2 * passo], dash=True)
+        ate_onde = _campo_bt.em_direcao_a(npc_name, zb, 2)
+        if not ate_onde:
+            return f"{npc_name} não tem por onde passar: {_campo_bt.motivo_fechado(npc_name, zb)}.", False
+        texto = move_combatant(npc_name, ate_onde, dash=True)
 
     npc = memory.campaign["characters"].get(memory.char_key(npc_name)) or {}
     de_pe = int((npc.get("sheet") or {}).get("vida_atual", 0) or 0) > 0
@@ -18785,9 +18816,7 @@ def _confusao_do_jogador(ch: dict) -> list[str]:
         return [f"{nome} está Confuso (d10={d10}): neste turno age normalmente."]
     eco["perdeu_a_vez"] = f"Confuso (d10={d10})"
     if d10 == 1:
-        zonas, aqui = _zonas(), _zona_de(nome)
-        i = zonas.index(aqui) if aqui in zonas else -1
-        vizinhas = [zonas[j] for j in (i - 1, i + 1) if i >= 0 and 0 <= j < len(zonas)]
+        vizinhas = _campo_bt.ao_lado(nome)
         if vizinhas:
             return [f"{nome} está Confuso (d10=1): vaga sem rumo. {move_combatant(nome, random.choice(vizinhas))}"]
     elif d10 >= 7:
@@ -18830,16 +18859,13 @@ def _turno_confuso(npc: dict, npc_name: str) -> str:
     if d10 >= 9:
         return ""
     if d10 == 1:
-        zonas, aqui = _zonas(), _zona_de(npc_name)
-        if aqui in zonas:
-            i = zonas.index(aqui)
-            vizinhas = [zonas[j] for j in (i - 1, i + 1) if 0 <= j < len(zonas)]
-            if vizinhas:
-                destino = random.choice(vizinhas)
-                movido = move_combatant(npc_name, destino)
-                linha = f"{npc_name} está Confuso (d10={d10}): vaga sem rumo.\n{movido}"
-                _log_combat_event("pass", npc_name, "", msg=f"{npc_name} vaga confuso")
-                return linha + _auto_advance_turn(npc_name)
+        vizinhas = _campo_bt.ao_lado(npc_name)
+        if vizinhas:
+            destino = random.choice(vizinhas)
+            movido = move_combatant(npc_name, destino)
+            linha = f"{npc_name} está Confuso (d10={d10}): vaga sem rumo.\n{movido}"
+            _log_combat_event("pass", npc_name, "", msg=f"{npc_name} vaga confuso")
+            return linha + _auto_advance_turn(npc_name)
         msg = f"{npc_name} está Confuso (d10={d10}): cambaleia sem rumo e não age."
     elif d10 <= 6:
         msg = f"{npc_name} está Confuso (d10={d10}): não faz nada neste turno."
@@ -19025,7 +19051,11 @@ def _executar_turno_npc(npc_name: str = "") -> str:
     # campo atrás do de mais PV, passando por quem está do lado, seria perder
     # turnos e levar ataque de oportunidade à toa.
     if _zonas_ativas() and not golpes_de_tiro:
-        dists = {t["name"]: _distancia(npc_name, t["name"]) for t in targets}
+        _andar = {z: r["custo"] for z, r in _campo_bt.rotas(npc_name).items() if r["custo"] is not None}
+        dists = {t["name"]: (None if _distancia(npc_name, t["name"]) is None
+                             else 0 if _zona_de(t["name"]) == _zona_de(npc_name)
+                             else _andar.get(_zona_de(t["name"]), 50 + _distancia(npc_name, t["name"])))
+                 for t in targets}
         conhecidas = [d for d in dists.values() if d is not None]
         if conhecidas:
             menor = min(conhecidas)
@@ -19079,6 +19109,11 @@ def _executar_turno_npc(npc_name: str = "") -> str:
     magia = _npc_conjurar(npc, npc_name, target["name"], targets, _golpe_medio)
     if magia:
         return "\n".join(avisos_recarga + [magia])
+
+    # 2c) O CENÁRIO: soltar o lustre em cima de dois do grupo vale mais que um golpe.
+    _jogada = _campo_bt.jogada_do_inimigo(npc) if _zonas_ativas() and not _impedido_de_agir(npc) else None
+    if _jogada:
+        return "\n".join(avisos_recarga + [_campo_bt.usar(npc_name, *_jogada)]) + _auto_advance_turn(npc_name)
 
     # 3) ATIRADOR trancado no corpo-a-corpo recua antes de atirar. Sem isso,
     #    um arqueiro com inimigo colado ficava atirando com desvantagem para
@@ -20844,6 +20879,10 @@ def _rolar_ataque_magico(char: dict, alvo: dict, hab: dict) -> tuple[bool, bool,
     if not de_perto and _inimigos_na_zona(char.get("name", "")):
         desvantagem = True
         _notas_c.append("inimigo colado em quem conjura → desvantagem")
+    _alto = "" if de_perto else _campo_bt.do_alto(char.get("name", ""), alvo.get("name", ""))
+    if _alto:
+        vantagem = True
+        _notas_c.append(f"do alto ({_alto}) → vantagem")
     _cob_n, _cob_b = _cobertura_contra(char, alvo, True)
     if _cob_b == 2 and any(e.get("ignora_meia_cobertura") for e in _efeitos_dos_itens(s)):
         _cob_b = 0                          # Varinha do Mago de Guerra
@@ -21742,6 +21781,8 @@ def combat_snapshot() -> dict:
         "zonas":       _zonas(),
         "zona_desc":   dict(cs.get("zona_desc") or {}),
         "zonas_efeito": {z: [e.get("nome", "") for e in _efeitos_de_zona(z)] for z in _zonas()},
+        # Caminhos, tipos de lugar e objetos, com o que quem está na vez pode usar.
+        "campo":       _campo_bt.para_a_tela(current),
         "combatants":  combatants,
         # O turno do inimigo parado numa reação em "perguntar" (rpg/reacoes.py).
         "reacao_pendente": ({k: (cs.get("reacao_pendente") or {}).get(k, "")
@@ -22323,8 +22364,13 @@ def combat_action(action: str, actor: str = "", target: str = "",
             origem_mv = _zona_de(actor)
             zonas_mv = _zonas()
             destino_mv = _zona_canonica(destino)
-            passos = (abs(zonas_mv.index(destino_mv) - zonas_mv.index(origem_mv))
-                      if origem_mv in zonas_mv and destino_mv in zonas_mv else 1)
+            passos = 1
+            if origem_mv in zonas_mv and destino_mv in zonas_mv and origem_mv != destino_mv:
+                passos = _campo_bt.custo(actor, destino_mv)
+                if passos is None or (passos > 2 and _campo_bt.motivo_fechado(actor, destino_mv)):
+                    return {"ok": False, "snapshot": combat_snapshot(),
+                            "message": (f"Erro: não dá para chegar a **{destino_mv}**: "
+                                        f"{_campo_bt.motivo_fechado(actor, destino_mv)}. Nada foi gasto.")}
             if dash:
                 err = _use_slot(eco, "acao")
                 if err:
@@ -22343,13 +22389,17 @@ def combat_action(action: str, actor: str = "", target: str = "",
             if passos > alcance_mv:
                 if dash:
                     _devolver_acao(eco)
+                if _campo_bt.tipo_de(origem_mv) == "dificil":
+                    return {"ok": False, "snapshot": combat_snapshot(),
+                            "message": (f"Erro: **{origem_mv}** é terreno difícil: ir até **{destino_mv}** custa "
+                                        f"{passos} de movimento, e restam {alcance_mv}.")}
                 return {"ok": False,
                         "message": (f"Erro: **{destino_mv or destino}** está a {passos} zonas; "
                                     f"o movimento que resta neste turno alcança {alcance_mv}."),
                         "snapshot": combat_snapshot()}
             _nota_pe = _mb_c.levantar(actor) + " " if _de_pe_mv else ""
             msg = _nota_pe + move_combatant(actor, destino, dash=passos > 1,
-                                            sem_oportunidade=bool(eco.get("desengajado")))
+                                            sem_oportunidade=bool(eco.get("desengajado")), _folego=alcance_mv)
             # Só marca o movimento como gasto se ele realmente aconteceu —
             # uma recusa (zona inexistente, longe demais) não pode queimar o
             # turno do jogador.
@@ -22448,6 +22498,34 @@ def combat_action(action: str, actor: str = "", target: str = "",
             return {"ok": True, "message": (f"{actor} acende a luz: a zona dele fica clara."
                                             if _s_l["luz_acesa"] else f"{actor} apaga a luz."),
                     "snapshot": combat_snapshot()}
+
+        elif a == "objeto":
+            # O que há no cenário (rpg/campo.py): item é o objeto, target é quem se
+            # empurra ou o lugar em que ele cai. Abrigar-se gasta o movimento; o
+            # resto, a Ação.
+            _obj = _campo_bt._por_id(item)
+            if not _obj:
+                return {"ok": False, "message": "Erro: esse objeto não está no campo.", "snapshot": combat_snapshot()}
+            if _campo_bt._CUSTO[_obj["tipo"]] == "movimento":
+                extra_ob = int(eco.get("movimento_extra", 0) or 0)
+                if eco.get("movimento_usado") and extra_ob <= 0:
+                    return {"ok": False, "message": f"Erro: {actor} já usou o movimento neste turno.",
+                            "snapshot": combat_snapshot()}
+                msg = _campo_bt.usar(actor, item, target)
+                if not msg.startswith("Erro:"):
+                    if eco.get("movimento_usado"):
+                        eco["movimento_extra"] = extra_ob - 1
+                    eco["movimento_usado"] = True
+            else:
+                err = _use_slot(eco, "acao")
+                if err:
+                    return {"ok": False, "message": err, "snapshot": combat_snapshot()}
+                msg = _campo_bt.usar(actor, item, target)
+                if msg.startswith("Erro:"):
+                    _devolver_acao(eco)
+            if msg.startswith("Erro:"):
+                return {"ok": False, "message": msg, "snapshot": combat_snapshot()}
+            memory.save_campaign()
 
         elif a == "cover":
             # Buscar cobertura: gasta o movimento, não a Ação.

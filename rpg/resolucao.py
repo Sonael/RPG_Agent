@@ -1753,13 +1753,8 @@ def _diamante(char: dict) -> dict | None:
 
 
 def _zonas_vizinhas(char: dict) -> list[str]:
-    from rpg import tools_dnd as td
-    zonas = td._zonas()
-    aqui = td._zona_de(char.get("name", ""))
-    if aqui not in zonas:
-        return []
-    i = zonas.index(aqui)
-    return [z for j, z in enumerate(zonas) if abs(j - i) == 1]
+    from rpg import campo, tools_dnd as td
+    return campo.vizinhas(td._zona_de(char.get("name", "")))
 
 
 def _magia_especial(char: dict, hab: dict, ef: dict, a: dict, modo: str, nome_pt: str) -> str | None:
@@ -1973,18 +1968,11 @@ def _dissipar(char: dict, hab: dict, a: dict, modo: str, nome_pt: str) -> str:
 
 
 def _empurrar_para_longe(quem: dict, de: dict) -> str:
-    from rpg import tools_dnd as td
-    zonas = td._zonas()
-    za, zq = td._zona_de(de["name"]), td._zona_de(quem["name"])
-    if zq not in zonas:
-        return ""
-    i = zonas.index(zq)
-    passo = 1 if (za not in zonas or zonas.index(za) <= i) else -1
-    j = i + passo if 0 <= i + passo < len(zonas) else i - passo
-    if not 0 <= j < len(zonas) or j == i:
-        return ""
-    memory.campaign["combat_state"].setdefault("posicoes", {})[memory.char_key(quem["name"])] = zonas[j]
-    return zonas[j]
+    from rpg import campo, tools_dnd as td
+    destino = campo.para_longe(td._zona_de(quem["name"]), td._zona_de(de["name"]))
+    if destino:
+        td._por_zona(quem["name"], destino)
+    return destino
 
 
 def _lufada(char: dict, a: dict, nome_pt: str) -> str:

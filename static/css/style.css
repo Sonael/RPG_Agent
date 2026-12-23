@@ -1092,50 +1092,10 @@ body.combat-on { overflow: hidden; }
 }
 .cbt-ord.cbt-ord-dead { opacity: 0.5; text-decoration: line-through; }
 
-/* ── Faixa de zonas (onda 3) ────────────────────────────────────────────
-   O campo é uma TRILHA, não um tabuleiro: as zonas ficam lado a lado na
-   ordem em que set_battlefield() as recebeu, e a adjacência é visual —
-   vizinhas na faixa são vizinhas na regra. Some quando o combate não usa
-   zonas, porque a onda 3 é opcional. */
-.cbt-zonas {
-  display: flex; align-items: stretch; gap: var(--esp-2);
-  padding: var(--esp-3) var(--esp-6) 0;
-  overflow-x: auto; -webkit-overflow-scrolling: touch;
-  /* Item flex do #cbt-frame: sem travar o encolhimento, o mobile (onde o
-     frame tem altura fixa e rola por dentro) espremia a faixa até sobrar só
-     o padding — 10px de altura, com as zonas invisíveis. */
-  flex: 0 0 auto;
-}
+/* ── Lugares do mapa ────────────────────────────────────────────────────
+   A posição e a cara de cada um moram em tabuleiro-telas.css. */
 .cbt-zonas.hidden { display: none; }
-.cbt-zona {
-  flex: 1 1 0; min-width: 120px;
-  border: 1px solid var(--cbt-borda, #dcd3c6); border-radius: 8px;
-  background: var(--cbt-veu, rgba(255,255,255,0.55));
-  padding: var(--esp-2) var(--esp-2);
-}
-/* A zona de quem está jogando agora — é o que decide o turno. */
-.cbt-zona-aqui {
-  border-color: var(--cbt-gold);
-  background: rgba(184,153,71,0.13);
-  box-shadow: inset 0 0 0 1px rgba(184,153,71,0.35);
-}
-.cbt-zona-nome {
-  font-family: var(--fonte-titulo); font-weight: 700;
-  font-size: 0.82rem; color: var(--cbt-dark); margin-bottom: var(--esp-1);
-}
-/* Escuridão, Névoa, Silêncio sobre a zona. */
-.cbt-zona.cbt-zona-coberta { background-image: repeating-linear-gradient(
-  135deg, rgba(40,40,60,0.10) 0 6px, transparent 6px 12px); }
-.cbt-zona-efeito {
-  font-size: 0.72rem; font-weight: 600; color: var(--cbt-mp);
-  margin: -2px 0 var(--esp-1);
-}
-.cbt-zona-pins { display: flex; flex-wrap: wrap; gap: var(--esp-1); }
 .cbt-zona-vazia { font-size: 0.72rem; color: var(--cbt-muted); font-style: italic; }
-/* Contagem por lado: só no celular, no lugar dos nomes (ver @media). */
-.cbt-zona-conta { display: none; font-size: 0.68rem; line-height: 1.3; }
-.cbt-conta-aliado  { color: #204a72; font-weight: 700; }
-.cbt-conta-inimigo { color: #7a2318; font-weight: 700; }
 .cbt-pin {
   font-size: 0.72rem; padding: 2px var(--esp-2); border-radius: 999px;
   border: 1px solid transparent; white-space: nowrap;
@@ -1145,11 +1105,6 @@ body.combat-on { overflow: hidden; }
 /* Contorno, e não outra cor de fundo: o pino já usa a cor para dizer de que
    lado está, e trocá-la para marcar a vez apagaria essa informação. */
 .cbt-pin-vez { border-color: var(--cbt-dark); font-weight: 700; }
-.cbt-zona-liga {
-  align-self: center; color: var(--cbt-gold-texto, var(--cbt-gold));
-  font-size: 1.1rem; flex: 0 0 auto;
-}
-
 /* ── Campo de batalha: duas colunas de linhas ──────────────────────────── */
 .cbt-battlefield {
   display: flex; gap: var(--esp-6); align-items: flex-start;
@@ -1778,12 +1733,6 @@ body.game-page .cbt-slot.cbt-turno-extra { font-weight: 700; color: var(--tb-rox
   /* A régua inteira não cabe: o "Agora · Próximo" e o número em cada linha
      dizem a mesma coisa em uma linha só. */
   .cbt-initiative { display: none; }
-  .cbt-zonas { padding: var(--esp-2) var(--esp-3) 0; gap: var(--esp-1); }
-  .cbt-zona  { min-width: 96px; padding: var(--esp-1) var(--esp-2); }
-  .cbt-zona-nome { margin-bottom: 0; }
-  .cbt-zona-pins { display: none; }
-  .cbt-zona-conta { display: block; }
-  .cbt-zona-liga { font-size: 0.9rem; }
   .cbt-battlefield {
     flex-direction: column; padding: var(--esp-2) var(--esp-3); gap: var(--esp-2);
     flex: none; overflow: visible; min-height: 0; background: none;
@@ -3417,13 +3366,6 @@ body.rest-on { overflow: hidden; }
 :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay .cbt-conc { --chip: var(--ink-user); }
 :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay .cbt-slot.gasto { color: var(--text-muted); }
 :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay .cbt-pin-vez { border-color: var(--text-main); }
-@media (max-width: 1000px) {   /* no desktop a zona é um pedaço do campo (tabuleiro-telas.css) */
-  :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay .cbt-zona-aqui {
-    border-color: var(--ink-user);
-    background: color-mix(in srgb, var(--ink-user) 10%, var(--page-left));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-user) 35%, transparent);
-  }
-}
 :root[data-theme]:not([data-theme="pergaminho"]) #combat-overlay .cbt-picker {
   background: color-mix(in srgb, var(--ink-user) 6%, var(--page-right));
   border-color: color-mix(in srgb, var(--ink-user) 45%, var(--page-right));

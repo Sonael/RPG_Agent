@@ -2960,12 +2960,14 @@ def _tipo_de_mensagem_interna(texto: str, declarado=None) -> str:
 def _fala_do_mestre(texto: str, ferramentas: set, cobrancas: list) -> dict:
     """
     A fala do Mestre como entra no histórico: o texto e, em `bastidores`, as
-    ferramentas chamadas no turno (as da correção também) e o que o
-    verificador cobrou. A tela e o Mestre leem só o texto.
+    ferramentas chamadas no turno (as da correção também), o que o verificador
+    cobrou e onde o grupo estava (_narracao_daqui). A tela e o Mestre leem só o texto.
     """
     bastidores = {"ferramentas": sorted(f for f in ferramentas if f)}
     if cobrancas:
         bastidores["cobrancas"] = list(cobrancas)
+    if memory.campaign.get("current_location"):
+        bastidores["lugar"] = memory.campaign["current_location"]
     return {"role": "assistant", "text": texto, "bastidores": bastidores}
 
 
@@ -3034,12 +3036,28 @@ def _build_recap() -> str:
     )
 
 
-def _campo_pronto(sess: dict) -> None:
+def _narracao_daqui(resposta: str) -> str:
+    """O que o Mestre narrou no lugar em que o grupo está: esta resposta e até
+    três falas antes dela, enquanto o lugar é o mesmo. A mais nova vem primeiro."""
+    from rpg import locais as _locais
+    aqui, falas = _locais.norm(memory.campaign.get("current_location") or ""), []
+    for e in reversed(memory.campaign.get("conversation_history") or []):
+        if not isinstance(e, dict) or e.get("role") != "assistant":
+            continue
+        onde = (e.get("bastidores") or {}).get("lugar")
+        if len(falas) >= 3 or not aqui or not onde or _locais.norm(onde) != aqui:
+            break
+        falas.append(e.get("text") or "")
+    return "\n".join(f for f in [resposta or "", *falas] if f)
+
+
+def _campo_pronto(sess: dict, resposta: str = "") -> None:
     """A resposta do Mestre acabou: a luta que ele abriu ganha áreas, se ele não
-    as deu, e a tela pode jogá-la."""
+    as deu, e a tela pode jogá-la. O que a narração citou e ele não pôs no campo
+    entra também (a mesa em que o grupo estava sentado)."""
     from rpg.tools_dnd import dividir_o_campo_se_faltou
     try:
-        dividir_o_campo_se_faltou()
+        dividir_o_campo_se_faltou(_narracao_daqui(resposta))
     finally:
         sess["montando"] = False
 
@@ -3530,7 +3548,7 @@ def chat():
 
                     # Luta aberta sem áreas no campo: o motor divide. Daqui em
                     # diante ela pode ser jogada.
-                    _campo_pronto(sess)
+                    _campo_pronto(sess, response_text)
                     from rpg import bestiario, mundo
                     novas = bestiario.paginas_novas() if mundo.e_do_genero() else []
                     if novas:

@@ -616,8 +616,168 @@ body.game-page .cbt-result-title .cbt-crista {
 }
 body.game-page .cbt-end-col { border: 1px solid var(--tb-linha); border-radius: 14px; background: var(--tb-papel-2); }
 body.game-page .cbt-end-col h3 { font-family: var(--tb-titulo); border-color: var(--tb-linha); }
-:is(.cbt-ficha, .cbt-ficha-nome, .cbt-acao-ic, .cbt-faixa, .cbt-quem, .cbt-quem-linha, .cbt-zona-desenho) { display: none; }
+:is(.cbt-ficha, .cbt-ficha-nome, .cbt-acao-ic, .cbt-faixa, .cbt-quem, .cbt-quem-linha) { display: none; }
 .cbt-vezbox, .cbt-balao, .cbt-campo { display: contents; }
+
+/* As fichas em pé no campo: sempre na tela larga e, com um mapa, também no celular. */
+:where(.cbt-fichas) .cbt-campo { display: block; position: relative; border: 3px solid var(--tb-aro); border-radius: 24px; box-shadow: 0 0 0 3px var(--tb-ouro), 0 0 0 5px var(--tb-aro); background: var(--tb-campo, color-mix(in srgb, #cfdcb4 55%, var(--tb-papel))); }
+body.game-page :where(.cbt-fichas) .cbt-battlefield { position: absolute; inset: 0; display: block; padding: 0; min-height: 0; overflow: visible; background: none; }
+:where(.cbt-fichas) .cbt-lado, :where(.cbt-fichas) .cbt-team { display: contents; }
+:where(.cbt-fichas) :is(.cbt-lado-titulo, .cbt-empty) { display: none !important; }
+body.game-page :where(.cbt-fichas) .cbt-card {
+  position: absolute; left: var(--x, 50%); top: var(--y, 50%); translate: -50% -50%; width: var(--ficha, 90px); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0;
+  border: 0; border-radius: 0; background: none; box-shadow: none; transition: opacity .2s;
+}
+body.game-page :where(.cbt-fichas) .cbt-card :is(.cbt-c-header, .cbt-balao) { display: none; }
+:where(.cbt-fichas) .cbt-ficha {
+  --anel: var(--tb-verde); position: relative; display: flex; width: var(--ficha, 90px); height: var(--ficha, 90px); box-sizing: border-box; padding: 6px; border-radius: 50%; flex-shrink: 0;
+  background: conic-gradient(var(--anel) calc(var(--vida) * 1%), color-mix(in srgb, var(--tb-papel) 70%, #9aa0b2) 0); box-shadow: 0 9px 9px -3px rgba(var(--tb-sombra), .28); transition: box-shadow .16s ease;
+}
+:where(.cbt-fichas) .cbt-ficha.baixa { --anel: #c07412; }
+:where(.cbt-fichas) .cbt-ficha.critica { --anel: #b3261e; }
+:where(.cbt-fichas) .cbt-inimigo .cbt-ficha { --anel: #b0324c; }
+:where(.cbt-fichas) .cbt-ficha > .ms-rosto { --tam: calc(var(--ficha, 90px) - 12px); border-width: 3px; box-shadow: none; margin: 0; }
+:where(.cbt-fichas) .cbt-ficha-ca { position: absolute; right: -5px; bottom: -5px; width: 31px; height: 35px; display: flex; align-items: center; justify-content: center; padding-bottom: 3px; box-sizing: border-box; font-style: normal; font-family: var(--tb-titulo); font-weight: 900; font-size: 13.5px; color: #fff; background: var(--tb-escudo) center / contain no-repeat; }
+:where(.cbt-fichas) .cbt-ficha-nome { display: block; max-width: calc(var(--cel, 160px) - 6px); box-sizing: border-box; padding: 1px 10px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); color: var(--tb-tinta); font-weight: 700; font-size: 13.5px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:where(.cbt-fichas) .cbt-ficha-nome i { font-style: normal; font-weight: 400; }
+:where(.cbt-fichas) .cbt-npc-aliado .cbt-ficha-nome { border: 1.5px dashed var(--tb-verde); }
+body.game-page :where(.cbt-fichas) .cbt-card .cbt-conds { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0; width: max-content; max-width: var(--cel, 180px); justify-content: center; gap: 3px; }
+/* O teste de morte de quem caiu ocupa o lugar das condições, embaixo do nome. */
+body.game-page :where(.cbt-fichas) .cbt-card .cbt-morte { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0; width: max-content; z-index: 1; }
+body.game-page :where(.cbt-fichas) .cbt-card .cbt-morte ~ .cbt-conds { top: calc(100% + 25px); }
+:where(.cbt-fichas) .cbt-card.cbt-em-cima:is(:hover, :focus-visible, .cbt-aberto) .cbt-morte { visibility: hidden; }
+body.game-page :where(.cbt-fichas) .cbt-card.cbt-out:has(.cbt-morte) { opacity: 1; filter: none; }
+:where(.cbt-fichas) .cbt-card .cbt-morte-marcas small { display: none; }
+:where(.cbt-fichas) .cbt-card:hover, :where(.cbt-fichas) .cbt-card:focus-visible, :where(.cbt-fichas) .cbt-card.cbt-aberto { z-index: 5; }
+:where(.cbt-fichas) .cbt-card:hover .cbt-ficha { box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-naval), 0 9px 12px rgba(var(--tb-sombra), .3); }
+body.game-page :where(.cbt-fichas) .cbt-card:focus-visible { outline: none; }
+:where(.cbt-fichas) .cbt-card:focus-visible .cbt-ficha { outline: 3px solid var(--tb-roxo); outline-offset: 4px; }
+body.game-page :where(.cbt-fichas) .cbt-card.cbt-cur { border: 0; box-shadow: none; z-index: 3; }
+:where(.cbt-fichas) .cbt-card.cbt-cur .cbt-ficha { box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 6px var(--tb-ouro), 0 0 26px 8px rgba(201, 166, 74, .55); }
+body.game-page :where(.cbt-fichas) .cbt-card.cbt-out { opacity: .5; background: none; }
+:where(.cbt-fichas) .cbt-card.cbt-out .cbt-ficha-nome { text-decoration: line-through; }
+body.game-page :where(.cbt-fichas) .cbt-card.cbt-alvejavel { background: none; box-shadow: none; outline: 0; }
+body.game-page :where(.cbt-fichas) .cbt-card[data-raios]::before { content: attr(data-raios); position: absolute; z-index: 3; top: -6px; left: 50%; translate: -58px 0; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 15px; border: 2px solid var(--tb-papel); background: var(--tb-ouro); color: var(--tb-tinta); font: 700 16px/26px 'Source Serif 4', serif; text-align: center; box-sizing: border-box; }
+:where(.cbt-fichas) .cbt-alvejavel .cbt-ficha::after { content: ''; position: absolute; inset: -7px; border: 3px dashed #8c2f45; border-radius: 50%; }
+:where(.cbt-fichas) .cbt-aliado.cbt-alvejavel .cbt-ficha::after { border-color: var(--tb-verde); }
+body.game-page :where(.cbt-fichas) .cbt-card.cbt-inalcancavel { opacity: .45; }
+body.game-page :where(.cbt-fichas) .cbt-card.cbt-na-area { box-shadow: none; background: none; }
+:where(.cbt-fichas) .cbt-na-area .cbt-ficha { box-shadow: 0 0 0 4px #c98a1e, 0 0 24px 8px rgba(201, 138, 30, .5); }
+:where(.cbt-fichas) .cbt-na-area-aliado .cbt-ficha { box-shadow: 0 0 0 4px #b3261e, 0 0 24px 8px rgba(179, 38, 30, .5); }
+body.game-page :where(.cbt-fichas) .cbt-flutua { left: 50%; right: auto; top: 6px; translate: -50% 0; font-family: var(--tb-titulo); font-weight: 900; font-size: 34px; text-shadow: 0 0 4px var(--tb-papel), 0 0 4px var(--tb-papel), 0 2px 6px var(--tb-papel); }
+/* O balão com o resto da ficha, ao passar, focar ou tocar. */
+body.game-page :where(.cbt-fichas) .cbt-card:is(:hover, :focus-visible, .cbt-aberto) .cbt-balao {
+  display: flex; flex-direction: column; gap: 8px; position: absolute; left: calc(50% + var(--dx, 0px)); translate: -50% 0; bottom: calc(100% + 12px); width: 236px; box-sizing: border-box; padding: 12px 14px;
+  border: 2px solid var(--tb-naval); border-radius: 13px; background: var(--tb-papel); color: var(--tb-tinta); box-shadow: 0 12px 24px rgba(var(--tb-sombra), .28); cursor: default;
+}
+body.game-page :where(.cbt-fichas) .cbt-card.cbt-em-cima .cbt-balao { bottom: auto !important; top: calc(100% + 12px); }
+:where(.cbt-fichas) .cbt-card.cbt-em-cima:is(:hover, :focus-visible, .cbt-aberto) .cbt-conds { visibility: hidden; }
+body.game-page :where(.cbt-fichas) .cbt-bar-row { font-size: 13px; }
+body.game-page :where(.cbt-fichas) .cbt-bar { height: 9px; border-radius: 5px; background: var(--tb-linha); }
+body.game-page :where(.cbt-fichas) .cbt-detalhes { font-size: 13px; }
+:where(.cbt-fichas) .cbt-faixa { display: block; position: absolute; left: 50%; bottom: 9px; translate: -50% 0; z-index: 2; max-width: 72%; box-sizing: border-box; padding: 4px 18px; border-radius: 16px; background: var(--tb-aro); color: #fff; font-size: 14.5px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+:where(.cbt-fichas) .cbt-faixa:empty { display: none; }
+
+/* ── O mapa: cenário, lugares e objetos ───────────────────────────────── */
+:where(#combat-overlay:not(.cbt-mapa)) :is(.cbt-cenario, .cbt-objetos, .cbt-lugar, .cbt-troca) { display: none; }
+.cbt-cenario { position: absolute; inset: 0; border-radius: 20px; overflow: hidden; }
+.cbt-cenario svg { display: block; width: 100%; height: 100%; }
+.cen-parte { transform-box: fill-box; transform-origin: 50% 100%; }
+.cen-parte:is([data-parte="agua"], [data-parte="objeto"]) { transform-origin: 50% 0; }
+body.game-page .cbt-zonas { position: absolute; inset: 0; display: block; margin: 0; padding: 0; overflow: visible; }
+body.game-page .cbt-zonas.hidden { display: none; }
+body.game-page .cbt-zona { position: absolute; box-sizing: border-box; min-width: 0; padding: 7px 8px; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 5px 7px; border: 2px dashed rgba(43, 48, 66, .3); border-radius: 14px; background: none; box-shadow: none; cursor: pointer; }
+body.game-page .cbt-zona.cbt-zona-vendo { border: 2px solid #2b3042; background-color: rgba(255, 255, 255, .16); }
+body.game-page .cbt-zona-nome { margin: 0; padding: 0 12px; border: 2px solid transparent; border-radius: 14px; background: #fff; color: #23283a; font-family: var(--tb-titulo); font-weight: 700; font-size: 13px; line-height: 20px; letter-spacing: .06em; cursor: pointer; }
+body.game-page .cbt-zona-aqui .cbt-zona-nome { border-color: #c9a64a; }
+body.game-page .cbt-zona-nome:focus-visible { outline: 3px solid var(--tb-roxo); outline-offset: 2px; }
+.cbt-zona-selo { padding: 0 10px; border-radius: 12px; background: #2b3042; color: #fff; font-size: 13px; line-height: 21px; }
+body.game-page .cbt-zona-efeito { margin: 0; padding: 0 10px; border-radius: 12px; background: #4a3a78; color: #fff; font-size: 13px; line-height: 21px; font-weight: 600; }
+body.game-page .cbt-zona-fogo .cbt-zona-efeito { background: #a83a16; }
+body.game-page .cbt-zona.cbt-zona-coberta { background-image: repeating-linear-gradient(135deg, rgba(40, 40, 60, .2) 0 6px, transparent 6px 12px); }
+body.game-page .cbt-zona.cbt-zona-fogo { background-image: radial-gradient(ellipse at 50% 100%, rgba(240, 132, 46, .42), rgba(240, 132, 46, .08) 75%); }
+.cbt-zona-pins { display: none; }
+.cbt-objetos { position: absolute; inset: 0; pointer-events: none; }
+.cbt-obj { position: absolute; translate: -50% 0; pointer-events: auto; display: flex; align-items: center; gap: 5px; box-sizing: border-box; width: max-content; padding: 0 9px 0 7px; border: 1.5px solid #c9cbd4; border-radius: 15px; background: #fff; color: var(--obj); font-family: var(--tb-texto); font-weight: 700; font-size: 13.5px; line-height: 23px; cursor: pointer; }
+:is(.cbt-obj, .cbt-lugar-obj) { --obj: #7a5d12; }
+.cbt-obj-protege { --obj: #2f5f8a; }
+:is(.cbt-obj-perigo, .cbt-obj-incendeia) { --obj: #a8371f; }
+.cbt-obj-ic { display: flex; flex-shrink: 0; color: var(--obj); }
+.cbt-obj-nome { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding: 3px 0; line-height: 16px; text-align: left; }
+.cbt-obj-junto .cbt-obj-nome { -webkit-line-clamp: 1; word-break: break-all; }
+.cbt-obj-pode { border-color: #c9a64a; box-shadow: 0 0 0 2px rgba(201, 166, 74, .35); }
+.cbt-obj-usado { --obj: #5b6070; background: #e6e7ec; }
+.cbt-obj:is(:hover, :focus-visible) { border-color: #2b3042; outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2b3042; }
+:where(.cbt-mapa) .cbt-battlefield { pointer-events: none; }
+:where(.cbt-mapa) .cbt-card { pointer-events: auto; }
+.cbt-apertada .cbt-ficha-nome i { display: none; }
+/* Mover: os lugares ao alcance acendem, e as fichas saem da frente do toque. */
+.cbt-movendo :is(.cbt-battlefield, .cbt-card, .cbt-ficha, .cbt-obj) { pointer-events: none; }
+body.game-page .cbt-zona.cbt-zona-fechada { border: 3px dashed #a8322c; background-color: rgba(168, 50, 44, .14); filter: none; }
+
+/* O lugar: a propriedade dele e o que dá para usar. */
+.cbt-lugar { box-sizing: border-box; color: var(--tb-tinta); font-family: var(--tb-texto); }
+.cbt-lugar.hidden { display: none !important; }
+.cbt-lugar-topo { display: flex; align-items: center; gap: 9px; }
+.cbt-lugar-nome { font-family: var(--tb-titulo); font-weight: 700; font-size: 16.5px; line-height: 1.2; }
+.cbt-lugar-selo { padding: 0 10px; border-radius: 11px; background: var(--tb-roxo-papel); color: var(--tb-roxo-tinta); font-size: 13px; line-height: 20px; white-space: nowrap; }
+.cbt-troca { margin-left: auto; padding: 0 10px; border: 1.5px solid var(--tb-linha); border-radius: 12px; background: none; color: var(--tb-tinta); font-family: var(--tb-texto); font-weight: 400; font-size: 13px; line-height: 22px; letter-spacing: 0; text-transform: none; cursor: pointer; }
+.cbt-troca:is(:hover, :focus-visible) { border-color: var(--tb-naval); outline: none; box-shadow: 0 0 0 2px var(--tb-ouro); }
+.cbt-lugar-nota, .cbt-lugar-vazio { margin: 3px 0 0; font-size: 13.5px; line-height: 1.35; color: var(--tb-tinta-2); }
+.cbt-lugar-nota { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cbt-lugar ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.cbt-lugar-obj { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--tb-linha); }
+:root[data-theme]:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) .cbt-lugar-obj { --obj: var(--tb-ouro); }
+.cbt-lugar-txt { flex: 1 1 0; min-width: 0; font-size: 14.5px; line-height: 1.25; }
+.cbt-lugar-txt > span { display: block; font-size: 13px; line-height: 1.3; color: var(--tb-tinta-2); }
+.cbt-lugar-txt small { font-size: 13px; color: var(--tb-tinta-2); }
+.cbt-usar { flex: 0 0 auto; max-width: 142px; min-height: 40px; padding: 4px 13px; border: 0; border-radius: 12px; background: #86650f; color: #fff; font-family: var(--tb-texto); font-weight: 700; font-size: 14px; line-height: 1.15; cursor: pointer; }
+.cbt-usar small { display: block; font-weight: 400; font-size: 12.5px; }
+.cbt-usar:is(:hover, :focus-visible) { background: #6d520b; outline: none; box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro); }
+.cbt-usar:disabled { opacity: .5; }
+.cbt-lugar-nao { flex: 0 0 auto; max-width: 112px; font-size: 13px; line-height: 1.25; text-align: right; color: var(--tb-tinta-2); }
+@media (min-width: 1001px) {
+  body.game-page .cbt-lugar { grid-column: 3; grid-row: 1; min-height: 0; overflow-y: auto; padding: 13px 16px 10px; border: 2px solid var(--tb-naval); border-radius: 16px; background: var(--tb-papel); box-shadow: inset 0 0 0 3px var(--tb-papel), inset 0 0 0 4px var(--tb-ouro), 0 6px 14px rgba(var(--tb-sombra), .12); }
+  .cbt-mapa:not(.cbt-diario) .cbt-log-panel, .cbt-mapa.cbt-diario .cbt-lugar, .cbt-action-panel:has(> .cbt-picker:not(.hidden)) > .cbt-lugar { display: none !important; }
+  .cbt-log-title:has(.cbt-troca) { display: flex; align-items: center; }
+}
+@media (max-width: 1000px) {
+  .cbt-troca { display: none; }
+  :where(.cbt-mapa) .cbt-campo { flex: none; height: max(326px, calc(var(--app-height, 100vh) * .46)); margin: 6px 11px 13px; border-width: 2px; border-radius: 18px; box-shadow: 0 0 0 2px var(--tb-ouro), 0 0 0 4px var(--tb-aro); }
+  .cbt-cenario { border-radius: 15px; }
+  .cbt-mapa .cbt-ultimo { display: none !important; }
+  .cbt-lugar { margin: 2px 0 8px; padding: 7px 11px 2px; border: 1px solid var(--tb-linha); border-radius: 13px; background: var(--tb-papel-2); }
+  .cbt-action-panel:has(> .cbt-picker:not(.hidden)) > .cbt-lugar { display: none; }
+  .cbt-lugar-nome { font-size: 15px; }
+  .cbt-lugar-nota { -webkit-line-clamp: 1; margin-top: 1px; font-size: 13px; }
+  body.game-page .cbt-mapa .cbt-vez { min-height: 0; padding-block: 2px; line-height: 20px; }
+  body.game-page .cbt-mapa .cbt-header { padding-bottom: 3px; }
+  body.game-page .cbt-mapa .cbt-title { margin-bottom: 3px; }
+  .cbt-usar { padding-inline: 10px; font-size: 13.5px; }
+  .cbt-lugar-obj { gap: 8px; }
+  .cbt-lugar ul { margin-top: 4px; }
+  .cbt-lugar-obj { padding: 4px 0; }
+  .cbt-lugar-vazio { padding-bottom: 5px; }
+}
+/* De pé no celular: rótulos menores, e do objeto só o sinal. */
+body.game-page .cbt-em-pe .cbt-zona { padding: 3px; gap: 2px 3px; border-radius: 10px; }
+body.game-page .cbt-em-pe .cbt-zona-nome { padding: 0 7px; border-width: 1.5px; font-size: 11.5px; line-height: 15px; letter-spacing: .03em; }
+.cbt-em-pe .cbt-zona-selo, body.game-page .cbt-em-pe .cbt-zona-efeito { padding: 0 7px; font-size: 11.5px; line-height: 17px; }
+.cbt-em-pe .cbt-obj { translate: -50% -50%; width: 44px; height: 44px; padding: 0; justify-content: center; border: 0; background: none; box-shadow: none; }
+.cbt-em-pe .cbt-obj .cbt-obj-ic { align-items: center; justify-content: center; width: 24px; height: 24px; box-sizing: border-box; border: 1.5px solid #c9cbd4; border-radius: 50%; background: #fff; translate: -13px 13px; }
+.cbt-em-pe .cbt-obj .cbt-obj-ic svg { width: 14px; height: 14px; }
+.cbt-em-pe .cbt-obj-pode .cbt-obj-ic { border-color: #c9a64a; box-shadow: 0 0 0 2px rgba(201, 166, 74, .45); }
+.cbt-em-pe .cbt-obj-nome { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+body.game-page .cbt-em-pe .cbt-ficha { padding: 3px; }
+.cbt-em-pe .cbt-ficha > .ms-rosto { --tam: calc(var(--ficha) - 6px); border-width: 2px; }
+.cbt-em-pe .cbt-ficha-ca { right: -5px; bottom: -4px; width: 20px; height: 23px; font-size: 10px; padding-bottom: 2px; }
+body.game-page .cbt-em-pe .cbt-card { gap: 0; }
+.cbt-em-pe .cbt-ficha-nome { max-width: calc(var(--cel) + 6px); padding: 0 5px; font-size: 11.5px; line-height: 15px; }
+body.game-page .cbt-em-pe .cbt-card .cbt-conds { max-width: calc(var(--cel) + 12px); }
+body.game-page .cbt-em-pe .cbt-cond { font-size: 10.5px; line-height: 14px; padding: 0 5px; letter-spacing: 0; white-space: nowrap; }
+.cbt-em-pe .cbt-faixa { bottom: -12px; max-width: 94%; padding: 3px 13px; font-size: 13px; line-height: 18px; }
+/* Nos temas escuros a mesa também escurece; os rótulos continuam claros. */
+:root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) .cbt-cenario { filter: brightness(.62) saturate(.85); }
 
 @media (min-width: 1001px) {
   body.game-page #cbt-frame { display: flex; flex-direction: column; overflow: visible; padding: 0; }
@@ -633,78 +793,7 @@ body.game-page .cbt-end-col h3 { font-family: var(--tb-titulo); border-color: va
   .cbt-ord-dead .ms-rosto { filter: grayscale(1); opacity: .35; }
   .cbt-ord-nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-  .cbt-campo { display: block; position: relative; flex: 1 1 0; min-height: 180px; margin: 0 var(--mesa-lado); border: 3px solid var(--tb-aro); border-radius: 24px; box-shadow: 0 0 0 3px var(--tb-ouro), 0 0 0 5px var(--tb-aro); background: var(--tb-campo, color-mix(in srgb, #cfdcb4 55%, var(--tb-papel))); }
-  body.game-page .cbt-zonas { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--zonas, 3), 1fr); gap: 0; padding: 0; margin: 0; border: 0; border-radius: 20px; overflow: hidden; background: none; }
-  body.game-page .cbt-zonas.hidden { display: none; }
-  .cbt-zona-liga { display: none; }
-  body.game-page .cbt-zona { position: relative; min-width: 0; padding: 9px 10px; border: 0; border-radius: 0; box-shadow: none; text-align: center; background-color: color-mix(in srgb, #d9c59c 55%, var(--tb-papel)); }
-  body.game-page .cbt-zona:nth-child(6n+3) { background-color: color-mix(in srgb, #cfdcb4 60%, var(--tb-papel)); }
-  body.game-page .cbt-zona:nth-child(6n+5) { background-color: color-mix(in srgb, #b4cbb6 60%, var(--tb-papel)); }
-  .cbt-zona:not(:first-child) { border-left: 2px dashed rgba(var(--tb-sombra), .45) !important; }
-  body.game-page .cbt-zona-nome { font-family: var(--tb-titulo); font-weight: 700; font-size: 13.5px; line-height: 18px; letter-spacing: .1em; color: var(--tb-tinta); margin: 0; }
-  .cbt-zona-aqui .cbt-zona-nome::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 9px; transform: rotate(45deg); background: var(--tb-ouro); box-shadow: 0 0 0 1px #8a6a14; vertical-align: 1px; }
-  body.game-page .cbt-zona-efeito { margin: 2px 0 0; font-size: 13px; color: var(--tb-roxo-tinta); }
-  /* Mover: as zonas ao alcance acendem, e as fichas saem da frente do toque. */
-  .cbt-movendo :is(.cbt-battlefield, .cbt-card, .cbt-ficha) { pointer-events: none; }
-  .cbt-zona-desenho { display: block; position: absolute; right: 12px; bottom: 8px; color: var(--tb-tinta); opacity: .11; }
-  .cbt-zona-pins { display: none; }
-
-  body.game-page .cbt-battlefield { position: absolute; inset: 0; display: block; padding: 0; min-height: 0; overflow: visible; background: none; }
-  .cbt-lado, .cbt-team { display: contents; }
-  :is(.cbt-lado-titulo, .cbt-empty) { display: none !important; }
-  body.game-page .cbt-card {
-    position: absolute; left: var(--x, 50%); top: var(--y, 50%); translate: -50% -50%; width: var(--ficha, 90px); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0;
-    border: 0; border-radius: 0; background: none; box-shadow: none; transition: opacity .2s;
-  }
-  body.game-page .cbt-card :is(.cbt-c-header, .cbt-balao) { display: none; }
-  .cbt-ficha {
-    --anel: var(--tb-verde); position: relative; display: flex; width: var(--ficha, 90px); height: var(--ficha, 90px); box-sizing: border-box; padding: 6px; border-radius: 50%; flex-shrink: 0;
-    background: conic-gradient(var(--anel) calc(var(--vida) * 1%), color-mix(in srgb, var(--tb-papel) 70%, #9aa0b2) 0); box-shadow: 0 9px 9px -3px rgba(var(--tb-sombra), .28); transition: box-shadow .16s ease;
-  }
-  .cbt-ficha.baixa { --anel: #c07412; }
-  .cbt-ficha.critica { --anel: #b3261e; }
-  .cbt-inimigo .cbt-ficha { --anel: #b0324c; }
-  .cbt-ficha > .ms-rosto { --tam: calc(var(--ficha, 90px) - 12px); border-width: 3px; box-shadow: none; margin: 0; }
-  .cbt-ficha-ca { position: absolute; right: -5px; bottom: -5px; width: 31px; height: 35px; display: flex; align-items: center; justify-content: center; padding-bottom: 3px; box-sizing: border-box; font-style: normal; font-family: var(--tb-titulo); font-weight: 900; font-size: 13.5px; color: #fff; background: var(--tb-escudo) center / contain no-repeat; }
-  .cbt-ficha-nome { display: block; max-width: calc(var(--cel, 160px) - 6px); box-sizing: border-box; padding: 1px 10px; border: 1px solid var(--tb-linha); border-radius: 12px; background: var(--tb-papel); color: var(--tb-tinta); font-weight: 700; font-size: 13.5px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cbt-ficha-nome i { font-style: normal; font-weight: 400; }
-  .cbt-npc-aliado .cbt-ficha-nome { border: 1.5px dashed var(--tb-verde); }
-  body.game-page .cbt-card .cbt-conds { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0; width: max-content; max-width: var(--cel, 180px); justify-content: center; gap: 3px; }
-  /* O teste de morte de quem caiu ocupa o lugar das condições, embaixo do nome. */
-  body.game-page .cbt-card .cbt-morte { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0; width: max-content; z-index: 1; }
-  body.game-page .cbt-card .cbt-morte ~ .cbt-conds { top: calc(100% + 25px); }
-  .cbt-card.cbt-em-cima:is(:hover, :focus-visible, .cbt-aberto) .cbt-morte { visibility: hidden; }
-  body.game-page .cbt-card.cbt-out:has(.cbt-morte) { opacity: 1; filter: none; }
-  .cbt-card .cbt-morte-marcas small { display: none; }
-  .cbt-card:hover, .cbt-card:focus-visible, .cbt-card.cbt-aberto { z-index: 5; }
-  .cbt-card:hover .cbt-ficha { box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 5px var(--tb-naval), 0 9px 12px rgba(var(--tb-sombra), .3); }
-  body.game-page .cbt-card:focus-visible { outline: none; }
-  .cbt-card:focus-visible .cbt-ficha { outline: 3px solid var(--tb-roxo); outline-offset: 4px; }
-  body.game-page .cbt-card.cbt-cur { border: 0; box-shadow: none; z-index: 3; }
-  .cbt-card.cbt-cur .cbt-ficha { box-shadow: 0 0 0 3px var(--tb-papel), 0 0 0 6px var(--tb-ouro), 0 0 26px 8px rgba(201, 166, 74, .55); }
-  body.game-page .cbt-card.cbt-out { opacity: .5; background: none; }
-  .cbt-card.cbt-out .cbt-ficha-nome { text-decoration: line-through; }
-  body.game-page .cbt-card.cbt-alvejavel { background: none; box-shadow: none; outline: 0; }
-  body.game-page .cbt-card[data-raios]::before { content: attr(data-raios); position: absolute; z-index: 3; top: -6px; left: 50%; translate: -58px 0; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 15px; border: 2px solid var(--tb-papel); background: var(--tb-ouro); color: var(--tb-tinta); font: 700 16px/26px 'Source Serif 4', serif; text-align: center; box-sizing: border-box; }
-  .cbt-alvejavel .cbt-ficha::after { content: ''; position: absolute; inset: -7px; border: 3px dashed #8c2f45; border-radius: 50%; }
-  .cbt-aliado.cbt-alvejavel .cbt-ficha::after { border-color: var(--tb-verde); }
-  body.game-page .cbt-card.cbt-inalcancavel { opacity: .45; }
-  body.game-page .cbt-card.cbt-na-area { box-shadow: none; background: none; }
-  .cbt-na-area .cbt-ficha { box-shadow: 0 0 0 4px #c98a1e, 0 0 24px 8px rgba(201, 138, 30, .5); }
-  .cbt-na-area-aliado .cbt-ficha { box-shadow: 0 0 0 4px #b3261e, 0 0 24px 8px rgba(179, 38, 30, .5); }
-  body.game-page .cbt-flutua { left: 50%; right: auto; top: 6px; translate: -50% 0; font-family: var(--tb-titulo); font-weight: 900; font-size: 34px; text-shadow: 0 0 4px var(--tb-papel), 0 0 4px var(--tb-papel), 0 2px 6px var(--tb-papel); }
-  /* O balão com o resto da ficha, ao passar, focar ou tocar. */
-  body.game-page .cbt-card:is(:hover, :focus-visible, .cbt-aberto) .cbt-balao {
-    display: flex; flex-direction: column; gap: 8px; position: absolute; left: calc(50% + var(--dx, 0px)); translate: -50% 0; bottom: calc(100% + 12px); width: 236px; box-sizing: border-box; padding: 12px 14px;
-    border: 2px solid var(--tb-naval); border-radius: 13px; background: var(--tb-papel); color: var(--tb-tinta); box-shadow: 0 12px 24px rgba(var(--tb-sombra), .28); cursor: default;
-  }
-  body.game-page .cbt-card.cbt-em-cima .cbt-balao { bottom: auto !important; top: calc(100% + 12px); }
-  .cbt-card.cbt-em-cima:is(:hover, :focus-visible, .cbt-aberto) .cbt-conds { visibility: hidden; }
-  body.game-page .cbt-bar-row { font-size: 13px; }
-  body.game-page .cbt-bar { height: 9px; border-radius: 5px; background: var(--tb-linha); }
-  body.game-page .cbt-detalhes { font-size: 13px; }
-  .cbt-faixa { display: block; position: absolute; left: 50%; bottom: 9px; translate: -50% 0; z-index: 2; max-width: 72%; box-sizing: border-box; padding: 4px 18px; border-radius: 16px; background: var(--tb-aro); color: #fff; font-size: 14.5px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-  .cbt-faixa:empty { display: none; }
+  :where(.cbt-fichas) .cbt-campo { flex: 1 1 0; min-height: 180px; margin: 0 var(--mesa-lado); }
 
   body.game-page .cbt-lower { display: grid; grid-template-columns: 290px minmax(0, 1fr) 344px; grid-template-rows: 100%; gap: 22px; flex: 0 0 202px; height: 202px; max-height: none; margin: 22px var(--mesa-lado) 18px; border: 0; background: none; overflow: visible; }
   .cbt-action-panel { display: contents; }
@@ -784,13 +873,13 @@ body.game-page .cbt-end-col h3 { font-family: var(--tb-titulo); border-color: va
   body.game-page .cbt-acao { min-height: 52px; }
 }
 @media (max-width: 1000px) {
-  body.game-page .cbt-battlefield { background: none; }
-  body.game-page .cbt-card { border-color: var(--tb-linha); border-radius: 12px; background: var(--tb-papel); }
-  body.game-page .cbt-card.cbt-aliado { border-left: 4px solid var(--tb-verde); }
-  body.game-page .cbt-card.cbt-inimigo { border-left: 4px solid #8c2f45; }
-  body.game-page .cbt-card.cbt-cur { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro); }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-battlefield { background: none; }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-card { border-color: var(--tb-linha); border-radius: 12px; background: var(--tb-papel); }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-card.cbt-aliado { border-left: 4px solid var(--tb-verde); }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-card.cbt-inimigo { border-left: 4px solid #8c2f45; }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-card.cbt-cur { border-color: var(--tb-naval); box-shadow: 0 0 0 2px var(--tb-papel), 0 0 0 4px var(--tb-ouro); }
   body.game-page .cbt-name { font-family: var(--tb-titulo); font-weight: 700; }
-  body.game-page .cbt-card.cbt-inimigo .cbt-name { color: var(--tb-vermelho); }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-card.cbt-inimigo .cbt-name { color: var(--tb-vermelho); }
   body.game-page .cbt-lower { border-color: var(--tb-ouro); }
   .cbt-ord .ms-rosto, .cbt-ord-titulo { display: none; }
   body.game-page .cbt-action-panel { background: var(--tb-papel); }
@@ -800,19 +889,14 @@ body.game-page .cbt-end-col h3 { font-family: var(--tb-titulo); border-color: va
   body.game-page .cbt-vez { padding: 0 14px; color: var(--tb-tinta-2); }
   /* Quatro contra quatro cabem acima da barra sem rolar (812px de altura). */
   body.game-page .cbt-header { padding-bottom: 5px; }
-  body.game-page .cbt-zonas { padding-top: 4px; }
-  body.game-page .cbt-zona { padding: 1px 8px 2px; }
-  body.game-page .cbt-zona-conta { color: var(--tb-tinta-2); }
-  body.game-page .cbt-conta-aliado { color: var(--tb-tinta); }
-  body.game-page .cbt-conta-inimigo { color: var(--tb-vermelho); }
-  body.game-page .cbt-battlefield { padding: 5px 12px; gap: 4px; }
-  body.game-page .cbt-lado-titulo { margin-bottom: 1px; line-height: 17px; }
-  body.game-page .cbt-team { gap: 4px; }
-  body.game-page .cbt-card { padding: 1px 8px 2px; gap: 0; }
-  body.game-page .cbt-c-header { min-height: 0; line-height: 19px; }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-battlefield { padding: 5px 12px; gap: 4px; }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-lado-titulo { margin-bottom: 1px; line-height: 17px; }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-team { gap: 4px; }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-card { padding: 1px 8px 2px; gap: 0; }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-c-header { min-height: 0; line-height: 19px; }
   body.game-page :is(.cbt-arrow, .cbt-selo-aliado) { padding-block: 1px; line-height: 15px; }
-  body.game-page .cbt-bars { gap: 0; }
-  body.game-page .cbt-card .cbt-conds { margin: -1px 0 1px; }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-bars { gap: 0; }
+  body.game-page :where(#combat-overlay:not(.cbt-fichas)) .cbt-card .cbt-conds { margin: -1px 0 1px; }
   body.game-page .cbt-action-panel { border: 0; border-top: 2px solid var(--tb-ouro); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 20px rgba(var(--tb-sombra), .16); }
   body.game-page .cbt-economy { gap: 4px 13px; }
   body.game-page .cbt-slot { font-size: 12.5px; gap: 5px; }
@@ -1548,14 +1632,9 @@ body.game-page .rel-segredos-grupo .lcl-secao { margin: 0 0 12px; }
 :root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .map-volta[data-tipo="pinheiro"] { --tom: #8fb487; }
 :root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .map-volta[data-tipo="ancora"] { --tom: #86acc0; }
 :root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .map-volta[data-tipo="gruta"] { --tom: #a795c4; }
-@media (min-width: 1001px) {
-  :root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .cbt-zona { --tom: #d9c59c; background-color: color-mix(in srgb, var(--tom) 14%, var(--tb-papel)); }
-  :root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .cbt-zona:nth-child(6n+3) { --tom: #cfdcb4; }
-  :root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .cbt-zona:nth-child(6n+5) { --tom: #8fb4b6; }
-}
-:root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .msn-estrada { background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, #d8c48a 9%, var(--tb-papel)), var(--tb-papel) 100%); }
 /* O campo de batalha à noite: o chão escurece com a mesa, em vez de virar um
    cinza no meio do caminho. */
+:root:is([data-theme="noite-tinta"], [data-theme="sangue-dragao"], [data-theme="orbita"], [data-theme="vitral"]) body.game-page .msn-estrada { background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, #d8c48a 9%, var(--tb-papel)), var(--tb-papel) 100%); }
 :root[data-theme="noite-tinta"] { --tb-campo: radial-gradient(ellipse at 50% 45%, #33477a, #1c2650 85%); }
 :root[data-theme="sangue-dragao"] { --tb-campo: radial-gradient(ellipse at 50% 45%, #6a3420, #331710 85%); }
 :root[data-theme="vitral"] { --tb-campo: radial-gradient(ellipse at 50% 45%, #54407c, #2a1d46 85%); }
@@ -1721,27 +1800,19 @@ body.game-page .psn-entre-acoes .lcl-btn { align-self: stretch; min-height: 34px
 body.game-page .psn-entre-novo { margin-top: 13px; }
 
 /* ── Mover tocando na zona ────────────────────────────────────────────── */
-body.game-page .cbt-zona.cbt-zona-ir { cursor: pointer; box-shadow: inset 0 0 0 4px var(--tb-ouro), inset 0 0 44px rgba(201, 166, 74, .5); }
-body.game-page .cbt-zona.cbt-zona-ir[data-dash="1"] { box-shadow: inset 0 0 0 4px var(--tb-roxo), inset 0 0 44px color-mix(in srgb, var(--tb-roxo) 38%, transparent); }
-body.game-page .cbt-zona.cbt-zona-ir:is(:hover, :focus-visible) { filter: brightness(1.06) saturate(1.15); outline: none; }
-body.game-page .cbt-zona.cbt-zona-ir:focus-visible { box-shadow: inset 0 0 0 7px var(--tb-roxo); }
-body.game-page .cbt-zona.cbt-zona-longe { filter: saturate(.45) brightness(.97); }
-.cbt-zona-convite { display: flex; align-items: center; justify-content: center; gap: 8px; width: max-content; max-width: 100%; box-sizing: border-box; margin: 6px auto 0; padding: 3px 14px 3px 4px; border-radius: 20px; background: var(--tb-naval); color: var(--tb-sobre-naval); font-size: 13.5px; line-height: 1.2; text-align: left; box-shadow: 0 4px 10px rgba(var(--tb-sombra), .28); }
-.cbt-zona-convite .ms-rosto { --tam: 30px; border-width: 2px; margin: 0; flex-shrink: 0; }
+body.game-page .cbt-zona.cbt-zona-ir { z-index: 1; cursor: pointer; border: 3px solid #c9a64a; background-color: rgba(255, 236, 170, .1); box-shadow: 0 0 0 3px #fff, 0 0 18px 5px rgba(201, 166, 74, .6), inset 0 0 26px 4px rgba(255, 226, 130, .55); }
+body.game-page .cbt-zona.cbt-zona-ir[data-dash="1"] { border-color: var(--tb-roxo); background-color: color-mix(in srgb, var(--tb-roxo) 6%, transparent); box-shadow: 0 0 0 3px #fff, 0 0 16px 4px color-mix(in srgb, var(--tb-roxo) 50%, transparent), inset 0 0 26px 2px color-mix(in srgb, var(--tb-roxo) 32%, transparent); }
+body.game-page .cbt-zona.cbt-zona-ir:is(:hover, :focus-visible) { background-color: rgba(255, 226, 130, .28); outline: none; }
+body.game-page .cbt-zona.cbt-zona-ir:focus-visible { box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--tb-roxo); }
+body.game-page .cbt-zona.cbt-zona-longe:not(.cbt-zona-fechada) { background-color: rgba(43, 48, 66, .2); }
+/* No lugar do nome: mais embaixo, a ficha de quem está lá o cobria. */
+.cbt-zona-ir :is(.cbt-zona-nome, .cbt-zona-selo) { display: none; }
+.cbt-zona-convite { display: flex; align-items: center; justify-content: center; gap: 8px; width: max-content; max-width: 100%; box-sizing: border-box; padding: 1px 14px 1px 4px; border-radius: 20px; background: var(--tb-naval); color: var(--tb-sobre-naval); font-weight: 700; font-size: 13.5px; line-height: 1.2; text-align: left; box-shadow: 0 4px 10px rgba(var(--tb-sombra), .28); }
+.cbt-zona-convite .ms-rosto { --tam: 26px; border-width: 2px; margin: 0; flex-shrink: 0; }
 .cbt-zona-convite small { font-size: 12px; }
 .cbt-convite-curto { display: none; }
-@media (min-width: 1001px) {
-  /* No lugar do nome: mais embaixo, a ficha de quem está lá o cobria. */
-  .cbt-zona-ir .cbt-zona-nome { visibility: hidden; }
-  .cbt-zona-convite { position: absolute; z-index: 1; top: 7px; left: 8px; right: 8px; margin: 0 auto; max-width: calc(100% - 16px); padding-block: 1px; font-weight: 700; }
-  .cbt-zona-convite .ms-rosto { --tam: 26px; }
-}
-@media (max-width: 1000px) {
-  .cbt-zona-convite { justify-content: center; margin: 3px 0 4px; width: 100%; padding: 2px 6px; font-size: 12.5px; }
-  .cbt-zona-convite .ms-rosto, .cbt-convite-longo { display: none; }
-  .cbt-convite-curto { display: inline; }
-  body.game-page .cbt-zona.cbt-zona-ir { box-shadow: inset 0 0 0 2px var(--tb-ouro); }
-  body.game-page .cbt-zona.cbt-zona-ir[data-dash="1"] { box-shadow: inset 0 0 0 2px var(--tb-roxo); }
-}
+.cbt-em-pe .cbt-zona-convite { padding: 1px 9px; font-size: 12px; line-height: 17px; }
+.cbt-em-pe :is(.cbt-zona-convite .ms-rosto, .cbt-convite-longo) { display: none; }
+.cbt-em-pe .cbt-convite-curto { display: inline; }
 .cbt-zona-ir[data-dash="1"] .cbt-zona-convite { background: var(--tb-roxo); color: var(--tb-papel); }
 .cbt-tgt-title small { font-weight: 400; font-size: 13px; color: var(--tb-tinta-2); }

@@ -432,12 +432,11 @@ def empurrar(alvo: dict) -> str:
     td = _td()
     if not td._zonas_ativas():
         return "empurrado para longe (sem zonas, o Mestre narra onde)"
-    zonas, aqui = td._zonas(), td._zona_de(alvo["name"])
-    i = zonas.index(aqui) if aqui in zonas else 0
-    if len(zonas) < 2:
+    from rpg import campo
+    destino = campo.para_longe(td._zona_de(alvo["name"]) or td._zonas()[0])
+    if not destino:
         return "empurrado, mas não há para onde ir"
-    destino = zonas[i + 1] if i + 1 < len(zonas) else zonas[i - 1]
-    memory.campaign["combat_state"].setdefault("posicoes", {})[memory.char_key(alvo["name"])] = destino
+    td._por_zona(alvo["name"], destino)
     return f"empurrado para {destino}"
 
 

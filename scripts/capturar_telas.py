@@ -1036,6 +1036,29 @@ COMBATE_MAGIAS["combat_state"].update({
 })
 
 
+# O CAMPO COMO MAPA: dois dos campos prontos do motor (rpg/campo.py), com a vez de
+# quem está no lugar que tem regra (o mezanino, a ponte).
+def _no_campo(cena, posicoes):
+    from rpg import campo
+
+    estado = copy.deepcopy(COMBATE_MAGIAS)
+    _, zonas, descs, links, tipos, objetos, _ = campo.PRONTOS[cena]
+    zs = [z.strip() for z in zonas.split(",")]
+    estado["combat_state"].update(
+        zonas=zs, zona_desc=dict(zip(zs, (d.strip() for d in descs.split(";")))), cena=cena, campo_completo=True,
+        ligas=[list(p) for p in campo.ler_ligas(links, zs)[0]], tipos=campo.ler_tipos(tipos, zs),
+        objetos=campo.ler_objetos(objetos, zs)[0], posicoes=posicoes)
+    return estado
+
+
+COMBATE_TAVERNA = _no_campo("taverna", {
+    "helena": "Mezanino", "stelar": "Entrada", "natasha": "Entrada", "pip": "Cozinha",
+    "victoria": "Salão", "cultista": "Salão", "lobo sombrio": "Balcão", "acólito": "Entrada"})
+COMBATE_PONTE = _no_campo("ponte", {
+    "helena": "Ponte", "stelar": "Estrada", "natasha": "Estrada", "pip": "Outra margem",
+    "victoria": "Ponte", "cultista": "Mata", "lobo sombrio": "Rochedo", "acólito": "Estrada"})
+
+
 # MAGIAS DE ITEM NA TELA TÁTICA. A Helena conjura pela varinha (cargas no
 # contador), pelo Cajado do Poder sintonizado (Bola de Fogo no 5º círculo),
 # pelo pergaminho (que se desfaz) e pela Varinha das Maravilhas (d100).

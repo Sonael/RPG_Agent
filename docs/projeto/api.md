@@ -85,9 +85,10 @@ acessam memória):
 ## Combate em tela
 
 - `GET /api/combat/state` → snapshot completo (inclui `alcance` por arma e
-  alvo quando o combate tem zonas).
+  alvo e o mapa em `campo` quando o combate tem lugares).
 - `POST /api/combat/action` `{action, actor, target, weapon, ability, item}`
-  → executa intenção, retorna `{ok, message, snapshot}`.
+  → executa intenção, retorna `{ok, message, snapshot}`. `action: "objeto"` usa um
+  objeto do cenário (`item` é o id dele, `target` a criatura ou o lugar).
 - `GET /api/combat/recap` → texto para a IA narrar a luta + limpa
   `result`.
 - `GET/POST /api/combat/mode` → lê/grava `combat_mode`.

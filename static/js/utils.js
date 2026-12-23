@@ -1434,23 +1434,27 @@ const _GUIDE_HTML = `
 
           <h4 class="guide-h4">Onde cada um está</h4>
           <p>
-            Quando o lugar importa (uma ponte, um pátio com arqueiros no alto),
-            o Mestre divide o campo em <b>zonas</b> — uma trilha que aparece no
-            alto da tela tática, com quem está em cada uma.
+            A luta acontece num mapa: lugares ligados por caminhos pontilhados.
+            Toque num lugar ou num objeto para ver o que ele faz.
           </p>
           <ul>
-            <li><b>Corpo a corpo só na mesma zona.</b> Para alcançar quem está
+            <li><b>Corpo a corpo só no mesmo lugar.</b> Para alcançar quem está
               longe, use <b>Mover</b> primeiro.</li>
             <li><b>Tiro de longe sai com desvantagem</b> — e atirar com um
               inimigo colado em você também.</li>
-            <li><b>Sair de uma zona onde há inimigo dá a ele um ataque
-              livre.</b> O seletor de movimento avisa quem está esperando no
-              destino, para você decidir sabendo o preço.</li>
+            <li><b>Sair de onde há inimigo dá a ele um ataque livre.</b> O
+              seletor de movimento avisa quem está esperando no destino.</li>
+            <li><b>O lugar conta.</b> Do alto se atira com vantagem; sair de
+              terreno difícil custa mais; numa passagem estreita, o inimigo
+              fecha o caminho; quem começa escondido ataca com vantagem.</li>
+            <li><b>Use o cenário.</b> Vire a mesa e se abrigue, derrube o
+              lustre em quem está embaixo, empurre alguém no braseiro ou da
+              ponte. Se um aliado estiver no caminho, a tela avisa antes.</li>
           </ul>
           <p class="guide-tip">
-            Mover <b>não gasta a sua Ação</b> — é um recurso à parte, com selo
-            próprio na régua do turno. Só a Disparada (duas zonas de uma vez)
-            custa a Ação.
+            Mover e se abrigar gastam o <b>Movimento</b>, não a Ação. A
+            Disparada (dois passos de uma vez) e os outros objetos custam a
+            <b>Ação</b>.
           </p>
 
           <h4 class="guide-h4">Chefes</h4>

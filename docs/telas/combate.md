@@ -38,19 +38,26 @@ Quando `combat_mode == "tela"`:
 └────────────────────────────────────────────────────────────┘
 ```
 
-Com zonas em jogo, uma faixa aparece acima do campo com a trilha e quem está
-em cada ponto — o destaque marca a zona de quem joga agora:
+Quando a luta tem lugares, o campo vira um **mapa**: cada lugar com o seu chão,
+ligado aos outros por caminhos pontilhados, com as fichas em cima e os objetos na
+beirada. No celular o mesmo mapa fica em pé. O motor manda tudo pronto em
+`snapshot.campo` (`campo.para_a_tela`: coluna e linha de cada lugar, caminhos,
+objetos e o que quem está na vez pode usar); `static/js/campo.js` só desenha, e
+`posicionarNoMapa`, em `combat.js`, põe as fichas.
 
-```
-┌ Portão ─────────┐ → ┌ Pátio ──────────┐ → ┌ Sacada ─────────┐
-│ Helena  Natasha │   │ Stelar ◀ é a vez│   │ Victoria        │
-└─────────────────┘   └─────────────────┘   └─────────────────┘
-```
+Embaixo, o painel **O lugar** mostra a regra de onde está quem joga e os objetos ao
+alcance, com o botão e o custo. Tocar noutro lugar ou num objeto troca o painel; no
+computador ele divide o espaço com o Diário.
+
+**O cenário se monta** na abertura (`Anim.montarCenario`): o chão entra lugar por
+lugar, os caminhos se desenham, os objetos caem e as fichas chegam por último. Dá
+para jogar antes de terminar, e com as animações desligadas ele já aparece inteiro.
 
 **Mover é tocar na zona**, como atacar é tocar no alvo: escolhido o Mover, as
 zonas ao alcance acendem com "Ir para…" e valem por inteiro, mesmo em cima de
 quem já está lá (roxa, quando custa a Ação da Disparada). O teclado chega
-nelas com Tab, e a lista de botões continua ao lado. A zona que custa a Ação
+nelas com Tab, e a lista de botões continua ao lado. Passagem que um inimigo
+fecha aparece riscada, com o motivo. A zona que custa a Ação
 pergunta antes: dá para parar na do meio e ainda atacar.
 
 **Raios e dardos, um por um.** No Raio Ardente e nos Mísseis Mágicos, cada toque no

@@ -164,11 +164,9 @@ def depois_do_acerto(atacante: dict, alvo: dict, efeito: dict, tipo_dano: str) -
         linhas.append(f"{alvo['name']}: {linha}")
     if cfg.get("empurrar"):
         if td._zonas_ativas():
-            zonas = td._zonas()
-            aqui = td._zona_de(alvo["name"])
-            i = zonas.index(aqui) if aqui in zonas else 0
-            destino = zonas[i + 1] if i + 1 < len(zonas) else zonas[i - 1]
-            memory.campaign["combat_state"].setdefault("posicoes", {})[memory.char_key(alvo["name"])] = destino
+            from rpg import campo
+            destino = campo.para_longe(td._zona_de(alvo["name"]) or td._zonas()[0])
+            td._por_zona(alvo["name"], destino)
             linhas.append(f"empurrado para {destino}")
         else:
             linhas.append("empurrado para longe (sem zonas, o Mestre narra onde)")
