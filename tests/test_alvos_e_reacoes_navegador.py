@@ -439,3 +439,28 @@ def test_a_magia_trava_quem_esta_longe_demais(tela):
     assert "longe demais" in longe.get_attribute("title")
     assert pg.locator("#cbt-targets button", has_text="Cultista").first.is_enabled()
     assert erros == []
+
+
+@pytest.mark.parametrize("largura, altura", [(1494, 742), (1024, 700)])
+def test_a_escolha_dos_dardos_cabe_sem_rolar_e_nada_passa_por_tras(tela, largura, altura):
+    """A lista ficava presa no topo de um painel baixo, e os alvos rolavam por trás dela."""
+    abrir, cap = tela
+    estado = _sem_zonas(cap)
+    estado["characters"]["helena"]["habilidades"].append(
+        {"nome": "Mísseis Mágicos", "dado": "1d4+1", "custo_mana": 2, "descricao": "", "nivel_magia": 1})
+    pg, erros = abrir(estado, "O que fará Helena")
+    pg.set_viewport_size({"width": largura, "height": altura})
+    _escolher(pg, "Mísseis Mágicos")
+    pg.wait_for_selector("#cbt-targets .cbt-raios")
+    for nome in ("Cultista", "Acólito", "Cultista"):
+        pg.click(f"#cbt-targets button.cbt-btn:has-text('{nome}')")
+    medida = pg.evaluate("""() => {
+      const p = document.getElementById('cbt-targets'), r = e => e.getBoundingClientRect();
+      const topo = r(p.querySelector('.cbt-raios-topo')), c = r(p);
+      const alvos = [...p.querySelectorAll('.cbt-alvo-inimigo')].map(r);
+      return { rola: p.scrollHeight - p.clientHeight, dentro: c.bottom <= innerHeight + 1,
+               cobre: alvos.some(a => a.left < topo.right && a.right > topo.left && a.top < topo.bottom && a.bottom > topo.top) };
+    }""")
+    assert medida["rola"] <= 1 and medida["dentro"] and not medida["cobre"], medida
+    assert "3 de 3" in pg.locator("#cbt-targets button:has-text('Confirmar')").inner_text()
+    assert not erros, erros[:3]

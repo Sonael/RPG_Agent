@@ -571,10 +571,10 @@ body.game-page .cbt-tgt-dica { font-style: normal; font-size: 13.5px; }
 body.game-page .cbt-raios { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 body.game-page .cbt-raios li { padding: 3px 11px; border-radius: 9px; border: 1px dashed var(--tb-linha); color: var(--tb-tinta-2); font-size: 13.5px; line-height: 20px; }
 body.game-page .cbt-raios .cbt-raio-posto { border: 1px solid var(--tb-ouro); background: color-mix(in srgb, var(--tb-ouro) 18%, var(--tb-papel)); color: var(--tb-tinta); }
-body.game-page .cbt-raios-topo { position: sticky; top: 0; z-index: 2; margin-bottom: 8px; padding: 4px 0 8px; background: var(--tb-papel); }
-/* No celular a lista grudada enchia o painel e cobria o título e os alvos: ela
-   rola com o resto, e o que fica à mão é o Confirmar, embaixo. */
-@media (max-width: 760px) {
+/* A lista não gruda no topo: num painel baixo ela o enchia, e os alvos rolavam
+   por trás dela. Na tela larga ela fica ao lado dos alvos (mais abaixo); na
+   estreita rola com o resto, e o que fica à mão é o Confirmar, embaixo. */
+@media (max-width: 1000px) {
   body.game-page .cbt-picker:has(> .cbt-raios-topo) { display: flex; flex-direction: column; }
   body.game-page .cbt-picker.hidden { display: none; }
   body.game-page .cbt-raios-topo { display: contents; }
@@ -835,6 +835,13 @@ body.game-page .cbt-em-pe .cbt-cond { font-size: 10.5px; line-height: 14px; padd
   body.game-page #cbt-livre { height: auto; min-height: 202px; max-height: min(480px, calc(100vh - 190px)); }
   body.game-page .cbt-escolhendo .cbt-itens-folha { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
   body.game-page .cbt-escolhendo > #cbt-targets { grid-column: 2 / -1; height: auto; max-height: min(600px, calc(100vh - 190px)); padding: 18px 22px; }
+  /* Raios e dardos: onde vai cada um à esquerda, em quem mandar à direita. O
+     painel toma o lugar dos botões de ação, que não servem durante a escolha. */
+  body.game-page .cbt-picker:not(.hidden):has(> .cbt-raios-topo) { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 26px; align-content: start; height: auto; min-height: 202px; max-height: min(520px, calc(100vh - 190px)); }
+  body.game-page .cbt-picker:has(> .cbt-raios-topo) > * { grid-column: 2; }
+  body.game-page .cbt-picker:has(> .cbt-raios-topo) > :is(.cbt-tgt-title, .cbt-tgt-resumo, .cbt-circulos) { grid-column: 1 / -1; order: -1; }
+  body.game-page .cbt-picker > .cbt-raios-topo { grid-column: 1; grid-row: span 2; align-self: start; }
+  body.game-page .cbt-raios { flex-direction: column; }
   body.game-page .cbt-picker-btns { gap: 8px; }
   body.game-page .cbt-picker-btns .cbt-btn { flex: 1 1 calc(50% - 8px); padding: 7px 11px; font-size: 14px; }
   body.game-page .cbt-modos .cbt-btn { flex-basis: 100%; }
