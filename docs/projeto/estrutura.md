@@ -120,6 +120,7 @@ o nome do pacote. Também não há variável de ambiente nova.
     ├── css/style.css      A base: estrutura das telas, formulários e combate
     ├── css/tabuleiro*.css  O visual de mesa de tabuleiro, por cima da base
     ├── css/temas.css      Os outros temas (gerado); animacoes.css, as animações
+    ├── css/cenas.css      As cenas de palco da luta
     └── js/
         ├── utils.js       authFetch, toast, dialog, temas, fontes, guia/PWA
         ├── auth.js        Login / cadastro / confirmação
@@ -128,5 +129,6 @@ o nome do pacote. Também não há variável de ambiente nova.
         ├── reescrever.js  Outro texto para a última fala do Mestre
         ├── sugestoes.js   "O que posso fazer?", em cima do campo de escrever
         ├── campo.js       Desenho do campo de batalha (window.Campo)
+        ├── cenas.js       As cenas de palco da luta (window.Cenas)
         └── combat.js      Tela tática "Pergaminho Épico"
 ```

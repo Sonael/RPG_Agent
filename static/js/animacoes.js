@@ -1255,8 +1255,12 @@ const Anim = (() => {
 
   // O combate começa: as espadas se cruzam, e as peças são postas na mesa.
   const ESPADA = '<svg viewBox="0 0 60 200" class="fx-espada"><path d="M30 2l9 22v104H21V24z" fill="#e6ebf2" stroke="#2b3042" stroke-width="3" stroke-linejoin="round"/><path d="M30 8v120" stroke="#a9b3c4" stroke-width="3"/><path d="M4 128h52v11H4z" fill="#c9a64a" stroke="#2b3042" stroke-width="3" stroke-linejoin="round"/><path d="M24 139h12v38H24z" fill="#7a4a2c" stroke="#2b3042" stroke-width="3"/><circle cx="30" cy="184" r="9" fill="#c9a64a" stroke="#2b3042" stroke-width="3"/></svg>';
-  function comecoDoCombate(cartoes, mesa) {
+  // Depois da cena de abertura (cenas.js), o título já foi dito: `semTitulo` só
+  // monta o cenário e põe as fichas.
+  function comecoDoCombate(cartoes, mesa, semTitulo) {
     if (!ligadas()) return 0;
+    _inicio = semTitulo ? 0 : 620;
+    if (semTitulo) { _fichasEm = montarCenario(mesa, 0, _inicio) || 120; return porFichas(cartoes, 0); }
     const x = window.innerWidth / 2, y = window.innerHeight * .42;
     const el = solto('fx-combate', x, y, `<span class="a">${ESPADA}</span><span class="b">${ESPADA}</span><b>Combate!</b>`);
     const [a, b, texto] = el.children;
@@ -1272,15 +1276,15 @@ const Anim = (() => {
       tremer(q('cbt-frame'), 13, 460);
     }, 300);
     // Com um mapa, o cenário é montado antes de as fichas entrarem nele.
-    _fichasEm = montarCenario(mesa, 0, 620) || 900;
+    _fichasEm = montarCenario(mesa, 0, _inicio) || 900;
     return porFichas(cartoes, 0);
   }
-  let _fichasEm = 900;
+  let _fichasEm = 900, _inicio = 620;
   // A tela pode se redesenhar no meio da abertura (`passou`: há quanto tempo ela
   // começou). O desenho do cenário continua o mesmo; os rótulos e as fichas são
   // novos e seguem o compasso.
   function seguirAbertura(cartoes, mesa, passou) {
-    montarCenario(mesa, passou, 620, true);
+    montarCenario(mesa, passou, _inicio, true);
     porFichas(cartoes, passou);
   }
 

@@ -3056,11 +3056,12 @@ def _narracao_daqui(resposta: str) -> str:
 
 def _campo_pronto(sess: dict, resposta: str = "") -> None:
     """A resposta do Mestre acabou: a luta que ele abriu ganha áreas, se ele não
-    as deu, e a tela pode jogá-la. O que a narração citou e ele não pôs no campo
-    entra também (a mesa em que o grupo estava sentado)."""
+    as deu, e a tela pode jogá-la."""
+    from rpg import figuras
     from rpg.tools_dnd import dividir_o_campo_se_faltou
     try:
         dividir_o_campo_se_faltou(_narracao_daqui(resposta))
+        figuras.guardar_falas(resposta)
     finally:
         sess["montando"] = False
 

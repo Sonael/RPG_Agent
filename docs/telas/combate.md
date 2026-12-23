@@ -51,6 +51,48 @@ aonde se vai dali. Tocar noutro lugar troca o painel; no computador ele divide o
 lugar, os caminhos se desenham e as fichas chegam por último. Dá
 para jogar antes de terminar, e com as animações desligadas ele já aparece inteiro.
 
+## As cenas de palco
+
+A luta acontece no mapa. Em cinco momentos um palco abre por cima dele, por uns três
+segundos, com os personagens de corpo inteiro (`static/js/cenas.js`):
+
+| Cena | Quando |
+|---|---|
+| Abertura | A luta começa: os dois lados frente a frente, no cenário do lugar |
+| Chefe | O chefe está na luta desde o começo (no lugar da abertura) ou chega no meio dela |
+| Acerto crítico | De qualquer lado, com o dano |
+| Herói que cai | Um personagem do grupo chega a 0 de vida |
+| Golpe final | O último inimigo tomba, antes da tela de resultado |
+
+- **Uma por lance**, a mais importante: golpe final, queda, chefe, crítico. Acerto
+  comum nunca abre cena.
+- **Nada espera por ela.** O mapa já está com o resultado certo embaixo, os botões
+  continuam valendo, e uma ação nova tira a cena da frente. O turno do inimigo e a tela
+  de fim é que esperam ela acabar (`depoisDaCena`, em `combat.js`). Toque, Pular ou Esc
+  a encerram, e o mapa mostra o lance em seguida.
+- **Escolha em Configurações → Cenas de luta**: todas, só abertura e chefe, ou nenhuma
+  (`rpg_cenas`, guardada no aparelho). Sem animações, não há cena. Quem volta no meio
+  de uma luta não vê a abertura.
+
+**De quem é cada figura** (`rpg/figuras.py`): são 30 desenhos. O herói usa o da classe
+(com arco ou besta na mão, o arqueiro) e a cor que ele já tem no jogo; cabelo e pele vêm
+da descrição, quando ela diz. O inimigo usa o do nome ("Lobo Sombrio" é fera), depois o
+do tipo no compêndio, a descrição e a arma. Quem não combina com nada entra como uma
+ficha redonda com a inicial.
+
+**Quem é o chefe**: o vilão da missão rápida; quem tem ação ou resistência lendária ou
+covil; quem tem cargo no nome (capitão, rei, líder); ou quem tem o dobro da vida do
+segundo inimigo mais forte. Se está sozinho, quem tem perto da vida do grupo inteiro.
+
+**A fala do chefe** só aparece quando a narração que abriu a luta diz de quem ela é
+("— Peguem todos! — rosna o Capitão"). Na dúvida ele entra calado.
+
+Para uma figura nova: o desenho em `FIGURAS` (`cenas.js`), o nome em `PESSOAS` ou
+`CRIATURAS` e as palavras que levam a ela (`figuras.py`). `tests/test_figuras.py`
+confere que os dois lados batem, e que todo cenário do campo tem o seu telão.
+
+## Como se joga
+
 **Mover é tocar na zona**, como atacar é tocar no alvo: escolhido o Mover, as
 zonas ao alcance acendem com "Ir para…" e valem por inteiro, mesmo em cima de
 quem já está lá (roxa, quando custa a Ação da Disparada). O teclado chega

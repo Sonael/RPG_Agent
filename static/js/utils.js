@@ -89,6 +89,7 @@ function setTokens(access, refresh) {
 const CHAVES_DO_APARELHO = new Set([
   'rpg_theme',
   'rpg_animacoes',
+  'rpg_cenas',
   'rpg_font_master',
   'rpg_font_user',
   'rpg_font_menu',
@@ -1118,6 +1119,15 @@ function _injectSettingsPanel() {
             <span class="settings-font-desc">${a.desc}</span>
           </button>`).join('')}
       </div>
+      ${window.Cenas ? `<div class="settings-section">
+        <div class="settings-section-title">Cenas de luta</div>
+        ${window.Cenas.ESCOLHAS.map(a => `
+          <button class="settings-font-option settings-cena-option${a.id === window.Cenas.escolha() ? ' active' : ''}"
+                  data-cena="${a.id}" onclick="Cenas.guardar('${a.id}')">
+            <span class="settings-font-name">${a.label}</span>
+            <span class="settings-font-desc">${a.desc}</span>
+          </button>`).join('')}
+      </div>` : ''}
       <div class="settings-section">
         <div class="settings-section-title">Tipografia</div>
         <div class="settings-font-tabs">${fontTabsHtml}</div>

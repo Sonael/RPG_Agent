@@ -505,7 +505,19 @@
   const _anima = () => !!window.Anim && window.Anim.ligadas();
   const _cartaoDe = (nome) => [...document.querySelectorAll('#combat-overlay .cbt-card[data-nome]')]
     .find(el => el.dataset.nome === nome);
-  const _faltaDaCena = () => Math.max(0, _cenaAte - Date.now());
+  let _esperando = null;   // o lance que o mapa mostra quando a cena de palco acabar (cenas.js)
+  const _faltaDaCena = () => (_esperando ? 1000 : Math.max(0, _cenaAte - Date.now()));
+  // Chama `fn` `folga` ms depois da última cena, e nunca antes de `minimo`. Olha
+  // de novo a cada passo: a cena de palco pode ser pulada.
+  function depoisDaCena(minimo, folga, guardar, fn) {
+    const desde = Date.now();
+    const ver = () => {
+      const alvo = Math.max(desde + minimo, _esperando ? Infinity : _cenaAte + folga);
+      const falta = alvo - Date.now();
+      if (falta <= 0) fn(); else guardar(setTimeout(ver, Math.min(falta, 150)));
+    };
+    ver();
+  }
 
   // Em que casa do campo cada ficha está (só na tela larga, onde há fichas).
   function _casas() {
@@ -518,41 +530,69 @@
     return onde;
   }
 
+  // O lance no mapa: a abertura, o campo que mudou, ou os golpes.
+  function noMapa(snap, lance, agora, vez, depoisDaCena) {
+    const por = (nome) => (snap.combatants || []).find(c => c.name === nome);
+    const mesa = document.getElementById('cbt-campo');
+    const fichas = () => (snap.order || []).map(por).filter(Boolean)
+      .map(c => ({ el: _cartaoDe(c.name), grupo: comOGrupo(c) }));
+    let dura = 0;
+    if (lance.entrando) {
+      _abriuEm = Date.now();
+      dura = window.Anim.comecoDoCombate(fichas(), mesa, depoisDaCena);
+      _aberturaAte = _abriuEm + dura;
+    } else if (Date.now() < _aberturaAte) {
+      window.Anim.seguirAbertura(fichas(), mesa, Date.now() - _abriuEm);
+    } else if (lance.trocouCampo) {
+      dura = window.Anim.montarCenario(mesa, 0, 0);     // o Mestre trocou o campo no meio da luta
+    } else if (lance.antes) {
+      dura = window.Anim.lutar({
+        antes: lance.antes, agora, moveu: lance.moveu, eventos: lance.eventos,
+        cartaoDe: _cartaoDe, quadro: mesa, vez, vezAntes: lance.vezAntes,
+        doGrupo: (nome) => { const c = por(nome); return !!c && comOGrupo(c); },
+      });
+    }
+    _cenaAte = Math.max(_cenaAte, Date.now() + dura);
+  }
+
   function encenar(snap, casasAntes) {
     const agora = {};
     (snap.combatants || []).forEach(c => {
       agora[c.name] = { hp: Number(c.hp) || 0, max: Number(c.hp_max) || 0, fora: isOut(c.status) };
     });
     const vez = ((snap.combatants || []).find(c => c.is_current) || {}).name || null;
-    const por = (nome) => (snap.combatants || []).find(c => c.name === nome);
     if (_anima()) {
-      let dura = 0;
-      const fichas = () => (snap.order || []).map(por).filter(Boolean)
-        .map(c => ({ el: _cartaoDe(c.name), grupo: comOGrupo(c) }));
       const lugares = JSON.stringify(((snap.campo || {}).lugares || []).map(l => l.nome));
-      const mesa = document.getElementById('cbt-campo');
-      if (_entrando) {
-        _abriuEm = Date.now();
-        dura = window.Anim.comecoDoCombate(fichas(), mesa);
-        _aberturaAte = _abriuEm + dura;
-      } else if (Date.now() < _aberturaAte) {
-        window.Anim.seguirAbertura(fichas(), mesa, Date.now() - _abriuEm);
-      } else if (_antes && lugares !== _lugares && temMapa(snap)) {
-        dura = window.Anim.montarCenario(mesa, 0, 0);     // o Mestre trocou o campo no meio da luta
-      } else if (_antes) {
-        const moveu = {};
-        Object.entries(_casas()).forEach(([nome, [x, y]]) => {
-          const de = casasAntes[nome];
-          if (de && Math.hypot(de[0] - x, de[1] - y) > 12) moveu[nome] = [de[0] - x, de[1] - y];
-        });
-        dura = window.Anim.lutar({
-          antes: _antes, agora, moveu, eventos: window.Anim.eventosNovos(_logAntes, snap.log),
-          cartaoDe: _cartaoDe, quadro: mesa, vez, vezAntes: _vezAntes,
-          doGrupo: (nome) => { const c = por(nome); return !!c && comOGrupo(c); },
-        });
-      }
+      const moveu = {};
+      if (_antes) Object.entries(_casas()).forEach(([nome, [x, y]]) => {
+        const de = casasAntes[nome];
+        if (de && Math.hypot(de[0] - x, de[1] - y) > 12) moveu[nome] = [de[0] - x, de[1] - y];
+      });
+      let lance = {
+        entrando: _entrando, trocouCampo: !!_antes && lugares !== _lugares && temMapa(snap),
+        antes: _antes, vezAntes: _vezAntes, moveu,
+        eventos: window.Anim.eventosNovos(_logAntes, snap.log),
+      };
       _lugares = lugares;
-      _cenaAte = Math.max(_cenaAte, Date.now() + dura);
+      // Uma cena de palco está aberta: sem novidade, ela segue; com novidade, sai
+      // da frente, e o mapa mostra os dois lances juntos.
+      if (_esperando) {
+        const nada = !lance.eventos.length && vez === _vezAntes && !Object.keys(moveu).length;
+        if (!nada) {
+          window.Cenas.fechar();
+          const e = _esperando;
+          _esperando = null;
+          lance = { entrando: e.entrando, trocouCampo: e.trocouCampo || lance.trocouCampo, antes: e.antes, vezAntes: e.vezAntes,
+            moveu: { ...e.moveu, ...moveu }, eventos: [...e.eventos, ...lance.eventos] };
+          noMapa(snap, lance, agora, vez, true);
+        }
+      } else {
+        const cena = window.Cenas && Date.now() >= _aberturaAte && window.Cenas.escolher({
+          snap, entrando: lance.entrando, antes: lance.antes, agora, eventos: lance.eventos, doGrupo: comOGrupo });
+        const terminou = () => { _esperando = null; if (_open) noMapa(_last || snap, lance, agora, vez, true); };
+        if (cena && window.Cenas.tocar(cena, document.getElementById('cbt-campo'), terminou)) _esperando = lance;
+        else noMapa(snap, lance, agora, vez);
+      }
     }
     _antes = agora;
     _vezAntes = vez;
@@ -1144,7 +1184,7 @@
           clearTimeout(_autoTimer);
           if (_autoGuard++ < 80) {
             // O inimigo espera a cena do lance anterior terminar.
-            _autoTimer = setTimeout(() => act({ action: 'enemy' }), Math.max(650, _faltaDaCena() + 120));
+            depoisDaCena(650, 120, (id) => { _autoTimer = id; }, () => act({ action: 'enemy' }));
           }
         } else {
           _autoGuard = 0;
@@ -1228,10 +1268,10 @@
       ov.classList.remove('hidden');
       if (window.Anim) window.Anim.fimDoCombate(ov, res.outcome);
     };
-    const cena = _anima() ? _faltaDaCena() : 0;
-    const falta = !assistindo || res.outcome === 'interrompido' ? cena
-      : (_anima() ? cena + RESPIRO : SEM_ANIMACAO);
-    if (falta) _fimTimer = setTimeout(mostrar, falta); else mostrar();
+    const calmo = !assistindo || res.outcome === 'interrompido';
+    if (!_anima()) { if (calmo) mostrar(); else _fimTimer = setTimeout(mostrar, SEM_ANIMACAO); }
+    else if (calmo && !_faltaDaCena()) mostrar();
+    else depoisDaCena(0, calmo ? 0 : RESPIRO, (id) => { _fimTimer = id; }, mostrar);
     _antes = null;
     _vezAntes = null;
     _logAntes = null;
@@ -1295,6 +1335,8 @@
     if (el) el.classList.add('hidden');
     document.body.classList.remove('combat-on');
     _open = false;
+    _esperando = null;
+    if (window.Cenas) window.Cenas.fechar();
     esquecerFim();
     // A fila de telas (game.js) espera o combate: nível e loja não abrem
     // sozinhas por cima dele. Fechou, é a vez delas.

@@ -16018,7 +16018,7 @@ def roll_initiative(characters_names: str, allies: str = "", surprised: str = ""
     # As áreas e as posições também são da luta passada, a não ser que o Mestre
     # tenha descrito o campo desta antes de rolar.
     _campo = cs.pop("campo_preparado", None) or {}
-    for _k in ("zonas", "zona_desc", "posicoes", "bestiario", "cobertura_zona") + _campo_bt.CHAVES:
+    for _k in ("zonas", "zona_desc", "posicoes", "bestiario", "cobertura_zona", "falas") + _campo_bt.CHAVES:
         cs.pop(_k, None)
     _surpresos = _marcar_surpresos([r["name"] for r in results], surprised)
     _log_combat_event("combat_start", msg="Combate iniciado",
@@ -16241,7 +16241,7 @@ def next_turn() -> str:
 
 
 # O que o cartão da tela tática desenha de cada um depois que a luta acabou.
-_NO_QUADRO_FINAL = ("name", "status", "is_party", "lado", "zona", "hp", "hp_max", "hp_temp", "mp", "mp_max",
+_NO_QUADRO_FINAL = ("figura", "chefe", "name", "status", "is_party", "lado", "zona", "hp", "hp_max", "hp_temp", "mp", "mp_max",
                     "ca", "nivel", "classe", "condicoes", "condicoes_turnos", "is_current")
 
 
@@ -21807,6 +21807,7 @@ def combat_snapshot() -> dict:
             if snap["is_current"] and cs.get("is_active"):
                 snap["impedido"] = snap["impedido"] or (cs.get("turn_economy") or {}).get("perdeu_a_vez", "")
             combatants.append(snap)
+    __import__("rpg.figuras", fromlist=["x"]).vestir(combatants)
     current = order[idx] if order else ""
     resultado = cs.get("result")
     quadro = {}

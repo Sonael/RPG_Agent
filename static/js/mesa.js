@@ -151,6 +151,8 @@ window.Mesa = (() => {
     return h;
   }
   function fundo(nome) { return window.Pecas ? window.Pecas.rosto(_indice(nome) % 8) : 'var(--tb-roxo)'; }
+  // [a cor, o brilho] de alguém, para quem desenha a figura em vez do disco.
+  const cores = (nome) => (window.Pecas ? window.Pecas.cores(_indice(nome) % 8) : null);
   // A cor de uma relação de -100 a 100: perto do zero ela não é boa nem ruim.
   const tom = (valor) => (valor >= 20 ? 'bom' : valor <= -20 ? 'ruim' : 'neutro');
 
@@ -224,5 +226,5 @@ window.Mesa = (() => {
     return `<span class="ms-losango ${tomDaVida(v)}"><i>${v.atual}</i></span>`;
   }
 
-  return { icone, doLugar, doItem, grupo, fundo, rosto, rostoInimigo, placa, placaDoLugar, quens, peao, mostrarEscolhido, losango, tom, tomDaVida, simples };
+  return { icone, doLugar, doItem, grupo, fundo, cores, rosto, rostoInimigo, placa, placaDoLugar, quens, peao, mostrarEscolhido, losango, tom, tomDaVida, simples };
 })();

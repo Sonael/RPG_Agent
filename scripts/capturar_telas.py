@@ -1042,12 +1042,12 @@ def _no_campo(cena, posicoes):
     from rpg import campo
 
     estado = copy.deepcopy(COMBATE_MAGIAS)
-    _, zonas, descs, links, tipos, objetos, _ = campo.PRONTOS[cena]
+    _, zonas, descs, links, tipos, _ = campo.PRONTOS[cena]
     zs = [z.strip() for z in zonas.split(",")]
     estado["combat_state"].update(
         zonas=zs, zona_desc=dict(zip(zs, (d.strip() for d in descs.split(";")))), cena=cena, campo_completo=True,
         ligas=[list(p) for p in campo.ler_ligas(links, zs)[0]], tipos=campo.ler_tipos(tipos, zs),
-        objetos=campo.ler_objetos(objetos, zs)[0], posicoes=posicoes)
+        posicoes=posicoes)
     return estado
 
 
